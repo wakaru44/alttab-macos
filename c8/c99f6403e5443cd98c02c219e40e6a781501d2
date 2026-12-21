@@ -1,0 +1,22 @@
+.planning/codebase/CONCERNS.md
+  s_1e6050e4416bd4::t_ddd7acda627fa2 3,5,7,9,11-13,15,17-29,33-42,44,46,50,52
+.planning/codebase/ARCH-REVIEW.md
+  s_1e6050e4416bd4::t_9e9f677c0c9faf 7-8,150-188,198-203,207-211,215-221,225-230
+  s_1e6050e4416bd4::t_6c16949a568fa5 103-114,118-125,129-138
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "c8c99f6403e5443cd98c02c219e40e6a781501d2",
+  "prompts": {},
+  "sessions": {
+    "s_1e6050e4416bd4": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "92241d94-4ed6-43a2-90af-c1ac5d9a5fb4",
+        "model": "claude-sonnet-5-5"
+      },
+      "human_author": "Wakaru Himura <wakaru44@gmail.com>"
+    }
+  }
+}
