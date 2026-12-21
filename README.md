@@ -222,6 +222,15 @@ Or manually delete `AltTab.app` and remove from Login Items in System Settings.
 5. Commit and push
 6. Open a Pull Request
 
+## Credits
+
+The techniques for listing and switching to windows on other Spaces and fullscreen windows (finding
+windows via `_AXUIElementCreateWithRemoteToken`, focusing an exact window with
+`_SLPSSetFrontProcessWithOptions` plus the make-key-window event records, restoring before focusing, and
+verifying the result) follow [alt-tab-macos](https://github.com/lwouis/alt-tab-macos) by Louis Pontoise and
+contributors (GPL-3.0). AltTab's code is an independent implementation; credit for the approach goes to
+that project. See `docs/adr/0002-public-api-first-for-spaces.md`.
+
 ## License
 
 [MIT](LICENSE) — Sergio Farfan (sergio.farfan@gmail.com)

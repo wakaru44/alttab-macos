@@ -34,3 +34,6 @@ described above (AX listing, CG liveness, raise and then activate). Outcome repo
 
 Risk accepted by the founder (personal app): a macOS release may remove or change these symbols. The
 token and event-record byte layouts are unit-tested, so a layout change shows up in review, not in production.
+
+## Credit
+The private-API techniques follow alt-tab-macos (GPL-3.0); implemented independently, credited in the README.

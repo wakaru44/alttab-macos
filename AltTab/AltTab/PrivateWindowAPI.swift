@@ -1,3 +1,5 @@
+// Technique credit: alt-tab-macos (https://github.com/lwouis/alt-tab-macos, GPL-3.0) by Louis Pontoise
+// and contributors. Independent implementation of the approach; see README "Credits".
 import Cocoa
 import ApplicationServices
 

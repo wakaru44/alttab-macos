@@ -1,3 +1,5 @@
+// Technique credit: alt-tab-macos (https://github.com/lwouis/alt-tab-macos, GPL-3.0) by Louis Pontoise
+// and contributors. Independent implementation of the approach; see README "Credits".
 import CoreGraphics
 
 /// The event records that make a window key through `SLPSPostEventRecordTo` (07-10): a synthetic left-mouse
