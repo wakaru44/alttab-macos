@@ -69,6 +69,8 @@
 		20B267C8B35B1924F19CA31B /* SwitcherGridLayout.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7841F25696AD61D703F39D5B /* SwitcherGridLayout.swift */; };
 		B4461A8DC18BF66382B37C7C /* SwitcherGridLayoutTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = B8CC104517B52D4C5698CA69 /* SwitcherGridLayoutTests.swift */; };
 		73B3CCF93CC866762CB2C8C0 /* SystemWindowControl.swift in Sources */ = {isa = PBXBuildFile; fileRef = 484BB113813F0BB82464BBB0 /* SystemWindowControl.swift */; };
+		9E5D61CCAE71C2FC4B3B24EA /* WindowFocusEvent.swift in Sources */ = {isa = PBXBuildFile; fileRef = F22E87AC498684C1217DF26B /* WindowFocusEvent.swift */; };
+		A624C01C37E54ED6B5001AEA /* WindowFocusEventTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1B4E84A5526654FB017DD845 /* WindowFocusEventTests.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -149,6 +151,8 @@
 		7841F25696AD61D703F39D5B /* SwitcherGridLayout.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SwitcherGridLayout.swift; sourceTree = "<group>"; };
 		B8CC104517B52D4C5698CA69 /* SwitcherGridLayoutTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SwitcherGridLayoutTests.swift; sourceTree = "<group>"; };
 		484BB113813F0BB82464BBB0 /* SystemWindowControl.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SystemWindowControl.swift; sourceTree = "<group>"; };
+		F22E87AC498684C1217DF26B /* WindowFocusEvent.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WindowFocusEvent.swift; sourceTree = "<group>"; };
+		1B4E84A5526654FB017DD845 /* WindowFocusEventTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WindowFocusEventTests.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -206,6 +210,7 @@
 		A50000020000000000000002 /* AltTab */ = {
 			isa = PBXGroup;
 			children = (
+				F22E87AC498684C1217DF26B /* WindowFocusEvent.swift */,
 				484BB113813F0BB82464BBB0 /* SystemWindowControl.swift */,
 				7841F25696AD61D703F39D5B /* SwitcherGridLayout.swift */,
 				B83702D954B8280D43B09611 /* PrivateWindowAPI.swift */,
@@ -290,6 +295,7 @@
 		SERVICESGROUP0001 /* Services */ = {
 			isa = PBXGroup;
 			children = (
+				1B4E84A5526654FB017DD845 /* WindowFocusEventTests.swift */,
 				00E7273BF37900954C32EA01 /* WindowDiagnosticsTests.swift */,
 				C1091E724F00F4C3820802C4 /* WindowSwitcherTests.swift */,
 				30FC063E60178522613C2DFC /* WindowStoreTests.swift */,
@@ -426,6 +432,7 @@
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				9E5D61CCAE71C2FC4B3B24EA /* WindowFocusEvent.swift in Sources */,
 				73B3CCF93CC866762CB2C8C0 /* SystemWindowControl.swift in Sources */,
 				20B267C8B35B1924F19CA31B /* SwitcherGridLayout.swift in Sources */,
 				1BD0AEE74F332DFBDD5AB04D /* PrivateWindowAPI.swift in Sources */,
@@ -462,6 +469,7 @@
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				A624C01C37E54ED6B5001AEA /* WindowFocusEventTests.swift in Sources */,
 				B4461A8DC18BF66382B37C7C /* SwitcherGridLayoutTests.swift in Sources */,
 				B571CAF8073C0389B6B4D98D /* WindowDiagnosticsTests.swift in Sources */,
 				AD3DF3253BB6832F158D57B8 /* WindowSwitcherTests.swift in Sources */,

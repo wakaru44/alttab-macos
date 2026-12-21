@@ -328,17 +328,6 @@ final class WindowSwitcherTests: XCTestCase {
             .focusWindow(1, pid: -1), .unavailable, "no process, no PSN")
     }
 
-    func testMakeKeyWindowRecords_layout() {
-        let records = SkyLightWindowFocus.makeKeyWindowRecords(windowID: 0x0102_0304)
-        XCTAssertEqual(records.count, 2)
-        XCTAssertEqual(records.map { $0.count }, [0xF8, 0xF8])
-        XCTAssertEqual(records.map { $0[0x08] }, [0x01, 0x02])
-        XCTAssertEqual(Array(records[0][0x3C..<0x40]), [0x04, 0x03, 0x02, 0x01], "window ID little-endian")
-        XCTAssertEqual(Array(records[1][0x20..<0x30]), [UInt8](repeating: 0xFF, count: 0x10))
-        XCTAssertEqual(records[0][0x04], 0xF8)
-        XCTAssertEqual(records[0][0x3A], 0x10)
-    }
-
     func testRemoteToken_layout() {
         let token = RemoteTokenWindowDiscovery.token(pid: 0x0A0B, elementID: 7)
         XCTAssertEqual(token.count, 20)

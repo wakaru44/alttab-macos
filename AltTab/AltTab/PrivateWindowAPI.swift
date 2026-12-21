@@ -73,8 +73,8 @@ final class RemoteTokenWindowDiscovery {
 // MARK: - Focus one exact window, across Spaces and fullscreen
 
 /// Brings one window to the front by its CGWindowID through SkyLight: `_SLPSSetFrontProcessWithOptions` fronts
-/// the process with that window (switching Space, including fullscreen Spaces), and two `SLPSPostEventRecordTo`
-/// event records make it the key window. Main thread.
+/// the process with that window (switching Space, including fullscreen Spaces), and the `WindowFocusEvent`
+/// down/up records sent through `SLPSPostEventRecordTo` make it the key window.
 final class SkyLightWindowFocus {
 
     private typealias GetProcessForPID = @convention(c) (pid_t, UnsafeMutablePointer<ProcessSerialNumber>) -> OSStatus
@@ -117,29 +117,10 @@ final class SkyLightWindowFocus {
         let status = getProcess(pid, &psn)
         guard status == noErr else { return nil }
         let front = setFront(&psn, windowID, Self.userGenerated)
-        let keys = Self.makeKeyWindowRecords(windowID: windowID).map { record -> Int32 in
-            var bytes = record
-            return postEvent(&psn, &bytes[0])
-        }
-        // Upstream WindowFocusEvent also reads the left-button state; its source is not in our upstream copy, so the
-        // state is logged as evidence while the record layout stays the Hammerspoon one (07-09 summary).
+        // Sampled once; the mask stays on both edges (WindowFocusEvent).
         let leftButton = CGEventSource.buttonState(.combinedSessionState, button: .left)
+        let keys = WindowFocusEvent.post(windowID: windowID, leftButtonDown: leftButton) { postEvent(&psn, $0) }
         return "setFront=\(front) makeKey=\(keys) leftButtonDown=\(leftButton)"
-    }
-
-    /// The two 0xF8-byte event records that make `windowID` key (layout from Hammerspoon issue 370).
-    static func makeKeyWindowRecords(windowID: CGWindowID) -> [[UInt8]] {
-        [UInt8(0x01), 0x02].map { kind -> [UInt8] in
-            var bytes = [UInt8](repeating: 0, count: 0xF8)
-            bytes[0x04] = 0xF8
-            bytes[0x08] = kind
-            bytes[0x3A] = 0x10
-            for offset in 0..<0x10 { bytes[0x20 + offset] = 0xFF }
-            withUnsafeBytes(of: windowID.littleEndian) { raw in
-                for (offset, byte) in raw.enumerated() { bytes[0x3C + offset] = byte }
-            }
-            return bytes
-        }
     }
 }
 
