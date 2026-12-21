@@ -2,7 +2,7 @@
   <img src="https://img.shields.io/badge/platform-macOS_14%2B-000000?style=flat-square&logo=apple&logoColor=white" alt="macOS 14+">
   <img src="https://img.shields.io/badge/swift-5.9%2B-F05138?style=flat-square&logo=swift&logoColor=white" alt="Swift 5.9+">
   <a href="https://github.com/wakaru44/alttab-macos/actions/workflows/ci.yml"><img src="https://img.shields.io/github/actions/workflow/status/wakaru44/alttab-macos/ci.yml?branch=evolve&style=flat-square&label=CI" alt="CI"></a>
-  <img src="https://img.shields.io/badge/coverage-69%25-brightgreen?style=flat-square" alt="Coverage 69%">
+  <img src="https://img.shields.io/badge/coverage-68%25-brightgreen?style=flat-square" alt="Coverage 68%">
   <img src="https://img.shields.io/github/license/sergio-farfan/alttab-macos?style=flat-square" alt="MIT License">
   <img src="https://img.shields.io/github/v/release/sergio-farfan/alttab-macos?style=flat-square&label=version" alt="Version">
   <img src="https://img.shields.io/github/stars/sergio-farfan/alttab-macos?style=flat-square" alt="Stars">
@@ -31,7 +31,7 @@ macOS Cmd-Tab switches between *applications*. AltTab switches between *windows*
 - MRU (most recently used) ordering, including switches between windows of the same app
 - Menu bar utility, no Dock icon
 - Launch at Login (`SMAppService`)
-- Zero dependencies: pure Swift + AppKit, 21 source files, 157 unit and integration tests
+- Zero dependencies: pure Swift + AppKit, 23 source files, 200 unit and integration tests
 
 ## Limitations
 
@@ -136,7 +136,7 @@ AltTab installs a **CGEvent tap** at the session level to intercept keyboard eve
 
 When the switcher opens, windows are collected on a background queue by combining `CGWindowListCopyWindowInfo` (windows on the current Space) with `AXUIElement` queries (minimized windows; AX calls have a 0.5 s timeout so a hung app cannot freeze the switcher), then ordered by MRU on the main thread. Titles come from `kAXTitleAttribute`, which needs only Accessibility. MRU order is kept by `NSWorkspace` activation notifications and per-app `AXObserver` callbacks, so intra-app switches (for example Cmd-\`) are tracked.
 
-The switcher is a **non-activating NSPanel** that floats above other windows without taking focus. It first shows cached thumbnails or app icons, then ScreenCaptureKit thumbnails replace them as they are captured in the background (up to four at a time). A session token drops results that arrive after the switcher was closed or reopened. Switching uses `AXUIElement` to unminimize and raise the specific window.
+The switcher is a **non-activating NSPanel** that floats above other windows without taking focus. It first shows cached thumbnails or app icons, then ScreenCaptureKit thumbnails replace them as they are captured in the background (up to four at a time across overlapping opens; superseded captures are cancelled and cannot overwrite newer thumbnails). A session token drops results that arrive after the switcher was reopened, but a switch you already confirmed is never dropped: two quick Option+Tab taps switch twice. Switching uses `AXUIElement` to unminimize and raise the specific window.
 
 ## Architecture
 
@@ -144,8 +144,10 @@ Lightweight MVVM with constructor-injected services behind protocols. `AppDelega
 
 ```
 AltTab/AltTab/
-├── main.swift                     # Entry point
-├── AppDelegate.swift              # Composition root, status item, permission orchestration
+├── main.swift                     # Entry point (no AppDelegate under XCTest)
+├── AppEnvironment.swift           # Test-host detection
+├── AccessibilityGate.swift        # Subscribe-first, fire-once Accessibility startup
+├── AppDelegate.swift              # Composition root, status item
 ├── Protocols.swift                # Seams: AccessibilityProviding, WindowEnumerating, ThumbnailCaching,
 │                                  #   ThumbnailCapturing, WindowSnapshotting, MRUTracking, WindowTrackingService
 ├── HotkeyManager.swift            # CGEvent tap glue
@@ -161,9 +163,9 @@ AltTab/AltTab/
 ├── WindowTracker.swift            # NSWorkspace + AXObserver feeding the MRU
 ├── WindowActivator.swift          # Unminimize / activate / raise
 ├── WindowCapture.swift            # Thumbnail pipeline (evict, cached, re-capture)
-├── WindowSnapshotter.swift        # ScreenCaptureKit snapshots
+├── WindowSnapshotter.swift        # ScreenCaptureKit snapshots + shared capture limiter
 ├── ThumbnailRepository.swift      # NSCache of thumbnails
-├── PermissionManager.swift        # Accessibility prompt + poll
+├── PermissionManager.swift        # Accessibility prompt + poll (injectable)
 ├── PreferencesMenu.swift          # Status bar menu
 └── SettingsWindow.swift           # Permissions + login item window
 ```
@@ -181,14 +183,14 @@ Xcode runs natively on the host; there is no Docker build for a macOS AppKit app
 | `make run-debug` | Debug build, relaunch, logs to `/tmp/alttab-debug.log` (`make logs` to tail) |
 | `make test` | Unit tests. Fails if a test fails |
 | `make test-coverage` | Tests with coverage into a result bundle |
-| `make coverage-check` | Print app-target line coverage and fail below 60 % (currently 69.25 %) |
+| `make coverage-check` | Print app-target line coverage and fail below 60 % (currently 68.32 %) |
 | `make lint` | SwiftLint, strict |
 | `make analyze` | Xcode static analyzer (Release) |
 | `make ci` | Everything CI runs: lint, analyze, test-coverage, coverage-check, build |
 | `make reset-perms` | Reset Accessibility and Screen Recording grants for `com.alttab.app` |
 | `make help` | List all targets |
 
-`make test` and `make build` used to hide failures; they now exit non-zero when something is wrong. `make ci` runs the same steps as GitHub Actions and currently passes.
+`make test` and `make build` used to hide failures; they now exit non-zero when something is wrong. Each xcodebuild run logs to `AltTab/build/xcodebuild-<target>.log`, and the Makefile is serial (`.NOTPARALLEL`), so `make -j4 ci` still runs in order. The app does not start its own UI, event tap or Accessibility prompt when it runs as the test host. `make ci` runs the same steps as GitHub Actions and currently passes.
 
 ### Build script
 

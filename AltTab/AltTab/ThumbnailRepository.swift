@@ -7,19 +7,24 @@ import Cocoa
 /// overwrite a newer image. Thread-safe: every mutation and check runs under one lock.
 final class ThumbnailRepository: ThumbnailCaching {
 
+    // NSCache itself is thread-safe; the lock exists to make the key set, the generation and the check
+    // in `store(_:generation:)` one atomic step.
     private let cache = NSCache<NSNumber, NSImage>()
     private var keys = Set<CGWindowID>()
     private var generation: UInt64 = 0
     private let lock = NSLock()
 
+    /// The cached image for the window, if any. Lock-free: NSCache is thread-safe on its own.
     func thumbnail(for windowID: CGWindowID) -> NSImage? {
         cache.object(forKey: NSNumber(value: windowID))
     }
 
+    /// Unconditional store (used by tests and callers that do not capture in generations).
     func store(thumbnail: NSImage, for windowID: CGWindowID) {
         lock.withLock { insert(thumbnail, for: windowID) }
     }
 
+    /// Drops everything.
     func clearAll() {
         lock.withLock {
             keys.removeAll()
@@ -27,6 +32,8 @@ final class ThumbnailRepository: ThumbnailCaching {
         }
     }
 
+    /// Evicts windows not in `windowIDs` and returns the new generation number.
+    /// The counter uses `&+=` so it wraps instead of trapping.
     func beginGeneration(keeping windowIDs: Set<CGWindowID>) -> UInt64 {
         lock.withLock {
             for id in keys.subtracting(windowIDs) {
@@ -38,6 +45,7 @@ final class ThumbnailRepository: ThumbnailCaching {
         }
     }
 
+    /// Stores the whole batch only if `generation` is still current; returns whether it was accepted.
     @discardableResult
     func store(_ images: [CGWindowID: NSImage], generation: UInt64) -> Bool {
         lock.withLock {

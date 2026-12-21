@@ -15,10 +15,14 @@
 
 import Cocoa
 
+/// One cell of the switcher strip: thumbnail (or app icon), title, app name, selection and hover state.
+/// Built once per `show()`; there is no reuse.
 final class ThumbnailView: NSView {
 
+    /// Called on mouse down anywhere in the cell. Set by `SwitcherPanel`.
     var onClicked: (() -> Void)?
 
+    /// Whether this cell is the highlighted one; setting it restyles the cell.
     var isSelected: Bool = false {
         didSet { updateAppearance() }
     }
@@ -30,6 +34,10 @@ final class ThumbnailView: NSView {
     private let selectionBorder: NSView
     private let thumbnailHeight: CGFloat
 
+    /// - Parameters:
+    ///   - windowInfo: Window to show; its thumbnail is used if present, else the app icon.
+    ///   - width: Cell width in points.
+    ///   - height: Cell height in points; 50 points are reserved for the labels.
     init(windowInfo: WindowInfo, width: CGFloat, height: CGFloat) {
         self.thumbnailHeight = height - 50 // Reserve space for labels
 
@@ -137,6 +145,7 @@ final class ThumbnailView: NSView {
         ])
     }
 
+    // The thumbnail case also shows the app icon as a badge so windows of one app stay recognisable.
     private func configure(with windowInfo: WindowInfo) {
         titleLabel.stringValue = windowInfo.windowTitle.isEmpty ? windowInfo.ownerName : windowInfo.windowTitle
         appLabel.stringValue = windowInfo.ownerName
@@ -169,10 +178,13 @@ final class ThumbnailView: NSView {
 
     // MARK: - Mouse
 
+    /// Reports the click. A plain mouseDown (not mouseUp) so the panel reacts as soon as the button goes down.
     override func mouseDown(with event: NSEvent) {
         onClicked?()
     }
 
+    /// Keeps one tracking area covering the whole cell (bounds change when the panel is resized);
+    /// `.activeAlways` because the panel is never the active window.
     override func updateTrackingAreas() {
         super.updateTrackingAreas()
         trackingAreas.forEach { removeTrackingArea($0) }
@@ -184,6 +196,7 @@ final class ThumbnailView: NSView {
         ))
     }
 
+    /// Hover only tints the background; it does not move the selection.
     override func mouseEntered(with event: NSEvent) {
         if !isSelected {
             layer?.backgroundColor = NSColor.white.withAlphaComponent(0.05).cgColor

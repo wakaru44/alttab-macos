@@ -7,9 +7,13 @@ import ApplicationServices
 protocol AXObserverRegistering: AnyObject {
     /// Creates an observer for `pid`'s focused-window changes, calling back with `context`.
     /// Returns nil when registration fails (e.g. Accessibility not granted yet, app not ready).
+    /// `context` is an unretained pointer to the tracker, handed back to the C callback.
     func register(pid: pid_t, context: UnsafeMutableRawPointer) -> AnyObject?
+    /// Adds the observer's run-loop source to the main run loop (main thread).
     func attach(_ observer: AnyObject)
+    /// Removes the observer's run-loop source from the main run loop (main thread).
     func detach(_ observer: AnyObject)
+    /// Removes the focused-window notification from the app (worker; IPC).
     func unregister(_ observer: AnyObject, pid: pid_t)
 }
 
@@ -22,6 +26,8 @@ protocol AXObserverRegistering: AnyObject {
 final class WindowTracker: WindowTrackingService {
 
     /// Serial queue for AX IPC of the tracker.
+    /// Serial on purpose: one slow or hung app delays only tracker work, never the main run loop that also
+    /// hosts the hotkey event tap. Serial also keeps register/unregister of one pid in order.
     static let axQueue = DispatchQueue(label: "com.alttab.window-tracker.ax", qos: .userInitiated)
 
     private let accessibilityService: AccessibilityProviding
@@ -31,15 +37,28 @@ final class WindowTracker: WindowTrackingService {
     private let notificationCenter: NotificationCenter
     private let worker: WorkExecutor
     private let main: WorkExecutor
+    // AltTab never observes itself: its own panel and settings windows must not enter the MRU.
     private let selfPID = ProcessInfo.processInfo.processIdentifier
 
+    // Main-thread only. An entry exists only after a registration succeeded and was attached.
     private var axObservers: [pid_t: AnyObject] = [:]
+    // Pids whose registration is in flight on the worker; prevents duplicate registrations.
     private var pendingRegistrations = Set<pid_t>()
     private var workspaceTokens: [NSObjectProtocol] = []
     /// Bumped on every start/stop; worker results from another generation are discarded.
+    /// Why a generation: worker results arrive later on main. If the tracker was stopped or restarted in
+    /// between, the result belongs to an older generation and must be discarded, not applied.
     private var generation = 0
     private(set) var isTracking = false
 
+    /// - Parameters:
+    ///   - accessibilityService: AX queries (focused window, window ID, timeout).
+    ///   - mruTracker: Promoted on activation and focus changes.
+    ///   - registrar: Creates and attaches AX observers (system implementation by default).
+    ///   - runningAppPIDs: Source of regular app PIDs.
+    ///   - notificationCenter: Where workspace notifications are observed (injectable for tests).
+    ///   - worker: Runs AX IPC off main (serial `axQueue` by default).
+    ///   - main: Runs state changes on main.
     init(accessibilityService: AccessibilityProviding,
          mruTracker: MRUTracking,
          registrar: AXObserverRegistering = SystemAXObserverRegistrar(),
@@ -67,6 +86,7 @@ final class WindowTracker: WindowTrackingService {
             .map { $0.processIdentifier }
     }
 
+    /// PIDs that currently have an attached AX observer (for tests and diagnostics).
     var observedPIDs: Set<pid_t> { Set(axObservers.keys) }
 
     // MARK: - WindowTrackingService
@@ -100,6 +120,8 @@ final class WindowTracker: WindowTrackingService {
 
     // MARK: - Workspace notifications (TRACK-02..05, TRACK-08)
 
+    // Block-based observers must be removed by token (`removeObserver(self)` does not remove them),
+    // so every token is stored. Forgetting this was bug Q5.
     private func observeWorkspace() {
         workspaceTokens.append(notificationCenter.addObserver(
             forName: NSWorkspace.didActivateApplicationNotification, object: nil, queue: .main
@@ -136,11 +158,13 @@ final class WindowTracker: WindowTrackingService {
         }
     }
 
+    /// A new regular app launched: arm its AX observer. Background and agent apps are ignored.
     func appLaunched(pid: pid_t, isRegular: Bool) {
         guard isRegular else { return }
         installAXObservers(for: [pid])
     }
 
+    /// An app quit: drop its AX observer.
     func appTerminated(pid: pid_t) {
         removeAXObserver(for: pid)
     }
@@ -149,6 +173,8 @@ final class WindowTracker: WindowTrackingService {
 
     /// Registers on the worker (timeout applied first), attaches on main. Only a successful
     /// registration is kept, so a failed attempt is retried on the next grant/activation.
+    /// The AX timeout is applied on the worker before registering: it fails until Accessibility is granted,
+    /// and registering against a hung app would otherwise wait for the default ~6 s.
     private func installAXObservers(for pids: [pid_t]) {
         let targets = pids.filter {
             $0 != selfPID && axObservers[$0] == nil && !pendingRegistrations.contains($0)
@@ -174,6 +200,8 @@ final class WindowTracker: WindowTrackingService {
         }
     }
 
+    /// Main thread: keeps successful registrations from the current generation, discards the rest.
+    /// Run-loop attach happens here because the sources belong on the main run loop.
     private func finishRegistration(_ results: [(pid_t, AnyObject?)], generation expected: Int) {
         var stale: [(pid_t, AnyObject?)] = []
         for (pid, observer) in results {
@@ -189,6 +217,7 @@ final class WindowTracker: WindowTrackingService {
         Self.discard(stale, registrar: registrar, worker: worker)
     }
 
+    // Observers that lost the race (tracker stopped, restarted, or gone) are unregistered on the worker.
     private static func discard(_ results: [(pid_t, AnyObject?)], registrar: AXObserverRegistering,
                                 worker: WorkExecutor) {
         let observers = results.compactMap { pid, observer in observer.map { (pid, $0) } }
@@ -198,6 +227,7 @@ final class WindowTracker: WindowTrackingService {
         }
     }
 
+    // Detach on main first (no more callbacks), then unregister on the worker (IPC).
     private func removeAXObserver(for pid: pid_t) {
         guard let observer = axObservers.removeValue(forKey: pid) else { return }
         registrar.detach(observer)
@@ -207,6 +237,7 @@ final class WindowTracker: WindowTrackingService {
 
     // MARK: - AXObserver Callback Handler
 
+    /// Called from the C callback on the main run loop when an app's focused window changed.
     func handleFocusedWindowChanged(_ element: AXUIElement) {
         let service = accessibilityService
         promoteOnMain { service.windowID(for: element) }
@@ -265,6 +296,8 @@ final class SystemAXObserverRegistrar: AXObserverRegistering {
 
 // MARK: - C Callback
 
+// C callback for AXObserver. `userInfo` is the unretained tracker passed at registration; safe because
+// the tracker unregisters and detaches every observer before it is released (`deinit` calls `stopTracking`).
 private func windowTrackerAXCallback(
     _ observer: AXObserver,
     _ element: AXUIElement,

@@ -35,15 +35,15 @@ Quality improvements and infrastructure to achieve production grade:
 - [x] Repository pattern for thumbnail caching (`ThumbnailRepository`) — Validated in Phase 1
 
 **Testing:**
-- [x] 60% test coverage (unit + integration) — Validated in Phase 6: 157 tests, app line coverage 69.25%, gate enforced by `make coverage-check` and CI
+- [x] 60% test coverage (unit + integration) — Validated in Phase 6: 200 tests, app line coverage 68.32%, gate enforced by `make coverage-check` and CI
 - [x] Unit tests for all ViewModels and business logic — Validated in Phase 2: Testing Infrastructure
 - [x] Integration tests with mocked system APIs — Validated in Phase 2: Testing Infrastructure
 - [x] Test infrastructure and test targets in Xcode — Validated in Phase 2: Testing Infrastructure
 
 **Documentation:**
 - [x] C4 architecture diagrams (Context, Container, Component) in Structurizr DSL — Validated in Phase 4 plan 04-01
-- [ ] Complete docstrings for all public APIs (Phase 4 plan 04-02, after code lanes merge)
-- [ ] Rationale comments explaining WHY for complex logic (Phase 4 plan 04-02)
+- [x] Complete docstrings for all public APIs — Validated in Phase 4 plan 04-02
+- [x] Rationale comments explaining WHY for complex logic — Validated in Phase 4 plan 04-02
 - [x] Architecture documentation in `.planning/architecture/` — Validated in Phase 4 plan 04-01
 
 **Quality Assurance:**
@@ -74,7 +74,7 @@ Quality improvements and infrastructure to achieve production grade:
 ## Context
 
 **Existing Codebase:**
-- 21 Swift source files in `AltTab/AltTab/`, plus an XCTest target with 157 tests
+- 23 Swift source files in `AltTab/AltTab/`, plus an XCTest target with 200 tests
 - Pure AppKit (no SwiftUI)
 - macOS 14.0+ target (Sonoma/Sequoia)
 - Zero external dependencies (only native frameworks)
@@ -91,7 +91,7 @@ Quality improvements and infrastructure to achieve production grade:
 **Known Technical Debt:**
 - Zero test coverage (resolved in Phase 2)
 - No static analysis or linting (resolved in Phase 3)
-- Documentation: C4 workspace and as-built docs done (Phase 4 plan 04-01); docstrings and rationale comments pending (04-02)
+- Documentation: C4 workspace, as-built docs, docstrings and rationale comments done (Phase 4 plans 04-01, 04-02)
 - Core-loop defects found by the architecture review (click-to-switch, thumbnail freshness, stale sessions, main-thread AX stalls): fixed in Phase 6, real-session UAT pending
 - Window filtering too aggressive (resolved in Phase 3 — debug logging added, PID-only self-filter)
 - Permission polling expensive (resolved in Phase 3 — timer removed, manual refresh button)
@@ -137,4 +137,4 @@ Quality improvements and infrastructure to achieve production grade:
 | GitHub Actions for CI | Standard choice, native macOS runner support | ✓ Done in Phase 5; coverage gate passing at 69.25% |
 
 ---
-*Last updated: 2026-12-21 after Phase 4 plan 04-01, test-fix (`fa58334`) and CI (`fe78c3a`): stale architecture claims corrected per ARCH-REVIEW §3*
+*Last updated: 2026-12-21 after Phase 4 plan 04-02 (docstrings and rationale comments) at `6951391`*

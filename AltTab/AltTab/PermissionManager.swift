@@ -19,11 +19,14 @@ import Cocoa
 import ApplicationServices
 
 /// What AccessibilityGate needs from the permission manager.
+/// Lets `AccessibilityGate` be tested without the real permission manager.
 protocol AccessibilityRequesting: AnyObject {
     /// Prompts if needed and posts `.accessibilityGranted` once access is (or already was) granted.
     func ensureAccessibility()
 }
 
+/// Prompts for Accessibility and reports the grant. The three closures and the interval are injectable so
+/// tests never show a system dialog or wait on a real timer.
 final class PermissionManager: AccessibilityRequesting {
 
     private let isTrusted: () -> Bool
@@ -32,6 +35,11 @@ final class PermissionManager: AccessibilityRequesting {
     private let pollInterval: TimeInterval
     private var pollTimer: Timer?
 
+    /// - Parameters:
+    ///   - isTrusted: Trust check.
+    ///   - prompt: Shows the system Accessibility prompt.
+    ///   - center: Where `.accessibilityGranted` is posted.
+    ///   - pollInterval: Seconds between trust checks while waiting for the grant.
     init(isTrusted: @escaping () -> Bool = { AXIsProcessTrusted() },
          prompt: @escaping () -> Void = PermissionManager.promptForAccessibility,
          center: NotificationCenter = .default,
@@ -46,6 +54,7 @@ final class PermissionManager: AccessibilityRequesting {
         pollTimer?.invalidate()
     }
 
+    // Posting immediately when already trusted means a caller that subscribed first never waits for a poll.
     func ensureAccessibility() {
         if isTrusted() {
             center.post(name: .accessibilityGranted, object: nil)
@@ -62,6 +71,7 @@ final class PermissionManager: AccessibilityRequesting {
     }
 
     /// Polls until Accessibility is granted, then posts once.
+    /// The grant can only be detected by polling: macOS sends no notification for Accessibility trust.
     private func startPolling() {
         guard pollTimer == nil else { return }
         pollTimer = Timer.scheduledTimer(withTimeInterval: pollInterval, repeats: true) { [weak self] timer in
@@ -75,6 +85,7 @@ final class PermissionManager: AccessibilityRequesting {
     /// Cached result of the Screen Recording permission probe.
     /// Checked once at first access to avoid re-triggering the macOS 15
     /// "Screen & System Audio Recording" prompt on every Option+Tab.
+    /// Currently unused: `hasScreenRecordingPermission` has no caller (ARCH-REVIEW Q6).
     private static var _screenRecordingCached: Bool?
 
     static var hasScreenRecordingPermission: Bool {
@@ -94,6 +105,7 @@ final class PermissionManager: AccessibilityRequesting {
 
 }
 
+/// Posted once Accessibility trust is granted (also immediately when it already was).
 extension Notification.Name {
     static let accessibilityGranted = Notification.Name("com.alttab.accessibilityGranted")
 }

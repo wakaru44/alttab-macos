@@ -5,12 +5,14 @@ import Cocoa
 /// run on main. Keys pressed while the list loads are recorded and replayed.
 final class SwitcherViewModel {
 
+    /// Injected so tests run "background" and "main" work inline or by hand.
     typealias Executor = WorkExecutor
 
     // MARK: - Dependencies (all protocol-typed)
 
     private let windowEnumerator: WindowEnumerating
     private let thumbnailCapture: ThumbnailCapturing
+    // Concrete type (ARCH-REVIEW A1, open): tests drive it through a mock `AccessibilityProviding`.
     private let windowActivator: WindowActivator
     private let mruTracker: MRUTracking
     private let background: Executor
@@ -18,14 +20,21 @@ final class SwitcherViewModel {
 
     // MARK: - State
 
+    /// Windows shown while the switcher is active; replaced when fresh thumbnails arrive. Empty when idle.
     private(set) var windows: [WindowInfo] = []
+    /// Highlighted index into `windows`.
     private(set) var selectedIndex: Int = 0
+    /// True while the panel should be visible.
     private(set) var isActive: Bool = false
 
     /// Incremented on every activate(); async results from an older session are dropped.
+    /// Why a token: collection and capture finish later, possibly after the user cancelled and reopened.
+    /// Every async continuation captures its session and is ignored unless it is still current.
     private(set) var sessionID = 0
 
     /// A session whose window list is being collected, with the input received meanwhile.
+    /// Why a queue of committed loads: a quick Option+Tab release confirms before the list exists. That
+    /// switch is a promise to the user, so it must survive the next activate() instead of being superseded.
     private struct Load {
         let session: Int
         let reverse: Bool
@@ -35,18 +44,29 @@ final class SwitcherViewModel {
     }
 
     /// Committed switches (Option released before their list arrived), oldest first. Never dropped.
+    /// Order matters: switches are applied in press order, so two quick taps go A to B to A, not A to B twice.
     private var committed: [Load] = []
     /// The newest session while its list is pending or waiting behind committed switches.
+    /// Only the newest session can be "loading"; older uncommitted ones are simply forgotten.
     private var loading: Load?
 
     /// True between activate() and the moment the newest session is shown or switched.
+    /// Exposed for tests and the controller; input while loading is recorded in `loading`, not applied.
     var isLoading: Bool { loading != nil }
 
     /// Called when window list or selection changes. View should refresh.
+    /// Single observer: `SwitcherController` renders from it. Always invoked on the main thread.
     var onUpdate: (() -> Void)?
 
     // MARK: - Init
 
+    /// - Parameters:
+    ///   - windowEnumerator: Collects and orders windows.
+    ///   - thumbnailCapture: Supplies cached and fresh thumbnails.
+    ///   - windowActivator: Performs the switch on confirm.
+    ///   - mruTracker: Promoted after a switch.
+    ///   - background: Runs window collection (default: a user-interactive global queue).
+    ///   - main: Runs state changes (default: the main queue).
     init(windowEnumerator: WindowEnumerating,
          thumbnailCapture: ThumbnailCapturing,
          windowActivator: WindowActivator,
@@ -89,6 +109,7 @@ final class SwitcherViewModel {
         }
     }
 
+    /// Stores a collected list for its session (committed or newest) and drains; stale sessions are ignored.
     private func didCollect(_ collected: [WindowInfo], session: Int) {
         if let index = committed.firstIndex(where: { $0.session == session }) {
             committed[index].collected = collected
@@ -101,6 +122,8 @@ final class SwitcherViewModel {
     }
 
     /// Applies committed switches in order, then shows (or switches) the newest session.
+    /// Draining is single-threaded on main. Committed switches go first so the newest session is ordered
+    /// by the MRU they updated (otherwise the panel would open on a stale order).
     private func drain() {
         while let first = committed.first, let collected = first.collected {
             committed.removeFirst()
@@ -133,6 +156,7 @@ final class SwitcherViewModel {
     }
 
     /// Switches to the selection of a committed load without showing it.
+    /// Orders again at commit time (not at collect time) so earlier commits' MRU updates are respected.
     private func commit(_ load: Load, collected: [WindowInfo]) {
         let ordered = windowEnumerator.orderedByMRU(collected)
         guard !ordered.isEmpty else { return }
@@ -141,6 +165,7 @@ final class SwitcherViewModel {
         mruTracker.promoteToFront(windowID: window.windowID)
     }
 
+    // Forward opens on index 1 (the previous window, since 0 is the current one); reverse opens on the last.
     private static func startIndex(for load: Load, count: Int) -> Int {
         let start = load.reverse ? count - 1 : min(1, count - 1)
         return wrap(start + load.cycles, count: count)
@@ -150,6 +175,7 @@ final class SwitcherViewModel {
         ((index % count) + count) % count
     }
 
+    /// Highlights the next window (wraps). While loading, only counts the press for replay.
     func cycleNext() {
         if loading != nil { loading?.cycles += 1; return }
         guard !windows.isEmpty else { return }
@@ -157,6 +183,7 @@ final class SwitcherViewModel {
         onUpdate?()
     }
 
+    /// Highlights the previous window (wraps). While loading, only counts the press for replay.
     func cyclePrevious() {
         if loading != nil { loading?.cycles -= 1; return }
         guard !windows.isEmpty else { return }
@@ -164,6 +191,8 @@ final class SwitcherViewModel {
         onUpdate?()
     }
 
+    /// Switches to the highlighted window. While loading, marks the load committed instead
+    /// (Option released before the list arrived) and switches as soon as it does.
     func confirm() {
         if loading != nil { loading?.confirmed = true; drain(); return }
         guard isActive, !windows.isEmpty, selectedIndex < windows.count else {
@@ -193,6 +222,7 @@ final class SwitcherViewModel {
         confirm()
     }
 
+    /// Moves the highlight to `index` without confirming. No production caller; kept for tests and future hover.
     func selectWindow(at index: Int) {
         guard index >= 0, index < windows.count else { return }
         selectedIndex = index

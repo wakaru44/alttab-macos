@@ -15,6 +15,9 @@
 import Cocoa
 import ServiceManagement
 
+/// Composition root: builds the object graph once at launch (constructor injection, no singletons)
+/// and holds it for the life of the process. Contains no switching logic. Not instantiated when the app
+/// runs as an XCTest host (see `main.swift`).
 class AppDelegate: NSObject, NSApplicationDelegate {
 
     // MARK: - Services (created once, injected via constructors)
@@ -36,10 +39,15 @@ class AppDelegate: NSObject, NSApplicationDelegate {
     private var hotkeyManager: HotkeyManager!
     private var switcherPanel: SwitcherPanel!
     private var permissionManager: PermissionManager!
+    // Properties are implicitly unwrapped because they are assigned in `applicationDidFinishLaunching`
+    // (the system creates the delegate before launch finishes) and are never read earlier.
     private var accessibilityGate: AccessibilityGate!
 
     // Force unwrap safe: All properties initialized in applicationDidFinishLaunching before any access
 
+    /// Order matters: services first, then the ViewModel, then the controller that binds view, ViewModel and
+    /// hotkeys. The tracker starts before Accessibility is granted; observers it cannot register yet are
+    /// retried by `accessibilityGranted()`.
     func applicationDidFinishLaunching(_ notification: Notification) {
         NSLog("AltTab: applicationDidFinishLaunching")
         NSApp.setActivationPolicy(.accessory)
@@ -89,10 +97,12 @@ class AppDelegate: NSObject, NSApplicationDelegate {
                 self?.accessibilityDidBecomeAvailable()
             }
         )
+        // Startup that needs Accessibility (event tap, AX observers) runs once, when access becomes available.
         accessibilityGate.start()
     }
 
     /// Everything that needs Accessibility and could not start before the grant.
+    /// Idempotent for the tracker, so it is harmless that it also runs when the app was already trusted.
     private func accessibilityDidBecomeAvailable() {
         hotkeyManager.start()
         windowTracker.accessibilityGranted()

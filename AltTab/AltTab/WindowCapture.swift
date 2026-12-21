@@ -7,12 +7,17 @@ import Cocoa
 /// Capturing itself is delegated to a `WindowSnapshotting` (ScreenCaptureKit by default).
 final class WindowCapture: ThumbnailCapturing {
 
+    /// Runs the completion on the delivery thread (main by default; inline in tests).
     typealias Deliver = (@escaping () -> Void) -> Void
 
     private let thumbnailCache: ThumbnailCaching
     private let snapshotter: WindowSnapshotting
     private let deliver: Deliver
 
+    /// - Parameters:
+    ///   - thumbnailCache: Cache with generations; shared with the app.
+    ///   - snapshotter: Source of fresh images (ScreenCaptureKit by default).
+    ///   - deliver: How to hand the final completion over (main queue by default).
     init(thumbnailCache: ThumbnailCaching,
          snapshotter: WindowSnapshotting = ScreenCaptureSnapshotter(),
          deliver: @escaping Deliver = { DispatchQueue.main.async(execute: $0) }) {
@@ -22,8 +27,10 @@ final class WindowCapture: ThumbnailCapturing {
     }
 
     /// Background capture of the current session; cancelled when superseded or closed.
+    /// Replaced (and the old one cancelled) on every capture: only the newest session may write.
     private var task: Task<Void, Never>?
 
+    /// Delivers cached thumbnails now and fresh ones later; see the type documentation.
     func captureThumbnails(for windows: [WindowInfo], completion: @escaping ([WindowInfo]) -> Void) {
         startCapture(for: windows, completion: completion)
     }
@@ -34,6 +41,8 @@ final class WindowCapture: ThumbnailCapturing {
                       completion: @escaping ([WindowInfo]) -> Void) -> Task<Void, Never>? {
         task?.cancel()
         task = nil
+        // The generation is taken before reading the cache: a capture older than this one can then never
+        // write, even if it finishes after the eviction below.
         let generation = thumbnailCache.beginGeneration(keeping: Set(windows.map { $0.windowID }))
 
         var windowsWithCache = windows
@@ -51,6 +60,8 @@ final class WindowCapture: ThumbnailCapturing {
         let cache = thumbnailCache
         let snapshotter = self.snapshotter
         let deliver = self.deliver
+        // Detached so the work never inherits the main actor; cancellation is checked after the await because
+        // the snapshotter may return a partial result when cancelled.
         let newTask = Task.detached(priority: .userInitiated) {
             let fresh = await snapshotter.snapshots(of: visibleIDs)
             // A superseded or cancelled capture must not touch the cache or the UI.
@@ -62,6 +73,7 @@ final class WindowCapture: ThumbnailCapturing {
         return newTask
     }
 
+    /// Cancels the background capture; its results are then neither stored nor delivered.
     func cancelCapture() {
         task?.cancel()
         task = nil

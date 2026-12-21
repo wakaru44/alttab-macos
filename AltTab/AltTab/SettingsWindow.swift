@@ -15,6 +15,8 @@ import Cocoa
 import ScreenCaptureKit
 import ServiceManagement
 
+/// The Settings window: permission status for Accessibility and Screen Recording (with a manual
+/// **Refresh Status** button instead of a polling timer) and the Launch at Login checkbox.
 final class SettingsWindowController: NSWindowController {
 
     private var accessibilityStatusLabel: NSTextField?
@@ -22,6 +24,7 @@ final class SettingsWindowController: NSWindowController {
     private var screenRecordingStatusLabel: NSTextField?
     private var screenRecordingButton: NSButton?
 
+    /// Builds the window and its UI. Opened from `PreferencesMenu`.
     convenience init() {
         // Layout (y from bottom, AppKit coordinates):
         //   360 total height
@@ -155,6 +158,8 @@ final class SettingsWindowController: NSWindowController {
         return (box, statusLabel, requestButton)
     }
 
+    // Status is refreshed on demand (showWindow and the Refresh button). A timer here once polled
+    // `SCShareableContent` and cost about 60 % CPU, so it was removed.
     @objc private func updatePermissionStatus() {
         if let statusLabel = accessibilityStatusLabel, let button = accessibilityButton {
             let isGranted = checkAccessibilityPermission()
@@ -174,6 +179,7 @@ final class SettingsWindowController: NSWindowController {
 
     // MARK: - Accessibility Permission
 
+    // Prompt option is false: checking must never pop the system dialog.
     @objc private func checkAccessibilityPermission() -> Bool {
         let options = [kAXTrustedCheckOptionPrompt.takeUnretainedValue() as String: false]
         return AXIsProcessTrustedWithOptions(options as CFDictionary)
@@ -201,6 +207,8 @@ final class SettingsWindowController: NSWindowController {
 
     // MARK: - Screen Recording Permission
 
+    // Weak heuristic (ARCH-REVIEW Q6): CGWindowList returns entries without permission (only names are
+    // stripped), so this reports "Granted" almost always. `CGPreflightScreenCaptureAccess()` would be exact.
     @objc private func checkScreenRecordingPermission() -> Bool {
         // Lightweight check — CGWindowListCopyWindowInfo requires Screen Recording;
         // if it returns nil or an empty list while other apps are running, permission is denied.
@@ -240,6 +248,7 @@ final class SettingsWindowController: NSWindowController {
         }
     }
 
+    /// Shows the window in front and refreshes the permission status.
     override func showWindow(_ sender: Any?) {
         super.showWindow(sender)
         window?.makeKeyAndOrderFront(sender)

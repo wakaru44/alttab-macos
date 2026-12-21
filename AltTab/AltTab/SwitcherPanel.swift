@@ -17,11 +17,17 @@
 
 import Cocoa
 
+/// The overlay: a borderless, non-activating floating panel with one `ThumbnailView` per window.
+/// Non-activating matters: the panel must not take focus from the front app, or the Option release
+/// that confirms the switch would be delivered to the wrong place. Passive view: all state comes from
+/// `SwitcherViewModel` through `SwitcherController`.
 final class SwitcherPanel: NSPanel, SwitcherViewing {
 
     /// Called with the index of a clicked thumbnail.
+    /// Set by `SwitcherController`; the panel itself never decides what a click means.
     var onSelect: ((Int) -> Void)?
 
+    // Fixed cell and spacing metrics (points); there is no appearance preference yet.
     private let itemWidth: CGFloat = 180
     private let itemHeight: CGFloat = 160
     private let itemSpacing: CGFloat = 12
@@ -30,8 +36,11 @@ final class SwitcherPanel: NSPanel, SwitcherViewing {
     private var scrollView: NSScrollView!
     private var stackView: NSStackView!
     private var thumbnailViews: [ThumbnailView] = []
+    // Mirrors the ViewModel's selection so `updateSelection` can clear the old highlight.
     private var selectedIndex: Int = 0
 
+    /// Designated initialiser required by NSPanel; arguments are ignored because the style is fixed:
+    /// borderless and non-activating, floating above normal windows on every Space (and over fullscreen apps).
     override init(
         contentRect: NSRect, styleMask style: NSWindow.StyleMask,
         backing backingStoreType: NSWindow.BackingStoreType, defer flag: Bool
@@ -53,6 +62,7 @@ final class SwitcherPanel: NSPanel, SwitcherViewing {
         setupUI()
     }
 
+    /// Creates the panel with an empty frame; `show(windows:selectedIndex:)` sizes it.
     convenience init() {
         self.init(contentRect: .zero, styleMask: [], backing: .buffered, defer: false)
     }
@@ -101,6 +111,9 @@ final class SwitcherPanel: NSPanel, SwitcherViewing {
 
     // MARK: - Public API
 
+    /// Replaces the cells with one per window, highlights `selectedIndex`, sizes and centres the panel.
+    /// Rebuilds every cell on every call (ARCH-REVIEW P2), which keeps the code simple at the cost of work
+    /// per Tab press. Sized to at most 85 % of the main screen's width; the row scrolls beyond that.
     func show(windows: [WindowInfo], selectedIndex: Int) {
         self.selectedIndex = selectedIndex
 
@@ -119,6 +132,8 @@ final class SwitcherPanel: NSPanel, SwitcherViewing {
             thumbnailViews.append(view)
         }
 
+        // `NSScreen.main` is the screen with the key window, which for an accessory app is not necessarily
+        // the screen being used (ARCH-REVIEW multi-display note).
         // Size and position the panel
         guard let screen = NSScreen.main ?? NSScreen.screens.first else { return }
         let maxPanelWidth = screen.frame.width * 0.85
@@ -135,6 +150,7 @@ final class SwitcherPanel: NSPanel, SwitcherViewing {
         scrollToSelected()
     }
 
+    /// Moves the highlight without rebuilding. Only the click path uses it today.
     func updateSelection(index: Int) {
         guard index >= 0, index < thumbnailViews.count else { return }
         thumbnailViews[selectedIndex].isSelected = false
@@ -143,6 +159,7 @@ final class SwitcherPanel: NSPanel, SwitcherViewing {
         scrollToSelected()
     }
 
+    /// Hides the panel and drops the cells so their images are released.
     func dismiss() {
         orderOut(nil)
         thumbnailViews.forEach { $0.removeFromSuperview() }
@@ -157,11 +174,13 @@ final class SwitcherPanel: NSPanel, SwitcherViewing {
         scrollView.contentView.scrollToVisible(view.frame)
     }
 
+    /// A click highlights the cell at once, then reports it. The controller does the switching.
     func handleClick(index: Int) {
         updateSelection(index: index)
         onSelect?(index)
     }
 
+    // A key panel can receive clicks; it still does not activate the app, and it never becomes main.
     // Allow mouse interaction even though we're non-activating
     override var canBecomeKey: Bool { true }
     override var canBecomeMain: Bool { false }

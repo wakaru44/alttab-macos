@@ -1,6 +1,6 @@
 # Codebase Structure
 
-**As-built date:** 2026-12-21 · **Branch:** `evolve` @ `1467df8` · 21 Swift source files, one asset catalog, one XCTest target (157 tests).
+**As-built date:** 2026-12-21 · **Branch:** `evolve` @ `6951391` · 23 Swift source files, one asset catalog, one XCTest target (200 tests).
 Architecture diagrams: `.planning/architecture/workspace.dsl`.
 
 ## Directory Layout
@@ -8,9 +8,11 @@ Architecture diagrams: `.planning/architecture/workspace.dsl`.
 ```
 app.alttab-macos/
 ├── AltTab/                          # Xcode project container
-│   ├── AltTab/                      # App target sources (21 .swift files)
-│   │   ├── main.swift               # Entry: NSApplication + AppDelegate
-│   │   ├── AppDelegate.swift        # Composition root, status item, permission orchestration
+│   ├── AltTab/                      # App target sources (23 .swift files)
+│   │   ├── main.swift               # Entry: NSApplication + AppDelegate (skipped under XCTest)
+│   │   ├── AppEnvironment.swift     # isUnitTestHost()
+│   │   ├── AccessibilityGate.swift  # Subscribe-first, fire-once Accessibility startup
+│   │   ├── AppDelegate.swift        # Composition root, status item, wiring
 │   │   ├── Protocols.swift          # AccessibilityProviding, WindowEnumerating, ThumbnailCaching, ThumbnailCapturing,
 │   │   │                            #   WindowSnapshotting, MRUTracking, WindowTrackingService
 │   │   ├── HotkeyManager.swift      # CGEvent tap -> HotkeyInput, applies actions; HotkeyDelegate
@@ -23,18 +25,18 @@ app.alttab-macos/
 │   │   ├── AccessibilityService.swift      # AX C API wrapper, global AX timeout
 │   │   ├── WindowEnumerationService.swift  # collectWindows (CGWindowList + AX), orderedByMRU
 │   │   ├── MRUTracker.swift         # MRU order
-│   │   ├── WindowTracker.swift      # NSWorkspace + AXObserverRegistering feeding the MRU
+│   │   ├── WindowTracker.swift      # NSWorkspace + AXObserverRegistering feeding the MRU (AX IPC on a worker)
 │   │   ├── WindowActivator.swift    # Unminimize, activate, raise
 │   │   ├── WindowCapture.swift      # Thumbnail pipeline: evict, cached, re-capture
-│   │   ├── WindowSnapshotter.swift  # ScreenCaptureSnapshotter (ScreenCaptureKit, 4 at a time)
-│   │   ├── ThumbnailRepository.swift # NSCache of thumbnails
-│   │   ├── PermissionManager.swift  # Accessibility prompt + poll, .accessibilityGranted
+│   │   ├── WindowSnapshotter.swift  # ScreenCaptureSnapshotter + AsyncLimiter (4 captures at a time)
+│   │   ├── ThumbnailRepository.swift # NSCache of thumbnails, generations
+│   │   ├── PermissionManager.swift  # AccessibilityRequesting: prompt + poll, .accessibilityGranted
 │   │   ├── PreferencesMenu.swift    # Status bar menu
 │   │   ├── SettingsWindow.swift     # SettingsWindowController
 │   │   ├── Info.plist, AltTab.entitlements
 │   │   └── Assets.xcassets/         # AppIcon.appiconset
 │   ├── AltTabTests/                 # XCTest target (see TESTING.md)
-│   │   └── Mocks/  Helpers/  Services/  ViewModels/  Views/  Integration/  SanityTests.swift   # 157 tests
+│   │   └── Mocks/  Helpers/  Services/  ViewModels/  Views/  Integration/  SanityTests.swift   # 200 tests
 │   ├── AltTab.xcodeproj/            # project.pbxproj, shared scheme
 │   └── build/                       # generated, not committed
 ├── build.sh                         # build / install / run / uninstall
@@ -53,22 +55,23 @@ app.alttab-macos/
 | Need | File |
 |------|------|
 | Process entry | `main.swift` |
-| Wiring, launch sequence, permission orchestration | `AppDelegate.swift` (`applicationDidFinishLaunching`, `accessibilityDidBecomeAvailable`) |
+| Wiring, launch sequence | `AppDelegate.swift` (`applicationDidFinishLaunching`, `accessibilityDidBecomeAvailable`) |
+| Accessibility startup, test-host detection | `AccessibilityGate.swift`, `AppEnvironment.swift` |
 | Hotkey FSM | `HotkeyStateMachine.swift` (pure); event tap in `HotkeyManager.swift` |
 | Hotkey events to ViewModel, click handling | `SwitcherController.swift` |
 | Switcher state, session token | `SwitcherViewModel.swift` |
 | Window list and filtering | `WindowEnumerationService.swift` |
 | MRU | `MRUTracker.swift`, `WindowTracker.swift` |
 | Raise a window | `WindowActivator.swift` |
-| Thumbnails | `WindowCapture.swift`, `WindowSnapshotter.swift`, `ThumbnailRepository.swift` |
+| Thumbnails | `WindowCapture.swift`, `WindowSnapshotter.swift` (also `AsyncLimiter`), `ThumbnailRepository.swift` |
 | Overlay UI | `SwitcherPanel.swift`, `ThumbnailView.swift` |
-| Protocol seams | `Protocols.swift`; `HotkeyDelegate` in `HotkeyManager.swift`, `SwitcherViewing` in `SwitcherController.swift`, `AXObserverRegistering` in `WindowTracker.swift` |
+| Protocol seams | `Protocols.swift` (incl. the `WorkExecutor` typealias); `HotkeyDelegate` in `HotkeyManager.swift`, `SwitcherViewing` in `SwitcherController.swift`, `AXObserverRegistering` in `WindowTracker.swift`, `AccessibilityRequesting` in `PermissionManager.swift` |
 | Permissions | `PermissionManager.swift`, `SettingsWindow.swift` |
 | Bundle ID, signing, SWIFT_VERSION, deployment target | `AltTab.xcodeproj/project.pbxproj` (`com.alttab.app`, macOS 14.0, Swift 5.0) |
 
 ## Naming and conventions
 
-- One primary type per file, file named after the type. Exceptions: `WindowModel.swift` (holds `WindowInfo`), `SettingsWindow.swift` (holds `SettingsWindowController`), `WindowSnapshotter.swift` (holds `ScreenCaptureSnapshotter`), `Protocols.swift`.
+- One primary type per file, file named after the type. Exceptions: `WindowModel.swift` (holds `WindowInfo`), `SettingsWindow.swift` (holds `SettingsWindowController`), `WindowSnapshotter.swift` (holds `ScreenCaptureSnapshotter` and `AsyncLimiter`), `Protocols.swift`.
 - Protocols name a capability (`WindowEnumerating`, `MRUTracking`); the concrete type names the job (`WindowEnumerationService`, `MRUTracker`). Mocks live in `AltTabTests/Mocks/` as `Mock<Protocol-ish name>.swift`.
 - Custom notifications are `Notification.Name` extensions at the bottom of the declaring file (`.accessibilityGranted` in `PermissionManager.swift`). The old `.switcherClickedWindow` is gone; the panel reports clicks through `onSelect`.
 - See `CONVENTIONS.md` for style and SwiftLint rules.

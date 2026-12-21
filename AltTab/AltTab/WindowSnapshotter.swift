@@ -2,15 +2,18 @@ import Cocoa
 import ScreenCaptureKit
 
 /// Counting semaphore for async code: at most `limit` permits out at once, FIFO waiters.
+/// An actor makes the permit count and the waiter queue race-free without locks.
 actor AsyncLimiter {
     private let limit: Int
     private var inUse = 0
     private var waiters: [CheckedContinuation<Void, Never>] = []
 
+    /// - Parameter limit: Maximum permits out at once; values below 1 are raised to 1.
     init(limit: Int) {
         self.limit = max(limit, 1)
     }
 
+    /// Waits until a permit is free. Always pair with `release()`.
     func acquire() async {
         if inUse < limit {
             inUse += 1
@@ -19,6 +22,7 @@ actor AsyncLimiter {
         await withCheckedContinuation { waiters.append($0) }  // the releasing task hands over its permit
     }
 
+    /// Returns a permit, or hands it straight to the oldest waiter.
     func release() {
         if waiters.isEmpty {
             inUse -= 1
@@ -34,16 +38,23 @@ actor AsyncLimiter {
 final class ScreenCaptureSnapshotter: WindowSnapshotting {
 
     /// Process-wide capture budget (4 concurrent ScreenCaptureKit screenshots).
+    /// Why 4: enough to fill a typical window list quickly without flooding WindowServer with screenshots.
     static let sharedLimiter = AsyncLimiter(limit: 4)
 
     private let maxSize: CGSize
     private let limiter: AsyncLimiter
 
+    /// - Parameters:
+    ///   - maxSize: Largest thumbnail in points; images are captured at 2x for Retina and scaled to fit.
+    ///   - limiter: Capture budget; the shared one by default so overlapping opens cannot exceed it.
     init(maxSize: CGSize = CGSize(width: 320, height: 200), limiter: AsyncLimiter = sharedLimiter) {
         self.maxSize = maxSize
         self.limiter = limiter
     }
 
+    /// One `SCShareableContent` fetch, then captures for the requested IDs that exist.
+    /// Fails soft: an unavailable content list (often missing Screen Recording) gives `[:]`;
+    /// a window that fails to capture is omitted.
     func snapshots(of windowIDs: [CGWindowID]) async -> [CGWindowID: NSImage] {
         let content: SCShareableContent
         do {
@@ -52,6 +63,7 @@ final class ScreenCaptureSnapshotter: WindowSnapshotting {
             NSLog("WindowCapture: shareable content unavailable: \(error.localizedDescription)")
             return [:]
         }
+        // Duplicate window IDs from ScreenCaptureKit must not trap (Q9), hence the tolerant index.
         let byID = Self.uniqueIndex(content.windows) { $0.windowID }
         let targets = windowIDs.compactMap { byID[$0] }
         let maxSize = self.maxSize

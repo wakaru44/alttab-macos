@@ -1,21 +1,31 @@
 import Cocoa
 import ApplicationServices
 
+/// Lists the windows the switcher offers. Split in two so the slow part can run off main:
+/// `collectWindows()` touches only CGWindowList and AX (no shared state); `orderedByMRU(_:)` touches the
+/// main-thread-only MRU. Sources: on-screen windows from CGWindowList plus minimized ones from AX.
 final class WindowEnumerationService: WindowEnumerating {
 
     private let accessibilityService: AccessibilityProviding
     private let mruTracker: MRUTracking
+    // Our own windows (switcher panel, settings) are filtered by PID, never by name: names can collide.
     private let selfPID = ProcessInfo.processInfo.processIdentifier
 
+    /// - Parameters:
+    ///   - accessibilityService: AX access for minimized windows and title fallback.
+    ///   - mruTracker: Order used by `orderedByMRU(_:)`.
     init(accessibilityService: AccessibilityProviding, mruTracker: MRUTracking) {
         self.accessibilityService = accessibilityService
         self.mruTracker = mruTracker
     }
 
+    /// Collects every switchable window, unordered. Safe off main; AX calls are bounded by the global AX timeout.
     func collectWindows() -> [WindowInfo] {
         var windows: [WindowInfo] = []
         var seenIDs = Set<CGWindowID>()
 
+        // `.optionOnScreenOnly` is why windows on other Spaces, fullscreen apps and hidden apps are missing (R8).
+        // 1. On-screen windows from CGWindowList
         // 1. On-screen windows from CGWindowList
         if let infoList = CGWindowListCopyWindowInfo(
             [.optionOnScreenOnly, .excludeDesktopElements],
@@ -29,6 +39,8 @@ final class WindowEnumerationService: WindowEnumerating {
             }
         }
 
+        // Minimized windows are not "on screen", so CGWindowList cannot see them: ask AX instead.
+        // 2. Minimized windows via AXUIElement
         // 2. Minimized windows via AXUIElement
         let runningApps = NSWorkspace.shared.runningApplications.filter {
             $0.activationPolicy == .regular
@@ -59,6 +71,7 @@ final class WindowEnumerationService: WindowEnumerating {
     }
 
     /// 4. Sort by MRU (visible before minimized), pruning MRU to the windows that still exist.
+    /// Main thread only: the MRU is unsynchronised state.
     func orderedByMRU(_ windows: [WindowInfo]) -> [WindowInfo] {
         mruTracker.prune(validIDs: Set(windows.map { $0.windowID }))
         return Self.sortedByMRU(windows, mruOrder: mruTracker.orderedIDs())
@@ -83,6 +96,7 @@ final class WindowEnumerationService: WindowEnumerating {
 
     // MARK: - Private
 
+    /// Turns one CGWindowList entry into a `WindowInfo`, or nil if it is not a normal user window.
     private func parseWindowInfo(_ info: [String: Any], isMinimized: Bool) -> WindowInfo? {
         guard let windowID = info[kCGWindowNumber as String] as? CGWindowID,
               let ownerPID = info[kCGWindowOwnerPID as String] as? pid_t,
@@ -90,6 +104,7 @@ final class WindowEnumerationService: WindowEnumerating {
             return nil
         }
 
+        // Rejects are logged (WindowEnum: Filtered ...) because over-filtering was a past bug (68 % dropped).
         // Layer 0 = normal windows. Filter non-zero layers (system chrome, menubar, dock, etc.)
         guard let layer = info[kCGWindowLayer as String] as? Int, layer == 0 else {
             let layerVal = info[kCGWindowLayer as String] as? Int ?? -1
@@ -105,6 +120,7 @@ final class WindowEnumerationService: WindowEnumerating {
             return nil
         }
 
+        // Without Screen Recording the window name is stripped; AX titles need only Accessibility, so fall back.
         var title = info[kCGWindowName as String] as? String ?? ""
         if title.isEmpty {
             title = axWindowTitle(for: windowID, pid: ownerPID)
@@ -117,6 +133,7 @@ final class WindowEnumerationService: WindowEnumerating {
         )
     }
 
+    /// Looks the window up through AX by its ID and returns its title (empty if not found).
     private func axWindowTitle(for targetID: CGWindowID, pid: pid_t) -> String {
         for axWindow in accessibilityService.axWindows(for: pid) {
             guard let wid = accessibilityService.windowID(for: axWindow),

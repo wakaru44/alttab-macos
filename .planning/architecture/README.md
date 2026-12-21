@@ -1,6 +1,6 @@
 # AltTab architecture
 
-C4 model of AltTab as it is built on branch `evolve` after Phase 6 (`1467df8`). The model lives in
+C4 model of AltTab as it is built on branch `evolve` after Phase 6 and its review fixes (`6951391`). The model lives in
 [`workspace.dsl`](workspace.dsl) (Structurizr DSL). This page says what each
 view shows, how to render and validate it, and where the model is deliberately
 blunt about what does not work yet.
@@ -29,13 +29,14 @@ deployable units. There is no network, no database and no second process.
 ### Reading the layers
 
 ```
-main.swift -> AppDelegate (composition root; accessibilityDidBecomeAvailable)
+main.swift -> (AppEnvironment: no AppDelegate under XCTest) AppDelegate (composition root)
+                 |- AccessibilityGate -> PermissionManager (AccessibilityRequesting) ; onAvailable -> hotkey start + tracker re-arm
                  |- HotkeyManager (CGEvent tap) -> HotkeyStateMachine (pure) ; delegate = SwitcherController
                  |- SwitcherController (HotkeyDelegate; binds SwitcherViewing <-> SwitcherViewModel)
                  |     |- SwitcherPanel (click -> onSelect) ; endSession() -> HotkeyManager
                  |     `- SwitcherViewModel --> WindowEnumerating | ThumbnailCapturing | WindowActivator | MRUTracking
-                 |- WindowCapture --> ThumbnailCaching (ThumbnailRepository), WindowSnapshotting (ScreenCaptureSnapshotter)
-                 |- WindowTracker (NSWorkspace + AXObserverRegistering) --> MRUTracker
+                 |- WindowCapture --> ThumbnailCaching (ThumbnailRepository, generations), WindowSnapshotting (ScreenCaptureSnapshotter -> AsyncLimiter)
+                 |- WindowTracker (NSWorkspace + AXObserverRegistering, AX IPC on a worker queue) --> MRUTracker
                  `- PermissionManager, PreferencesMenu --> SettingsWindowController
 ```
 
@@ -43,7 +44,8 @@ Protocol seams (`AltTab/AltTab/Protocols.swift`): `AccessibilityProviding`,
 `WindowEnumerating`, `ThumbnailCaching`, `ThumbnailCapturing`,
 `WindowSnapshotting`, `MRUTracking`, `WindowTrackingService`. Also
 `HotkeyDelegate` (`HotkeyManager.swift`), `SwitcherViewing`
-(`SwitcherController.swift`) and `AXObserverRegistering` (`WindowTracker.swift`).
+(`SwitcherController.swift`), `AXObserverRegistering` (`WindowTracker.swift`) and
+`AccessibilityRequesting` (`PermissionManager.swift`).
 `WindowActivator` still has no protocol: `SwitcherViewModel` takes the concrete
 class (ARCH-REVIEW A1, open).
 
@@ -84,6 +86,8 @@ the validation above. Component-to-type map:
 | Component | Swift file |
 |-----------|------------|
 | `main.swift` | `main.swift` |
+| `AppEnvironment` | `AppEnvironment.swift` |
+| `AccessibilityGate` | `AccessibilityGate.swift` |
 | `AppDelegate` | `AppDelegate.swift` |
 | `HotkeyManager` | `HotkeyManager.swift` |
 | `HotkeyStateMachine` | `HotkeyStateMachine.swift` |
@@ -100,6 +104,7 @@ the validation above. Component-to-type map:
 | `WindowActivator` | `WindowActivator.swift` |
 | `WindowCapture` | `WindowCapture.swift` |
 | `ScreenCaptureSnapshotter` | `WindowSnapshotter.swift` (type is `ScreenCaptureSnapshotter`) |
+| `AsyncLimiter` | `WindowSnapshotter.swift` (actor) |
 | `PermissionManager` | `PermissionManager.swift` |
 | `WindowInfo` | `WindowModel.swift` |
 | `ThumbnailRepository` | `ThumbnailRepository.swift` |

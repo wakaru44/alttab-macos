@@ -51,8 +51,8 @@
 - [x] **DOCS-02**: C1 diagram (System Context) showing AltTab and macOS system services
 - [x] **DOCS-03**: C2 diagram (Container) showing ViewModels, Services, Views, Repositories
 - [x] **DOCS-04**: C3 diagram (Component) showing detailed class relationships and dependencies
-- [ ] **DOCS-05**: Complete docstrings for all public APIs (classes, protocols, methods)
-- [ ] **DOCS-06**: Rationale comments explaining WHY for complex logic (not WHAT)
+- [x] **DOCS-05**: Complete docstrings for all public APIs (classes, protocols, methods)
+- [x] **DOCS-06**: Rationale comments explaining WHY for complex logic (not WHAT)
 - [x] **DOCS-07**: Architecture documentation in `.planning/architecture/` directory
 - [x] **DOCS-08**: README.md with project overview, build instructions, architecture summary
 
@@ -138,8 +138,8 @@
 | DOCS-02 | Phase 4 | Complete (04-01): view `C1-SystemContext` |
 | DOCS-03 | Phase 4 | Complete (04-01): view `C2-Containers` |
 | DOCS-04 | Phase 4 | Complete (04-01): five `C3-*` views |
-| DOCS-05 | Phase 4 | Pending: plan 04-02 (blocked until code lanes merge) |
-| DOCS-06 | Phase 4 | Pending: plan 04-02 (blocked until code lanes merge) |
+| DOCS-05 | Phase 4 | Complete (04-02): `///` on every non-private type, protocol, method and property in `AltTab/AltTab/*.swift` |
+| DOCS-06 | Phase 4 | Complete (04-02): rationale comments on the session token, committed-switch queue, cache generations, AX timeout, tracker worker/main split, private SPI, test-host detection |
 | DOCS-07 | Phase 4 | Complete (04-01): `.planning/architecture/` with README and workspace.dsl |
 | DOCS-08 | Phase 4 | Complete (04-01): README with overview, build, permissions, TCC tip, architecture summary, honest limitations |
 | QA-01 | Phase 3 | Complete |

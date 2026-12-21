@@ -5,6 +5,7 @@ import ApplicationServices
 /// app answers "cannot complete" quickly instead of blocking the caller for ~6 s.
 final class AccessibilityService: AccessibilityProviding {
 
+    /// Signature of `AXUIElementSetMessagingTimeout`, injectable so tests can fail or count calls.
     typealias TimeoutSetter = (AXUIElement, Float) -> AXError
 
     /// Seconds an AX message may wait for the target app before failing.
@@ -12,9 +13,13 @@ final class AccessibilityService: AccessibilityProviding {
 
     private let messagingTimeout: Float
     private let setMessagingTimeout: TimeoutSetter
+    // Guarded by `timeoutLock`: queries arrive from main, the tracker worker and the enumeration queue.
     private var timeoutApplied = false
     private let timeoutLock = NSLock()
 
+    /// - Parameters:
+    ///   - messagingTimeout: Seconds an AX message may wait for an unresponsive app.
+    ///   - setMessagingTimeout: Applies the timeout (the real AX call by default).
     init(messagingTimeout: Float = AccessibilityService.defaultMessagingTimeout,
          setMessagingTimeout: @escaping TimeoutSetter = AXUIElementSetMessagingTimeout) {
         self.messagingTimeout = messagingTimeout
@@ -32,6 +37,7 @@ final class AccessibilityService: AccessibilityProviding {
         timeoutApplied = setMessagingTimeout(AXUIElementCreateSystemWide(), messagingTimeout) == .success
     }
 
+    /// All AX windows of the app, or `[]` if AX fails (untrusted, app hung past the timeout, no windows).
     func axWindows(for pid: pid_t) -> [AXUIElement] {
         applyMessagingTimeoutIfNeeded()
         let axApp = AXUIElementCreateApplication(pid)
@@ -41,6 +47,7 @@ final class AccessibilityService: AccessibilityProviding {
         return windows
     }
 
+    /// The app's focused window, or nil if there is none or AX fails.
     func focusedWindow(for pid: pid_t) -> AXUIElement? {
         applyMessagingTimeoutIfNeeded()
         let axApp = AXUIElementCreateApplication(pid)
@@ -52,12 +59,15 @@ final class AccessibilityService: AccessibilityProviding {
         return (ref as! AXUIElement) // swiftlint:disable:this force_cast
     }
 
+    /// The CGWindowID of an AX window, through the private `_AXUIElementGetWindow` SPI (no public API exists).
+    /// Returns nil when the call fails or yields 0. If a macOS update removes the SPI, window matching breaks.
     func windowID(for element: AXUIElement) -> CGWindowID? {
         var wid: CGWindowID = 0
         let result = _AXUIElementGetWindow(element, &wid)
         return result == .success && wid != 0 ? wid : nil
     }
 
+    /// The AX title, nil when missing or empty.
     func windowTitle(for element: AXUIElement) -> String? {
         var titleRef: CFTypeRef?
         guard AXUIElementCopyAttributeValue(element, kAXTitleAttribute as CFString, &titleRef) == .success,
@@ -65,6 +75,7 @@ final class AccessibilityService: AccessibilityProviding {
         return title
     }
 
+    /// Whether the AX window is minimized; false if the attribute cannot be read.
     func isMinimized(_ element: AXUIElement) -> Bool {
         var minimizedRef: CFTypeRef?
         guard AXUIElementCopyAttributeValue(element, kAXMinimizedAttribute as CFString, &minimizedRef) == .success,
@@ -72,14 +83,17 @@ final class AccessibilityService: AccessibilityProviding {
         return isMin
     }
 
+    /// Minimizes or unminimizes. The AX result code is ignored, so failure is silent.
     func setMinimized(_ element: AXUIElement, value: Bool) {
         AXUIElementSetAttributeValue(element, kAXMinimizedAttribute as CFString, value as CFTypeRef)
     }
 
+    /// Performs `AXRaise`. The result code is ignored (ARCH-REVIEW: nothing reports a failed raise).
     func raiseWindow(_ element: AXUIElement) {
         AXUIElementPerformAction(element, kAXRaiseAction as CFString)
     }
 
+    /// Marks the window as its app's main window.
     func setMainWindow(_ element: AXUIElement) {
         AXUIElementSetAttributeValue(element, kAXMainAttribute as CFString, true as CFTypeRef)
     }

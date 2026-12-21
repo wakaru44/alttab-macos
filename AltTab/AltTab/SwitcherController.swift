@@ -18,10 +18,14 @@ protocol SwitcherViewing: AnyObject {
     func dismiss()
 }
 
+/// Glue between the keyboard, the view and the ViewModel. Keeps `SwitcherViewModel` free of AppKit and
+/// `SwitcherPanel` free of switching logic. Created by `AppDelegate`.
 final class SwitcherController: HotkeyDelegate {
 
     private let viewModel: SwitcherViewModel
     private let view: SwitcherViewing
+    // Why: a click confirms the switch, but Option is still held. Resetting the hotkey machine makes the
+    // later Option release a no-op instead of a second confirm.
     private let endHotkeySession: () -> Void
 
     /// - Parameter endHotkeySession: resets the hotkey state machine to idle after a click confirmed.
@@ -34,6 +38,7 @@ final class SwitcherController: HotkeyDelegate {
         view.onSelect = { [weak self] index in self?.didClick(index: index) }
     }
 
+    // Called on every ViewModel change: show while active, hide otherwise.
     private func render() {
         if viewModel.isActive {
             view.show(windows: viewModel.windows, selectedIndex: viewModel.selectedIndex)
@@ -42,6 +47,7 @@ final class SwitcherController: HotkeyDelegate {
         }
     }
 
+    // Order matters: end the hotkey session before confirming so no Option release can race the switch.
     private func didClick(index: Int) {
         guard viewModel.isActive else { return }
         endHotkeySession()

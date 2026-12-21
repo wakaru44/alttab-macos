@@ -15,9 +15,9 @@ Decimal phases appear between their surrounding integers in numeric order.
 - [x] **Phase 1: Architecture Foundation** - Refactor to MVVM with protocol abstractions and robust window tracking
 - [x] **Phase 2: Testing Infrastructure** - Build comprehensive test coverage with unit and integration tests
 - [x] **Phase 3: Quality Assurance** - Fix bugs, eliminate violations, achieve zero defects
-- [ ] **Phase 4: Documentation** - Complete architecture diagrams, docstrings, and developer docs
+- [x] **Phase 4: Documentation** - Complete architecture diagrams, docstrings, and developer docs
 - [ ] **Phase 5: Build & Assets** - Professional CI/CD pipeline and app icon design
-- [ ] **Phase 6: Core Switcher Correctness** - Fix what is broken in the core loop (ARCH-REVIEW P0: R1-R4, R13) and reach 60% coverage
+- [x] **Phase 6: Core Switcher Correctness** - Fix what is broken in the core loop (ARCH-REVIEW P0: R1-R4, R13) and reach 60% coverage
 
 ## Phase Details
 
@@ -91,7 +91,7 @@ Plans:
 
 Plans:
 - [x] 04-01: C4 workspace, as-built codebase docs, honest README, requirements traceability
-- [ ] 04-02: Docstrings + rationale comments (blocked: runs after Phase 6)
+- [x] 04-02: Docstrings + rationale comments
 
 ### Phase 5: Build & Assets
 **Goal**: Production-ready build configurations, CI pipeline, and professional app icon
@@ -121,7 +121,14 @@ Plans:
   5. Hotkey state machine extracted and every transition unit-tested (R13)
   6. WindowTracker observers removed by token; AX observers re-armed after the Accessibility grant (Q4, Q5)
   7. make ci green, including app line coverage >= 60%
-**Plans**: TBD
+**Plans**: 5 plans
+
+Plans:
+- [x] 06-01: HotkeyStateMachine + click-to-switch
+- [x] 06-02: session token + thumbnail freshness
+- [x] 06-03: AX timeout + off-main collection
+- [x] 06-04: tracker lifecycle
+- [x] 06-05: Codex review fixes + test-host hygiene
 
 ## Progress
 
@@ -133,6 +140,6 @@ Phases execute in numeric order: 1 → 2 → 3 → 4 → 5 → 6 (04-02 docstrin
 | 1. Architecture Foundation | 4/4 | Complete | 2026-04-07 |
 | 2. Testing Infrastructure | 4/4 | Complete | 2026-04-07 |
 | 3. Quality Assurance | 3/3 | Complete (3 manual UAT checks pending) | 2026-04-16 |
-| 4. Documentation | 1/2 | 04-01 done; 04-02 docstrings after Phase 6 | - |
+| 4. Documentation | 2/2 | Complete | 2026-12-21 |
 | 5. Build & Assets | 1/2 | 05-01 done (fe78c3a); 05-02 signing blocked on founder | - |
-| 6. Core Switcher Correctness | 0/TBD | In progress | - |
+| 6. Core Switcher Correctness | 5/5 | Complete (human UAT pending, 06-HUMAN-UAT.md) | 2026-12-21 |

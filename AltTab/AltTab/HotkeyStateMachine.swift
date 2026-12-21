@@ -48,19 +48,26 @@ struct HotkeyOutput: Equatable {
     var action: HotkeyAction?
     var swallow: Bool
 
+    /// No action; let the event reach the front app.
     static let passThrough = HotkeyOutput(action: nil, swallow: false)
+    /// Swallow the event, optionally with an action.
     static func consume(_ action: HotkeyAction?) -> HotkeyOutput { HotkeyOutput(action: action, swallow: true) }
 }
 
+/// Pure Option+Tab hotkey logic: two states, no side effects. `handle(_:)` returns what to do and whether
+/// the original event must be swallowed; `HotkeyManager` applies that to the real CGEvent.
 struct HotkeyStateMachine {
 
+    /// `idle`: waiting for Option+Tab. `active`: the switcher is open and Option is held.
     enum State: Equatable {
         case idle
         case active
     }
 
+    /// Current state; read-only outside so only `handle(_:)` can move it.
     private(set) var state: State = .idle
 
+    /// Applies one input and returns the resulting action (if any) and whether to swallow the event.
     mutating func handle(_ input: HotkeyInput) -> HotkeyOutput {
         switch input {
         case .tapDisabled:

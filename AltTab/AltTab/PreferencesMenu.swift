@@ -15,9 +15,12 @@
 import Cocoa
 import ServiceManagement
 
+/// The status bar dropdown: Settings, Launch at Login, About, Quit. Owns the lazily created Settings window.
 final class PreferencesMenu {
 
+    /// The menu to attach to the status item.
     let menu: NSMenu
+    /// Created on first use and kept, so reopening Settings reuses the same window.
     var settingsWindowController: SettingsWindowController?
 
     init() {
@@ -57,6 +60,7 @@ final class PreferencesMenu {
 
     // MARK: - Launch at Login
 
+    // The menu checkmark is set once at init; it is not updated when the Settings checkbox changes (Q8).
     private static var isLaunchAtLoginEnabled: Bool {
         if #available(macOS 13.0, *) {
             return SMAppService.mainApp.status == .enabled

@@ -17,6 +17,9 @@
 import Cocoa
 
 let app = NSApplication.shared
+// Why nil under tests: the app is the XCTest host, and its startup (Accessibility prompt, global event tap,
+// status item) must not run during `make test`. The delegate is kept in a global so it outlives `app.run()`
+// setup: `NSApplication.delegate` is weak.
 let delegate: AppDelegate? = AppEnvironment.isUnitTestHost() ? nil : AppDelegate()
 app.delegate = delegate
 app.run()

@@ -10,8 +10,12 @@
 
 import Foundation
 
+/// One-shot gate for Accessibility-dependent startup.
+/// Why it exists: checking trust and subscribing to the grant notification in the wrong order loses a grant
+/// that lands in between. Here the subscription always comes first.
 final class AccessibilityGate {
 
+    /// Runs a closure after a delay; injectable so tests need no real waiting.
     typealias Scheduler = (TimeInterval, @escaping () -> Void) -> Void
 
     private let isTrusted: () -> Bool
@@ -22,8 +26,16 @@ final class AccessibilityGate {
     private let onAvailable: () -> Void
 
     private var token: NSObjectProtocol?
+    /// True once `onAvailable` has run; the gate never fires twice.
     private(set) var hasFired = false
 
+    /// - Parameters:
+    ///   - isTrusted: Current Accessibility trust (`AXIsProcessTrusted` in the app).
+    ///   - requester: Prompts the user and posts the grant notification.
+    ///   - center: Where `.accessibilityGranted` is observed.
+    ///   - recheckDelay: Wait before prompting, in seconds.
+    ///   - schedule: Delayed execution.
+    ///   - onAvailable: The startup to run once Accessibility is available.
     init(isTrusted: @escaping () -> Bool,
          requester: AccessibilityRequesting,
          center: NotificationCenter = .default,
@@ -65,6 +77,7 @@ final class AccessibilityGate {
         }
     }
 
+    // Removing the observer here keeps a later notification from re-running the startup.
     private func fire() {
         guard !hasFired else { return }
         hasFired = true

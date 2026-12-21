@@ -3,15 +3,15 @@ gsd_state_version: 1.0
 milestone: v1.0
 milestone_name: milestone
 status: executing
-stopped_at: Phase 6 in progress (core-fix lane); 04-02 and 05-02 blocked
+stopped_at: Phases 1-4 and 6 complete; 05-02 signing blocked on founder
 last_updated: "2026-12-21T16:00:00.000Z"
 last_activity: 2026-12-21
 progress:
   total_phases: 6
-  completed_phases: 3
-  total_plans: 15
-  completed_plans: 13
-  percent: 50
+  completed_phases: 5
+  total_plans: 20
+  completed_plans: 19
+  percent: 83
 ---
 
 # Project State
@@ -25,14 +25,13 @@ See: .planning/PROJECT.md (updated 2026-04-16)
 
 ## Current Position
 
-Phase: 6 (Core Switcher Correctness) — in progress
-Plan: 06-xx being planned/executed by foreman lane core-fix
-Status: Phases 1-3 complete (Phase 3 human UAT pending, 03-HUMAN-UAT.md). Phase 4: 04-01 done, 04-02 (docstrings) waits for Phase 6. Phase 5: 05-01 done (CI, coverage gate red at 41.48% < 60%), 05-02 signing blocked on founder's Apple account.
-Last activity: 2026-12-21 (session pickup after lost history: planning reconciled 8a06af0, CI fe78c3a, hermetic tests fa58334)
+Phase: 5 (Build & Assets) — 05-02 signing blocked on founder
+Status: Phases 1-3 and 6 complete (human UAT pending for 3 and 6: 03-HUMAN-UAT.md, 06-HUMAN-UAT.md). Phase 4 complete (04-01, 04-02). Phase 5: 05-01 done, 05-02 signing blocked on founder's Apple Developer ID.
+Last activity: 2026-12-21 (Phase 6 1467df8 + Codex review fixes 6951391; make ci green: 200 tests, coverage 68.32%)
 
-Progress: [██████░░░░] 3 of 6 phases complete, 3 in progress
+Progress: [████████▎░] 5 of 6 phases complete
 
-**Next step:** finish Phase 6 (closes coverage gate), then 04-02 docstrings, then 05-02 signing once the founder provides the Developer ID team. Foreman ledger: .planning/foreman/alttab-pickup.md.
+**Next step:** founder runs the UAT checks and provides signing identity for 05-02. Then next milestone: ARCH-REVIEW §6 phase B (trust & distribution) and C (switcher parity: Spaces, in-switcher actions, preferences). Foreman ledger: .planning/foreman/alttab-pickup.md.
 
 ## Performance Metrics
 
