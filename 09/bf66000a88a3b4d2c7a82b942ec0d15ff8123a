@@ -1,0 +1,57 @@
+AltTab/AltTab/WindowTree.swift
+  s_566c41219d3f47::t_127ac459adbe14 75,77
+  s_566c41219d3f47::t_588f9ee369628a 127,236-241,243-245
+AltTab/AltTab/WindowFacts.swift
+  s_566c41219d3f47::t_588f9ee369628a 78-79
+  s_566c41219d3f47::t_127ac459adbe14 61-62,64,74-75,110,112-113,117
+  s_566c41219d3f47::t_b1024a0bdca5fe 63,69-70,118-124,139-140
+  s_566c41219d3f47::t_719ee285522832 141-142
+AltTab/AltTabTests/Mocks/MockWindowTracker.swift
+  s_566c41219d3f47::t_b1024a0bdca5fe 17-22
+.planning/phases/07-window-tree/07-02-SUMMARY.md
+  s_566c41219d3f47::t_87659ebeff3457 1-51
+AltTab/AltTab/WindowStore.swift
+  s_566c41219d3f47::t_dff1f5f0bde550 1-51
+AltTab/AltTab/AppDelegate.swift
+  s_566c41219d3f47::t_7d046567dfa470 31,69,72
+AltTab/AltTab/Protocols.swift
+  s_566c41219d3f47::t_b1024a0bdca5fe 108,116-117
+AltTab/AltTab/WindowTracker.swift
+  s_566c41219d3f47::t_fb1911e9dc3886 4-5,7-9,12,17-19,23,32-33,35-36,39-40,42,44,48,50-54,58,60-62,77,81-82,88-90,97,102,105-118,121,126-142,146,149-150,152-155,161-163,166-174,177,180-181,184,186-206,210,212-218,221-226,229-231,234,236-237,242-244
+  s_566c41219d3f47::t_588f9ee369628a 143-145,151,156-158
+AltTab/AltTabTests/Services/WindowFactsTests.swift
+  s_566c41219d3f47::t_d31bbaae870c35 86
+  s_566c41219d3f47::t_00fe17034f46e7 66,68-69,71-76,87,94-98,105-107
+AltTab/AltTabTests/Services/WindowStoreTests.swift
+  s_566c41219d3f47::t_fee2c1fc2db269 1-49
+AltTab/AltTab/AppObservers.swift
+  s_566c41219d3f47::t_b5d5db7c1eedc3 1-236
+.planning/phases/07-window-tree/07-02-PLAN.md
+  s_566c41219d3f47::t_87659ebeff3457 1-29
+AltTab/AltTabTests/Services/WindowTreeReconcileTests.swift
+  s_566c41219d3f47::t_00fe17034f46e7 73-74,142,146-171
+  s_566c41219d3f47::t_c9013d719f6613 172
+AltTab/AltTabTests/Integration/WindowTrackerTests.swift
+  s_566c41219d3f47::t_2282a43063750f 220-221
+  s_566c41219d3f47::t_223eb68f538be0 1-219,222-376
+AltTab/AltTabTests/Integration/AppObserversTests.swift
+  s_566c41219d3f47::t_014ba9b2dd5a2f 1-190
+AltTab/AltTab.xcodeproj/project.pbxproj
+  s_566c41219d3f47::t_73f672eafaeb12 70-74,153-157,214-215,299,336-337,438-439,472-474
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "09bf66000a88a3b4d2c7a82b942ec0d15ff8123a",
+  "prompts": {},
+  "sessions": {
+    "s_566c41219d3f47": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "6181efeb-0d43-4bfd-a669-0f6e84522911",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Wakaru Himura <wakaru44@gmail.com>"
+    }
+  }
+}
