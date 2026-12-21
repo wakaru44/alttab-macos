@@ -142,7 +142,12 @@ Plans:
   4. Order is per-window recency across apps (Alt+Tab goes to the previously focused WINDOW, even within the same app)
   5. Activating a window brings exactly that window forward, switching Space if needed
   6. Store invariants are unit-tested with event sequences; make ci green, coverage >= 60%
-**Plans**: TBD
+**Plans**: 1 done, rest pending founder steering
+
+Plans:
+- [x] 07-01: WindowTree model, facts, reconcile (pure, tested)
+- [ ] 07-02: WindowStore + event seam + tracker wiring (after steering)
+- [ ] 07-03: migrate callers, delete old scans and switcher load queue (after steering)
 
 ## Progress
 
@@ -157,4 +162,4 @@ Phases execute in numeric order: 1 → 2 → 3 → 4 → 5 → 6 → 7 (04-02 do
 | 4. Documentation | 2/2 | Complete | 2026-12-21 |
 | 5. Build & Assets | 1/1 | Complete (05-02 descoped: no distribution) | 2026-12-21 |
 | 6. Core Switcher Correctness | 5/5 | Complete (human UAT pending, 06-HUMAN-UAT.md) | 2026-12-21 |
-| 7. Window Tree | 0/TBD | In progress | - |
+| 7. Window Tree | 1/3+ | In progress (07-01 done; on hold for steering) | - |

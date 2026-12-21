@@ -9,8 +9,8 @@ last_activity: 2026-12-21
 progress:
   total_phases: 7
   completed_phases: 6
-  total_plans: 19
-  completed_plans: 19
+  total_plans: 20
+  completed_plans: 20
   percent: 86
 ---
 
@@ -21,23 +21,23 @@ progress:
 See: .planning/PROJECT.md (updated 2026-04-16)
 
 **Core value:** Reliable window switching powered by maintainable, testable, well-documented code
-**Current focus:** Phase 04 — documentation (next to discuss/plan)
+**Current focus:** Phase 07 — window tree (07-01 done; 07-02+ waiting on founder steering dashboard)
 
 ## Current Position
 
-Phase: 7 (Window Tree) — design + execution in progress (foreman lane window-tree)
+Phase: 7 (Window Tree) — 07-01 done (36968ea); 07-02+ on hold pending founder steering answers
 Status: Phases 1-6 complete (human UAT pending for 3 and 6). 05-02 signing descoped: personal app, never distributed.
 Last activity: 2026-12-21
 
 Progress: [████████▌░] 6 of 7 phases complete
 
-**Next step:** Phase 7 plans (07-CONTEXT design first). Founder runs the app (Debug build) and the UAT checklists.
+**Next step:** founder answers the steering dashboard (architecture review .planning/codebase/ARCH-DEEPEN-2026-12-21.md); then 07-02 (WindowStore + events) and 07-03 (migrate callers, delete old scans and the switcher load queue). Founder runs the Debug app and the UAT checklists.
 
 ## Performance Metrics
 
 **Velocity:**
 
-- Total plans completed: 11
+- Total plans completed: 20
 - Average duration: N/A (not recorded)
 - Total execution time: N/A (not recorded)
 
