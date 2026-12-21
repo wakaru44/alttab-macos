@@ -1,6 +1,22 @@
 # Phase 7: Window Tree — design (07-CONTEXT)
 
-Status: design amended after the foreman review (07-DESIGN-REVIEW.md, A1-A4), implemented in 07-01.
+Status: implemented through 07-03. Amended by the foreman review (07-DESIGN-REVIEW.md, A1-A4) and by the founder's
+decisions of 2026-12-21 (BRIEF-2, Q1-Q10; ARCH-DEEPEN C1-C5):
+
+- Q1/C2: the store makes opening the switcher a synchronous memory read, so the switcher's load queue,
+  committed-switch queue, replayed cycles and background executor are deleted; only the thumbnail session token stays.
+- Q2/C1: store seam = `send(WindowEvent)` + reads; no update closure, no `reordered(_:)`.
+- Q3: public API only (AX membership, CG `.optionAll` liveness, cached AX element); SPI only if founder UAT fails.
+- Q4: CG-only candidates are listed.
+- Q5/C3: one switch module (`WindowSwitcher`) reads `Placement`/`Membership`, does unhide/unminimize/raise/activate and
+  returns a `SwitchOutcome`; the store records focus only on `.switched`. AX writes sit behind `WindowControlling`
+  (system + recording adapters).
+- Q6: no timers; `.alive` liveness on switcher open off the tap path; full scans on start/grant/Space change/wake/
+  launch; an empty set or failed CG call never wipes the store.
+- Q7/C4: `AppObservers` owns the per-app AX observer lifecycle; the tracker is an adapter.
+- Q8/C5: thumbnails capture only `.onCurrentSpace`; others show their last thumbnail, else the app icon; the cache is
+  folded into `WindowCapture`; the store reports dead windows (`onWindowsRemoved`).
+- Q9: order = pure window recency across apps, minimized last. Q10: C6, C7 deferred.
 
 Change note (2026-12-21): A1 the only app → window edge is `WindowNode.pid` (`AppNode.windowIDs` removed);
 A2 `Membership` and `WindowState`/`Placement` enums replace `isMinimized`/`isOnScreen`/confirmed flags;
@@ -67,15 +83,14 @@ struct SystemScan   { apps: [AppScan]; cgWindows: [CGWindowFact]; isFull: Bool }
 Consumers see `WindowInfo` (value type): `placement: Placement` and `axElement` replace the stored
 `isMinimized` (now computed from placement).
 
-`WindowStoring` (07-02, protocol replacing `WindowEnumerating` + `MRUTracking`; shape subject to the founder's
-architecture steering):
+`WindowStoring` (07-02, replaced `WindowEnumerating` + `MRUTracking`, both deleted in 07-03):
 
 ```swift
 protocol WindowStoring: AnyObject {
     func orderedWindows() -> [WindowInfo]                    // any thread, lock, no IPC: the hotkey path
-    func reordered(_ windows: [WindowInfo]) -> [WindowInfo]  // current recency; drops windows gone meanwhile
     @discardableResult func send(_ event: WindowEvent) -> pid_t?
 }
+// WindowStore also offers onWindowsRemoved: (Set<CGWindowID>) -> Void, wired to the thumbnail module.
 ```
 
 ## 3. Identity
@@ -207,14 +222,14 @@ missed windows. The hotkey handler never scans: it reads the store under a lock.
 - AX IPC (scans, focus resolution, observer register/unregister) stays on the serial tracker worker
   (`WindowTracker.axQueue`). CG calls run there too.
 - Mutations from tracker results are applied on main and dropped if the tracking generation changed (06-05).
-- The VM keeps the 06 session token and committed-switch queue unchanged: collection becomes a store read,
-  `orderedByMRU` becomes `reordered`, `promoteToFront` becomes `focus`.
-- Activation (`WindowActivator`) stays on main, as in phase 6, bounded by the 0.5 s AX timeout.
+- The switcher reads the store synchronously on open (C2): no loading state, no committed-switch queue; a quick
+  Option+Tab release confirms a list that already exists. Only the thumbnail session token remains.
+- The CG liveness pass on open runs on a utility queue (not the serial AX worker), result applied on main.
+- The switch (`WindowSwitcher`) runs on main, as activation did in phase 6, bounded by the 0.5 s AX timeout.
 
 ## 9. Activation across Spaces, hidden and minimized
 
-`WindowActivator.activate(window:)`:
-Switches on `placement`:
+`WindowSwitcher.switchTo(_:) -> SwitchOutcome` (07-03; replaced `WindowActivator`). Switches on `placement`:
 1. `appHidden`: `NSRunningApplication.unhide()` first.
 2. Element: the cached `axElement` (confirmed membership; works across Spaces), else look the ID up in the app's
    AX windows (candidates).
@@ -222,7 +237,10 @@ Switches on `placement`:
 4. `kAXMain` true, then `AXRaise` on that element: it becomes the app's front window.
 5. `app.activate()`: macOS switches to the Space of the app's front window (setting default on).
 6. `AXRaise` again (an activation can re-front the app's previous key window on some apps).
-Fallbacks kept: title match, then the app's first window, when no element is found.
+No element at all (or raise refused): the app is activated alone and the outcome is `.appOnly`; the AX focus
+notification then tells the store which window really got focus. The phase-1 title and first-window fallbacks
+are gone: activating the app fronts its front window, which is what the first-window fallback approximated.
+App gone, unminimize refused or activation refused: `.failed(reason)`, and the store records nothing.
 
 ## 10. Invariants (each has an event-sequence test)
 
@@ -250,7 +268,7 @@ Fallbacks kept: title match, then the app's first window, when no element is fou
 |---|---|---|
 | 07-01 | Spike record (§4) + `WindowTree` (model, `WindowEvent` reducer, reconcile, invariants) + facts + `SystemWindowFacts`. Pure, unit-tested. **Done; holding for founder steering** | which facts to trust; reconcile correctness |
 | 07-02 | `WindowStore` + `WindowStoring`; `WindowTracker` sends the §5 events, scans on worker; liveness on open; registrar registers the notification set | event coverage, threading |
-| 07-03 | Migrate `SwitcherViewModel`, `WindowActivator` (cached element, unhide, raise-then-activate), `AppDelegate`; delete `MRUTracker`, `WindowEnumerationService`, `MRUTracking`, `WindowEnumerating` and their mocks/tests | no legacy path left; criterion 1 |
+| 07-03 | Synchronous switcher on the store (C2), `WindowSwitcher` with outcomes (C3), thumbnail module folded and placement-based (C5); delete `MRUTracker`, `WindowEnumerationService`, `WindowActivator`, `ThumbnailRepository`, `MRUTracking`, `WindowEnumerating`, `ThumbnailCaching` and their mocks/tests | no legacy path left; criteria 1, 4, 5 |
 | 07-04 | `make ci`, coverage, 07-HUMAN-UAT.md, REPORT | |
 
 Out of scope: Space labels in the UI, Q/W/M/H actions, distribution, settings for show-hidden/minimized.

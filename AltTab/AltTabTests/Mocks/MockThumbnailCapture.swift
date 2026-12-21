@@ -28,6 +28,12 @@ final class MockThumbnailCapture: ThumbnailCapturing {
         cancelCaptureCount += 1
     }
 
+    private(set) var forgotten: [Set<CGWindowID>] = []
+
+    func forget(windowIDs: Set<CGWindowID>) {
+        forgotten.append(windowIDs)
+    }
+
     func fireCompletion(at index: Int? = nil) {
         let indices = index.map { [$0] } ?? Array(pendingCompletions.indices)
         for i in indices {

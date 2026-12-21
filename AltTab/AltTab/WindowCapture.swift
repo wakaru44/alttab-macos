@@ -1,27 +1,27 @@
 import Cocoa
 
-/// Thumbnail pipeline for one switcher open:
-/// 1. evict cache entries of windows that no longer exist,
-/// 2. deliver cached thumbnails synchronously (no flash on repeat opens),
-/// 3. re-capture every visible window in the background and deliver the fresh set on main.
-/// Capturing itself is delegated to a `WindowSnapshotting` (ScreenCaptureKit by default).
+/// The thumbnail module (ARCH-DEEPEN C5): cache and capture in one place, so its invariant has one home:
+/// only the newest capture may write, and a window the store reported dead is never written again.
+///
+/// For one switcher open:
+/// 1. deliver cached thumbnails synchronously (no flash on repeat opens; windows on other Spaces, of hidden apps
+///    or minimized keep their last image, else the cell shows the app icon),
+/// 2. re-capture the windows on the current Space in the background and deliver the fresh set on main.
+/// Capturing is delegated to a `WindowSnapshotting` (ScreenCaptureKit by default).
 final class WindowCapture: ThumbnailCapturing {
 
     /// Runs the completion on the delivery thread (main by default; inline in tests).
     typealias Deliver = (@escaping () -> Void) -> Void
 
-    private let thumbnailCache: ThumbnailCaching
+    private let cache = ThumbnailCache()
     private let snapshotter: WindowSnapshotting
     private let deliver: Deliver
 
     /// - Parameters:
-    ///   - thumbnailCache: Cache with generations; shared with the app.
     ///   - snapshotter: Source of fresh images (ScreenCaptureKit by default).
     ///   - deliver: How to hand the final completion over (main queue by default).
-    init(thumbnailCache: ThumbnailCaching,
-         snapshotter: WindowSnapshotting = ScreenCaptureSnapshotter(),
+    init(snapshotter: WindowSnapshotting = ScreenCaptureSnapshotter(),
          deliver: @escaping Deliver = { DispatchQueue.main.async(execute: $0) }) {
-        self.thumbnailCache = thumbnailCache
         self.snapshotter = snapshotter
         self.deliver = deliver
     }
@@ -41,32 +41,30 @@ final class WindowCapture: ThumbnailCapturing {
                       completion: @escaping ([WindowInfo]) -> Void) -> Task<Void, Never>? {
         task?.cancel()
         task = nil
-        // The generation is taken before reading the cache: a capture older than this one can then never
-        // write, even if it finishes after the eviction below.
-        let generation = thumbnailCache.beginGeneration(keeping: Set(windows.map { $0.windowID }))
+        // The generation is taken before reading the cache: a capture older than this one can then never write.
+        let generation = cache.beginGeneration()
 
-        var windowsWithCache = windows
-        for (index, window) in windows.enumerated() where !window.isMinimized {
-            if let cached = thumbnailCache.thumbnail(for: window.windowID) {
-                windowsWithCache[index].thumbnail = cached
-            }
+        let withCache = windows.map { window -> WindowInfo in
+            var window = window
+            if let cached = self.cache.thumbnail(for: window.windowID) { window.thumbnail = cached }
+            return window
         }
-        completion(windowsWithCache)
+        completion(withCache)
 
-        // Always re-capture visible windows: a cache hit only avoids the icon flash.
-        let visibleIDs = windows.filter { !$0.isMinimized }.map { $0.windowID }
-        guard !visibleIDs.isEmpty else { return nil }
+        // Only windows on the current Space can be captured meaningfully (Q8); a cache hit only avoids a flash.
+        let capturable = windows.filter { $0.placement == .onCurrentSpace }.map { $0.windowID }
+        guard !capturable.isEmpty else { return nil }
 
-        let cache = thumbnailCache
+        let cache = self.cache
         let snapshotter = self.snapshotter
         let deliver = self.deliver
         // Detached so the work never inherits the main actor; cancellation is checked after the await because
         // the snapshotter may return a partial result when cancelled.
         let newTask = Task.detached(priority: .userInitiated) {
-            let fresh = await snapshotter.snapshots(of: visibleIDs)
+            let fresh = await snapshotter.snapshots(of: capturable)
             // A superseded or cancelled capture must not touch the cache or the UI.
             guard !Task.isCancelled, cache.store(fresh, generation: generation) else { return }
-            let updated = Self.applying(fresh, to: windowsWithCache)
+            let updated = Self.applying(fresh, to: withCache)
             deliver { completion(updated) }
         }
         task = newTask
@@ -79,6 +77,21 @@ final class WindowCapture: ThumbnailCapturing {
         task = nil
     }
 
+    /// Evicts windows the store reported dead; a capture still running will not write them back.
+    func forget(windowIDs: Set<CGWindowID>) {
+        cache.forget(windowIDs)
+    }
+
+    /// The cached image of a window (tests, diagnostics).
+    func cachedThumbnail(for windowID: CGWindowID) -> NSImage? {
+        cache.thumbnail(for: windowID)
+    }
+
+    /// Puts an image in the cache outside any capture (tests).
+    func seedCache(_ image: NSImage, for windowID: CGWindowID) {
+        cache.seed(image, for: windowID)
+    }
+
     /// Replaces thumbnails with fresh images; windows without a fresh image keep what they had.
     static func applying(_ fresh: [CGWindowID: NSImage], to windows: [WindowInfo]) -> [WindowInfo] {
         windows.map { window in
@@ -88,5 +101,50 @@ final class WindowCapture: ThumbnailCapturing {
             }
             return window
         }
+    }
+}
+
+/// The cache behind `WindowCapture`. NSCache gives eviction under memory pressure. Thread-safe: captures finish
+/// on background threads while main reads; the lock makes the generation check and the write one step.
+private final class ThumbnailCache {
+
+    private let cache = NSCache<NSNumber, NSImage>()
+    private var generation: UInt64 = 0
+    // Window IDs are not reused within a session, so remembering the dead ones is enough to refuse late writes.
+    private var dead = Set<CGWindowID>()
+    private let lock = NSLock()
+
+    func thumbnail(for windowID: CGWindowID) -> NSImage? {
+        cache.object(forKey: NSNumber(value: windowID))
+    }
+
+    /// Starts a capture generation; every earlier one can no longer write. Wraps instead of trapping.
+    func beginGeneration() -> UInt64 {
+        lock.withLock {
+            generation &+= 1
+            return generation
+        }
+    }
+
+    /// Stores the batch only if `generation` is still current, skipping dead windows; returns whether accepted.
+    func store(_ images: [CGWindowID: NSImage], generation: UInt64) -> Bool {
+        lock.withLock {
+            guard generation == self.generation else { return false }
+            for (id, image) in images where !dead.contains(id) {
+                cache.setObject(image, forKey: NSNumber(value: id))
+            }
+            return true
+        }
+    }
+
+    func forget(_ ids: Set<CGWindowID>) {
+        lock.withLock {
+            dead.formUnion(ids)
+            ids.forEach { cache.removeObject(forKey: NSNumber(value: $0)) }
+        }
+    }
+
+    func seed(_ image: NSImage, for windowID: CGWindowID) {
+        lock.withLock { cache.setObject(image, forKey: NSNumber(value: windowID)) }
     }
 }

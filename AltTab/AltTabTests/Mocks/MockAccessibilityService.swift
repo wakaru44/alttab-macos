@@ -11,15 +11,6 @@ final class MockAccessibilityService: AccessibilityProviding {
     private var windowTitleMap: [(AXUIElement, String)] = []
     private var minimizedElements: [AXUIElement] = []
 
-    // Spy tracking
-    var raiseWindowCalls: [AXUIElement] = []
-    var setMainWindowCalls: [AXUIElement] = []
-    var setMinimizedCalls: [(AXUIElement, Bool)] = []
-    /// Ordered log of mutating calls: "setMinimized(true|false)", "raise", "setMain".
-    var callLog: [String] = []
-
-    var raiseWindowCalled: Bool { !raiseWindowCalls.isEmpty }
-    var setMainWindowCalled: Bool { !setMainWindowCalls.isEmpty }
 
     func stubWindowID(_ id: CGWindowID, for element: AXUIElement) {
         windowIDMap.append((element, id))
@@ -63,20 +54,5 @@ final class MockAccessibilityService: AccessibilityProviding {
 
     func isMinimized(_ element: AXUIElement) -> Bool {
         minimizedElements.contains(where: { CFEqual($0, element) })
-    }
-
-    func setMinimized(_ element: AXUIElement, value: Bool) {
-        setMinimizedCalls.append((element, value))
-        callLog.append("setMinimized(\(value))")
-    }
-
-    func raiseWindow(_ element: AXUIElement) {
-        raiseWindowCalls.append(element)
-        callLog.append("raise")
-    }
-
-    func setMainWindow(_ element: AXUIElement) {
-        setMainWindowCalls.append(element)
-        callLog.append("setMain")
     }
 }

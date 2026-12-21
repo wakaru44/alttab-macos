@@ -9,28 +9,39 @@ final class WindowCaptureOverlapTests: XCTestCase {
     private func window(_ id: CGWindowID) -> WindowInfo { WindowInfoFactory.make(windowID: id) }
 
     func testOverlappingCaptures_olderFinishingLast_doesNotOverwriteNewer() async {
-        let cache = ThumbnailRepository()
         let snapshotter = GatedSnapshotter()
         snapshotter.images = [[1, 2]: [1: old, 2: old], [2]: [2: fresh]]
-        let capture = WindowCapture(thumbnailCache: cache, snapshotter: snapshotter, deliver: { $0() })
+        let capture = WindowCapture(snapshotter: snapshotter, deliver: { $0() })
 
         let taskA = await MainActor.run { capture.startCapture(for: [window(1), window(2)]) { _ in } }
-        let taskB = await MainActor.run { capture.startCapture(for: [window(2)]) { _ in } }  // 1 closed
+        capture.forget(windowIDs: [1])                                                       // 1 closed
+        let taskB = await MainActor.run { capture.startCapture(for: [window(2)]) { _ in } }
 
         snapshotter.release([2])
         await taskB?.value
         snapshotter.release([1, 2])
         await taskA?.value
 
-        XCTAssertTrue(cache.thumbnail(for: 2) === fresh, "newer image survives the late older capture")
-        XCTAssertNil(cache.thumbnail(for: 1), "evicted window is not re-inserted")
+        XCTAssertTrue(capture.cachedThumbnail(for: 2) === fresh, "newer image survives the late older capture")
+        XCTAssertNil(capture.cachedThumbnail(for: 1), "evicted window is not re-inserted")
+    }
+
+    func testDeadWindow_isNotWrittenByTheCurrentCapture() async {
+        let snapshotter = GatedSnapshotter()
+        snapshotter.images = [[1, 2]: [1: fresh, 2: fresh]]
+        let capture = WindowCapture(snapshotter: snapshotter, deliver: { $0() })
+        let task = await MainActor.run { capture.startCapture(for: [window(1), window(2)]) { _ in } }
+        capture.forget(windowIDs: [1])                  // closed while its capture is in flight
+        snapshotter.release([1, 2])
+        await task?.value
+        XCTAssertNil(capture.cachedThumbnail(for: 1))
+        XCTAssertTrue(capture.cachedThumbnail(for: 2) === fresh)
     }
 
     func testStaleCapture_doesNotDeliver() async {
-        let cache = ThumbnailRepository()
         let snapshotter = GatedSnapshotter()
         snapshotter.images = [[1]: [1: old], [2]: [2: fresh]]
-        let capture = WindowCapture(thumbnailCache: cache, snapshotter: snapshotter, deliver: { $0() })
+        let capture = WindowCapture(snapshotter: snapshotter, deliver: { $0() })
         var deliveriesA = 0
 
         let taskA = await MainActor.run { capture.startCapture(for: [window(1)]) { _ in deliveriesA += 1 } }
@@ -45,8 +56,7 @@ final class WindowCaptureOverlapTests: XCTestCase {
 
     func testNewCapture_cancelsPreviousTask() async {
         let snapshotter = GatedSnapshotter()
-        let capture = WindowCapture(thumbnailCache: ThumbnailRepository(), snapshotter: snapshotter,
-                                    deliver: { $0() })
+        let capture = WindowCapture(snapshotter: snapshotter, deliver: { $0() })
         let taskA = await MainActor.run { capture.startCapture(for: [window(1)]) { _ in } }
         _ = await MainActor.run { capture.startCapture(for: [window(2)]) { _ in } }
         snapshotter.release([1])
@@ -57,8 +67,7 @@ final class WindowCaptureOverlapTests: XCTestCase {
 
     func testCancelCapture_cancelsRunningTask() async {
         let snapshotter = GatedSnapshotter()
-        let capture = WindowCapture(thumbnailCache: ThumbnailRepository(), snapshotter: snapshotter,
-                                    deliver: { $0() })
+        let capture = WindowCapture(snapshotter: snapshotter, deliver: { $0() })
         let task = await MainActor.run { capture.startCapture(for: [window(1)]) { _ in } }
         await MainActor.run { capture.cancelCapture() }
         snapshotter.release([1])

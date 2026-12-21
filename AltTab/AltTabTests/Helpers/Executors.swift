@@ -1,12 +1,12 @@
 @testable import AltTab
 
-/// Executors for SwitcherViewModel tests.
+/// Executors for tests.
 enum Executors {
-    /// Runs work inline: activate() completes synchronously, as before 06-03.
-    static let immediate: SwitcherViewModel.Executor = { $0() }
+    /// Runs work inline.
+    static let immediate: WorkExecutor = { $0() }
 }
 
-/// Holds background work until the test releases it (simulates a slow window collection).
+/// Holds work until the test releases it (worker results, main-queue hops).
 final class ManualExecutor {
     private(set) var pending: [() -> Void] = []
     lazy var executor: WorkExecutor = { [weak self] work in self?.pending.append(work) }

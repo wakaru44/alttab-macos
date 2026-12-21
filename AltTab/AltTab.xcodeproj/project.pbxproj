@@ -13,7 +13,6 @@
 		E641C8413E005A3DDE51251E /* AccessibilityGate.swift in Sources */ = {isa = PBXBuildFile; fileRef = 81DDFE5E3288F4824C3DEF21 /* AccessibilityGate.swift */; };
 		9C01B3C178284CAE83B849E1 /* GatedSnapshotter.swift in Sources */ = {isa = PBXBuildFile; fileRef = 46CAA8DD0E686266286F4877 /* GatedSnapshotter.swift */; };
 		52C22602C45CBA24D654710F /* WindowCaptureOverlapTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 867A3A581C4B32BAD068DC12 /* WindowCaptureOverlapTests.swift */; };
-		94DC3583F91561CE445097B5 /* SwitcherViewModelSerializationTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8509FA97A94562B255668554 /* SwitcherViewModelSerializationTests.swift */; };
 		9DD872155093A0636F514EA8 /* MockAXObserverRegistrar.swift in Sources */ = {isa = PBXBuildFile; fileRef = 40E1831A3CEE9F140E91330D /* MockAXObserverRegistrar.swift */; };
 		CD000DB977A917B9D59E4C4F /* AccessibilityServiceTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = C16B52368D99E063E1CF0E93 /* AccessibilityServiceTests.swift */; };
 		0D0F55001AA9759D63722AE9 /* Executors.swift in Sources */ = {isa = PBXBuildFile; fileRef = 990D65AB5CE042867D1291E6 /* Executors.swift */; };
@@ -35,32 +34,20 @@
 		A10000040000000000000004 /* WindowCapture.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20000040000000000000004 /* WindowCapture.swift */; };
 		A10000050000000000000005 /* SwitcherPanel.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20000050000000000000005 /* SwitcherPanel.swift */; };
 		A10000060000000000000006 /* ThumbnailView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20000060000000000000006 /* ThumbnailView.swift */; };
-		A10000070000000000000007 /* WindowActivator.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20000070000000000000007 /* WindowActivator.swift */; };
 		A10000080000000000000008 /* PermissionManager.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20000080000000000000008 /* PermissionManager.swift */; };
 		A10000090000000000000009 /* PreferencesMenu.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20000090000000000000009 /* PreferencesMenu.swift */; };
 		A1000010000000000000000A /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = A2000010000000000000000A /* Assets.xcassets */; };
 		A100001100000000000000B0 /* main.swift in Sources */ = {isa = PBXBuildFile; fileRef = A200001300000000000000B0 /* main.swift */; };
-		A2C9B0786BADBFA90E04D26C /* ThumbnailRepositoryTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6DFA125F7874BD7BE436D6A1 /* ThumbnailRepositoryTests.swift */; };
-		A530815F6A213E923884DFA0 /* WindowActivatorTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4B01C4DE25146C4EA2C03CBE /* WindowActivatorTests.swift */; };
 		BA1010101 /* Protocols.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1010101 /* Protocols.swift */; };
 		BA1010102 /* AccessibilityService.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1010102 /* AccessibilityService.swift */; };
-		BA1010103 /* WindowEnumerationService.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1010103 /* WindowEnumerationService.swift */; };
-		BA1010104 /* ThumbnailRepository.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1010104 /* ThumbnailRepository.swift */; };
 		BF2BA1C12F83D59D005B9BE3 /* SettingsWindow.swift in Sources */ = {isa = PBXBuildFile; fileRef = BF2BA1C02F83D59D005B9BE3 /* SettingsWindow.swift */; };
-		D6D4F592F5514633 /* MRUTracker.swift in Sources */ = {isa = PBXBuildFile; fileRef = C9159495798A4356 /* MRUTracker.swift */; };
 		F8E9B2A3D5C14E18 /* WindowTracker.swift in Sources */ = {isa = PBXBuildFile; fileRef = E7F8A3B4C6D24F29 /* WindowTracker.swift */; };
 		FE233A5F962A4750821BAE1F /* SwitcherViewModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = D7B27C67E3DE414C8D30BA53 /* SwitcherViewModel.swift */; };
 		HELPER0001 /* WindowInfoFactory.swift in Sources */ = {isa = PBXBuildFile; fileRef = HELPERFILE0001 /* WindowInfoFactory.swift */; };
 		MOCK0001 /* MockAccessibilityService.swift in Sources */ = {isa = PBXBuildFile; fileRef = MOCKFILE0001 /* MockAccessibilityService.swift */; };
-		MOCK0002 /* MockWindowEnumerator.swift in Sources */ = {isa = PBXBuildFile; fileRef = MOCKFILE0002 /* MockWindowEnumerator.swift */; };
-		MOCK0003 /* MockThumbnailCache.swift in Sources */ = {isa = PBXBuildFile; fileRef = MOCKFILE0003 /* MockThumbnailCache.swift */; };
 		MOCK0004 /* MockThumbnailCapture.swift in Sources */ = {isa = PBXBuildFile; fileRef = MOCKFILE0004 /* MockThumbnailCapture.swift */; };
-		MOCK0005 /* MockMRUTracker.swift in Sources */ = {isa = PBXBuildFile; fileRef = MOCKFILE0005 /* MockMRUTracker.swift */; };
 		MOCK0006 /* MockWindowTracker.swift in Sources */ = {isa = PBXBuildFile; fileRef = MOCKFILE0006 /* MockWindowTracker.swift */; };
 		TEST0001 /* SanityTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = TESTFILE0001 /* SanityTests.swift */; };
-		TEST0002 /* MRUTrackerTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = TESTFILE0002 /* MRUTrackerTests.swift */; };
-		TEST0003 /* WindowEnumerationServiceTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = TESTFILE0003 /* WindowEnumerationServiceTests.swift */; };
-		TEST0005 /* EnumerationPipelineTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = TESTFILE0005 /* EnumerationPipelineTests.swift */; };
 		B45681FA9388BCCF2E2CC7B4 /* WindowFacts.swift in Sources */ = {isa = PBXBuildFile; fileRef = DA88BFEAC3D905DE3891A856 /* WindowFacts.swift */; };
 		5D6319E50144A24F65D3404B /* WindowTree.swift in Sources */ = {isa = PBXBuildFile; fileRef = 13999A3F736FB19E132AC960 /* WindowTree.swift */; };
 		30A0D42389B02A3C3004590A /* TreeFacts.swift in Sources */ = {isa = PBXBuildFile; fileRef = 73623A6153D3D312AA79F45E /* TreeFacts.swift */; };
@@ -72,6 +59,9 @@
 		DD22C70815A4B74B5401DDFD /* AppObserversTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4CB1ED63DCE99911AA6F1B73 /* AppObserversTests.swift */; };
 		A5EC5FB82EFC2649A1E3EF3F /* WindowTrackerTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = CF79A186EA785C22A7F352EE /* WindowTrackerTests.swift */; };
 		18C86035BA94B3E35BE3A0E6 /* WindowStoreTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 30FC063E60178522613C2DFC /* WindowStoreTests.swift */; };
+		62003E6FB6E9F03E028BEF4E /* WindowSwitcher.swift in Sources */ = {isa = PBXBuildFile; fileRef = B92CAB850C6C164CD453E5BD /* WindowSwitcher.swift */; };
+		E9E72F433DF3010744692AFC /* WindowSwitchDoubles.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1DCE8DC2C99E442CF3E14857 /* WindowSwitchDoubles.swift */; };
+		AD3DF3253BB6832F158D57B8 /* WindowSwitcherTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = C1091E724F00F4C3820802C4 /* WindowSwitcherTests.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -91,7 +81,6 @@
 		81DDFE5E3288F4824C3DEF21 /* AccessibilityGate.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AccessibilityGate.swift; sourceTree = "<group>"; };
 		46CAA8DD0E686266286F4877 /* GatedSnapshotter.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GatedSnapshotter.swift; sourceTree = "<group>"; };
 		867A3A581C4B32BAD068DC12 /* WindowCaptureOverlapTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WindowCaptureOverlapTests.swift; sourceTree = "<group>"; };
-		8509FA97A94562B255668554 /* SwitcherViewModelSerializationTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SwitcherViewModelSerializationTests.swift; sourceTree = "<group>"; };
 		40E1831A3CEE9F140E91330D /* MockAXObserverRegistrar.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MockAXObserverRegistrar.swift; sourceTree = "<group>"; };
 		C16B52368D99E063E1CF0E93 /* AccessibilityServiceTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AccessibilityServiceTests.swift; sourceTree = "<group>"; };
 		990D65AB5CE042867D1291E6 /* Executors.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Executors.swift; sourceTree = "<group>"; };
@@ -107,19 +96,14 @@
 		A8FB9EC1B9525AD16ECA378D /* SwitcherController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SwitcherController.swift; sourceTree = "<group>"; };
 		CE79A541F65113CA1EC1314B /* HotkeyStateMachine.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HotkeyStateMachine.swift; sourceTree = "<group>"; };
 		05C17047CEAC240CED272490 /* SwitcherViewModelTests.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = SwitcherViewModelTests.swift; sourceTree = "<group>"; };
-		4B01C4DE25146C4EA2C03CBE /* WindowActivatorTests.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = WindowActivatorTests.swift; sourceTree = "<group>"; };
-		6DFA125F7874BD7BE436D6A1 /* ThumbnailRepositoryTests.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = ThumbnailRepositoryTests.swift; sourceTree = "<group>"; };
 		A1010101 /* Protocols.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Protocols.swift; sourceTree = "<group>"; };
 		A1010102 /* AccessibilityService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AccessibilityService.swift; sourceTree = "<group>"; };
-		A1010103 /* WindowEnumerationService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WindowEnumerationService.swift; sourceTree = "<group>"; };
-		A1010104 /* ThumbnailRepository.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ThumbnailRepository.swift; sourceTree = "<group>"; };
 		A20000010000000000000001 /* AppDelegate.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppDelegate.swift; sourceTree = "<group>"; };
 		A20000020000000000000002 /* HotkeyManager.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HotkeyManager.swift; sourceTree = "<group>"; };
 		A20000030000000000000003 /* WindowModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WindowModel.swift; sourceTree = "<group>"; };
 		A20000040000000000000004 /* WindowCapture.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WindowCapture.swift; sourceTree = "<group>"; };
 		A20000050000000000000005 /* SwitcherPanel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SwitcherPanel.swift; sourceTree = "<group>"; };
 		A20000060000000000000006 /* ThumbnailView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ThumbnailView.swift; sourceTree = "<group>"; };
-		A20000070000000000000007 /* WindowActivator.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WindowActivator.swift; sourceTree = "<group>"; };
 		A20000080000000000000008 /* PermissionManager.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PermissionManager.swift; sourceTree = "<group>"; };
 		A20000090000000000000009 /* PreferencesMenu.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PreferencesMenu.swift; sourceTree = "<group>"; };
 		A2000010000000000000000A /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
@@ -128,21 +112,14 @@
 		A200001300000000000000B0 /* main.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = main.swift; sourceTree = "<group>"; };
 		A3000001000000000000000D /* AltTab.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = AltTab.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		BF2BA1C02F83D59D005B9BE3 /* SettingsWindow.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SettingsWindow.swift; sourceTree = "<group>"; };
-		C9159495798A4356 /* MRUTracker.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MRUTracker.swift; sourceTree = "<group>"; };
 		D7B27C67E3DE414C8D30BA53 /* SwitcherViewModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SwitcherViewModel.swift; sourceTree = "<group>"; };
 		E7F8A3B4C6D24F29 /* WindowTracker.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WindowTracker.swift; sourceTree = "<group>"; };
 		HELPERFILE0001 /* WindowInfoFactory.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WindowInfoFactory.swift; sourceTree = "<group>"; };
 		MOCKFILE0001 /* MockAccessibilityService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MockAccessibilityService.swift; sourceTree = "<group>"; };
-		MOCKFILE0002 /* MockWindowEnumerator.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MockWindowEnumerator.swift; sourceTree = "<group>"; };
-		MOCKFILE0003 /* MockThumbnailCache.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MockThumbnailCache.swift; sourceTree = "<group>"; };
 		MOCKFILE0004 /* MockThumbnailCapture.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MockThumbnailCapture.swift; sourceTree = "<group>"; };
-		MOCKFILE0005 /* MockMRUTracker.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MockMRUTracker.swift; sourceTree = "<group>"; };
 		MOCKFILE0006 /* MockWindowTracker.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MockWindowTracker.swift; sourceTree = "<group>"; };
 		TESTBUNDLE0001 /* AltTabTests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = AltTabTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
 		TESTFILE0001 /* SanityTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SanityTests.swift; sourceTree = "<group>"; };
-		TESTFILE0002 /* MRUTrackerTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MRUTrackerTests.swift; sourceTree = "<group>"; };
-		TESTFILE0003 /* WindowEnumerationServiceTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WindowEnumerationServiceTests.swift; sourceTree = "<group>"; };
-		TESTFILE0005 /* EnumerationPipelineTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = EnumerationPipelineTests.swift; sourceTree = "<group>"; };
 		TESTINFO0001 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
 		DA88BFEAC3D905DE3891A856 /* WindowFacts.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WindowFacts.swift; sourceTree = "<group>"; };
 		13999A3F736FB19E132AC960 /* WindowTree.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WindowTree.swift; sourceTree = "<group>"; };
@@ -155,6 +132,9 @@
 		4CB1ED63DCE99911AA6F1B73 /* AppObserversTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppObserversTests.swift; sourceTree = "<group>"; };
 		CF79A186EA785C22A7F352EE /* WindowTrackerTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WindowTrackerTests.swift; sourceTree = "<group>"; };
 		30FC063E60178522613C2DFC /* WindowStoreTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WindowStoreTests.swift; sourceTree = "<group>"; };
+		B92CAB850C6C164CD453E5BD /* WindowSwitcher.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WindowSwitcher.swift; sourceTree = "<group>"; };
+		1DCE8DC2C99E442CF3E14857 /* WindowSwitchDoubles.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WindowSwitchDoubles.swift; sourceTree = "<group>"; };
+		C1091E724F00F4C3820802C4 /* WindowSwitcherTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WindowSwitcherTests.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -211,6 +191,7 @@
 		A50000020000000000000002 /* AltTab */ = {
 			isa = PBXGroup;
 			children = (
+				B92CAB850C6C164CD453E5BD /* WindowSwitcher.swift */,
 				55797CDA8A96323E29FBB3E4 /* WindowStore.swift */,
 				5C1FEF27CD2C1020933BF885 /* AppObservers.swift */,
 				13999A3F736FB19E132AC960 /* WindowTree.swift */,
@@ -224,16 +205,12 @@
 				A20000010000000000000001 /* AppDelegate.swift */,
 				A1010101 /* Protocols.swift */,
 				A1010102 /* AccessibilityService.swift */,
-				A1010103 /* WindowEnumerationService.swift */,
-				A1010104 /* ThumbnailRepository.swift */,
 				A20000020000000000000002 /* HotkeyManager.swift */,
-				C9159495798A4356 /* MRUTracker.swift */,
 				A20000030000000000000003 /* WindowModel.swift */,
 				A20000040000000000000004 /* WindowCapture.swift */,
 				E7F8A3B4C6D24F29 /* WindowTracker.swift */,
 				A20000050000000000000005 /* SwitcherPanel.swift */,
 				A20000060000000000000006 /* ThumbnailView.swift */,
-				A20000070000000000000007 /* WindowActivator.swift */,
 				A20000080000000000000008 /* PermissionManager.swift */,
 				A20000090000000000000009 /* PreferencesMenu.swift */,
 				A200001300000000000000B0 /* main.swift */,
@@ -258,7 +235,6 @@
 		E0D4B284DC931BD409D872B3 /* ViewModels */ = {
 			isa = PBXGroup;
 			children = (
-				8509FA97A94562B255668554 /* SwitcherViewModelSerializationTests.swift */,
 				05C17047CEAC240CED272490 /* SwitcherViewModelTests.swift */,
 				CC63F7FFDCD5D0717F30ABBF /* SwitcherControllerTests.swift */,
 			);
@@ -279,15 +255,13 @@
 		MOCKGROUP0001 /* Mocks */ = {
 			isa = PBXGroup;
 			children = (
+				1DCE8DC2C99E442CF3E14857 /* WindowSwitchDoubles.swift */,
 				46CAA8DD0E686266286F4877 /* GatedSnapshotter.swift */,
 				40E1831A3CEE9F140E91330D /* MockAXObserverRegistrar.swift */,
 				55B81C8366242ED191C8CF24 /* MockWindowSnapshotter.swift */,
 				9F696F30F44986AB11F13BC9 /* MockSwitcherView.swift */,
 				MOCKFILE0001 /* MockAccessibilityService.swift */,
-				MOCKFILE0002 /* MockWindowEnumerator.swift */,
-				MOCKFILE0003 /* MockThumbnailCache.swift */,
 				MOCKFILE0004 /* MockThumbnailCapture.swift */,
-				MOCKFILE0005 /* MockMRUTracker.swift */,
 				MOCKFILE0006 /* MockWindowTracker.swift */,
 			);
 			path = Mocks;
@@ -296,6 +270,7 @@
 		SERVICESGROUP0001 /* Services */ = {
 			isa = PBXGroup;
 			children = (
+				C1091E724F00F4C3820802C4 /* WindowSwitcherTests.swift */,
 				30FC063E60178522613C2DFC /* WindowStoreTests.swift */,
 				DC21F01804F50DCB2D949724 /* WindowFactsTests.swift */,
 				9FE9AA1708A5B898BAA77B1D /* WindowTreeReconcileTests.swift */,
@@ -306,10 +281,6 @@
 				FC1FDE52C72BE87B962B83CA /* WindowSnapshotterTests.swift */,
 				B3125BAF85303006C41B4658 /* WindowCaptureTests.swift */,
 				AA53369E1905C949145703C0 /* HotkeyStateMachineTests.swift */,
-				TESTFILE0002 /* MRUTrackerTests.swift */,
-				TESTFILE0003 /* WindowEnumerationServiceTests.swift */,
-				6DFA125F7874BD7BE436D6A1 /* ThumbnailRepositoryTests.swift */,
-				4B01C4DE25146C4EA2C03CBE /* WindowActivatorTests.swift */,
 			);
 			path = Services;
 			sourceTree = "<group>";
@@ -335,7 +306,6 @@
 			children = (
 				CF79A186EA785C22A7F352EE /* WindowTrackerTests.swift */,
 				4CB1ED63DCE99911AA6F1B73 /* AppObserversTests.swift */,
-				TESTFILE0005 /* EnumerationPipelineTests.swift */,
 			);
 			path = Integration;
 			sourceTree = "<group>";
@@ -435,6 +405,7 @@
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				62003E6FB6E9F03E028BEF4E /* WindowSwitcher.swift in Sources */,
 				332536922642C926527153EF /* WindowStore.swift in Sources */,
 				0D8BA0A3626AB77FAA09744E /* AppObservers.swift in Sources */,
 				5D6319E50144A24F65D3404B /* WindowTree.swift in Sources */,
@@ -443,21 +414,17 @@
 				A10000010000000000000001 /* AppDelegate.swift in Sources */,
 				BA1010101 /* Protocols.swift in Sources */,
 				BA1010102 /* AccessibilityService.swift in Sources */,
-				BA1010103 /* WindowEnumerationService.swift in Sources */,
-				BA1010104 /* ThumbnailRepository.swift in Sources */,
 				A10000020000000000000002 /* HotkeyManager.swift in Sources */,
 				F76F02767235F0F5E95D0637 /* AppEnvironment.swift in Sources */,
 				E641C8413E005A3DDE51251E /* AccessibilityGate.swift in Sources */,
 				481C98166DFFAB35C4DB470E /* WindowSnapshotter.swift in Sources */,
 				C2F38718845A6D706930F1F8 /* SwitcherController.swift in Sources */,
 				E776D3792D451E597891ED04 /* HotkeyStateMachine.swift in Sources */,
-				D6D4F592F5514633 /* MRUTracker.swift in Sources */,
 				A10000030000000000000003 /* WindowModel.swift in Sources */,
 				A10000040000000000000004 /* WindowCapture.swift in Sources */,
 				F8E9B2A3D5C14E18 /* WindowTracker.swift in Sources */,
 				A10000050000000000000005 /* SwitcherPanel.swift in Sources */,
 				A10000060000000000000006 /* ThumbnailView.swift in Sources */,
-				A10000070000000000000007 /* WindowActivator.swift in Sources */,
 				A10000080000000000000008 /* PermissionManager.swift in Sources */,
 				A10000090000000000000009 /* PreferencesMenu.swift in Sources */,
 				A100001100000000000000B0 /* main.swift in Sources */,
@@ -469,6 +436,8 @@
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				AD3DF3253BB6832F158D57B8 /* WindowSwitcherTests.swift in Sources */,
+				E9E72F433DF3010744692AFC /* WindowSwitchDoubles.swift in Sources */,
 				18C86035BA94B3E35BE3A0E6 /* WindowStoreTests.swift in Sources */,
 				A5EC5FB82EFC2649A1E3EF3F /* WindowTrackerTests.swift in Sources */,
 				DD22C70815A4B74B5401DDFD /* AppObserversTests.swift in Sources */,
@@ -477,24 +446,15 @@
 				5ECFB3D97E22DC0778473D9B /* WindowTreeTests.swift in Sources */,
 				30A0D42389B02A3C3004590A /* TreeFacts.swift in Sources */,
 				TEST0001 /* SanityTests.swift in Sources */,
-				TEST0002 /* MRUTrackerTests.swift in Sources */,
-				TEST0003 /* WindowEnumerationServiceTests.swift in Sources */,
-				TEST0005 /* EnumerationPipelineTests.swift in Sources */,
 				MOCK0001 /* MockAccessibilityService.swift in Sources */,
-				MOCK0002 /* MockWindowEnumerator.swift in Sources */,
-				MOCK0003 /* MockThumbnailCache.swift in Sources */,
 				MOCK0004 /* MockThumbnailCapture.swift in Sources */,
-				MOCK0005 /* MockMRUTracker.swift in Sources */,
 				MOCK0006 /* MockWindowTracker.swift in Sources */,
 				HELPER0001 /* WindowInfoFactory.swift in Sources */,
 				20901F49D669C16E4B6DF3F7 /* SwitcherViewModelTests.swift in Sources */,
-				A2C9B0786BADBFA90E04D26C /* ThumbnailRepositoryTests.swift in Sources */,
-				A530815F6A213E923884DFA0 /* WindowActivatorTests.swift in Sources */,
 				E094E41BE81E7732A72232CC /* SanityAppEnvironmentTests.swift in Sources */,
 				451E20574FCDBB8143C629AF /* AccessibilityGateTests.swift in Sources */,
 				9C01B3C178284CAE83B849E1 /* GatedSnapshotter.swift in Sources */,
 				52C22602C45CBA24D654710F /* WindowCaptureOverlapTests.swift in Sources */,
-				94DC3583F91561CE445097B5 /* SwitcherViewModelSerializationTests.swift in Sources */,
 				9DD872155093A0636F514EA8 /* MockAXObserverRegistrar.swift in Sources */,
 				CD000DB977A917B9D59E4C4F /* AccessibilityServiceTests.swift in Sources */,
 				0D0F55001AA9759D63722AE9 /* Executors.swift in Sources */,

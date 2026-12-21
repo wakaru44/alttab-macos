@@ -4,106 +4,77 @@ import ApplicationServices
 
 /// SwitcherController binds view <-> ViewModel (R1 click-to-switch, A2).
 final class SwitcherControllerTests: XCTestCase {
-    private var enumerator: MockWindowEnumerator!
+    private var store: WindowStore!
     private var capture: MockThumbnailCapture!
-    private var mru: MockMRUTracker!
-    private var accessibility: MockAccessibilityService!
+    private var control: RecordingWindowControl!
     private var viewModel: SwitcherViewModel!
     private var view: MockSwitcherView!
     private var endSessionCount = 0
     private var controller: SwitcherController!
 
-    private let ownPID = ProcessInfo.processInfo.processIdentifier
-
     override func setUp() {
         super.setUp()
-        enumerator = MockWindowEnumerator()
+        store = WindowStore.seeded(count: 3)
         capture = MockThumbnailCapture()
         capture.deferCompletion = true
-        mru = MockMRUTracker()
-        accessibility = MockAccessibilityService()
-        viewModel = SwitcherViewModel(
-            windowEnumerator: enumerator,
-            thumbnailCapture: capture,
-            windowActivator: WindowActivator(accessibilityService: accessibility),
-            mruTracker: mru,
-            background: Executors.immediate,
-            main: Executors.immediate
-        )
+        control = RecordingWindowControl()
+        for id: Int32 in 1...3 { control.tag(TreeFacts.element(id), "W\(id)") }
+        viewModel = SwitcherViewModel(store: store, thumbnailCapture: capture,
+                                      switcher: WindowSwitcher(control: control), main: Executors.immediate)
         view = MockSwitcherView()
         endSessionCount = 0
         controller = SwitcherController(viewModel: viewModel, view: view,
                                          endHotkeySession: { [unowned self] in self.endSessionCount += 1 })
     }
 
-    /// Three windows of the test process, each backed by a distinct AX element.
-    private func stubThreeLiveWindows() -> [AXUIElement] {
-        enumerator.stubbedWindows = (1...3).map {
-            WindowInfoFactory.make(windowID: CGWindowID($0), ownerPID: ownPID, windowTitle: "W\($0)")
-        }
-        let elements = [AXUIElementCreateApplication(ownPID), AXUIElementCreateSystemWide(),
-                        AXUIElementCreateApplication(1)]
-        for (index, element) in elements.enumerated() {
-            accessibility.stubWindowID(CGWindowID(index + 1), for: element)
-        }
-        accessibility.stubbedAXWindows[ownPID] = elements
-        return elements
-    }
+    private var raised: [String] { control.log.filter { $0.hasPrefix("raise") } }
 
     // MARK: - Click (R1)
 
     func testClickOnThumbnail_activatesThatWindow() {
-        let elements = stubThreeLiveWindows()
         controller.hotkeyDidActivate()
 
         view.click(2)
 
-        XCTAssertEqual(accessibility.raiseWindowCalls.count, 1)
-        XCTAssertTrue(CFEqual(accessibility.raiseWindowCalls[0], elements[2]), "clicked window must be raised")
-        XCTAssertEqual(mru.promoteToFrontCalls.last, 3)
+        XCTAssertEqual(raised, ["raise W3", "raise W3"], "clicked window must be raised")
+        XCTAssertEqual(store.recencyIDs.first, 3)
         XCTAssertFalse(viewModel.isActive)
         XCTAssertEqual(view.dismissCount, 1)
     }
 
     func testClickOnThumbnail_endsHotkeySession() {
-        _ = stubThreeLiveWindows()
         controller.hotkeyDidActivate()
         view.click(0)
         XCTAssertEqual(endSessionCount, 1)
     }
 
     func testClickWhenInactive_isIgnored() {
-        _ = stubThreeLiveWindows()
         view.click(0)
         XCTAssertEqual(endSessionCount, 0)
-        XCTAssertTrue(accessibility.raiseWindowCalls.isEmpty)
+        XCTAssertTrue(control.log.isEmpty)
     }
 
     func testOptionReleaseAfterClick_doesNotActivateAgain() {
-        _ = stubThreeLiveWindows()
         controller.hotkeyDidActivate()
         view.click(0)
         controller.hotkeyDidConfirm()   // would only arrive if the session were not ended; must be a no-op
-        XCTAssertEqual(accessibility.raiseWindowCalls.count, 1)
+        XCTAssertEqual(control.log.filter { $0.hasPrefix("activate") }.count, 1)
     }
 
     // MARK: - Keyboard path
 
     func testActivate_showsViewWithPreviousWindowSelected() {
-        _ = stubThreeLiveWindows()
         controller.hotkeyDidActivate()
         XCTAssertEqual(view.showCalls.last?.selectedIndex, 1)
         XCTAssertEqual(view.showCalls.last?.windows.count, 3)
     }
 
     func testActivateReverse_selectsLastWindow() {
-        _ = stubThreeLiveWindows()
         controller.hotkeyDidActivateReverse()
         XCTAssertEqual(view.showCalls.last?.selectedIndex, 2)
     }
 
     func testCycleNextAndPrevious_updateView() {
-        _ = stubThreeLiveWindows()
         controller.hotkeyDidActivate()
         controller.hotkeyDidCycleNext()
         XCTAssertEqual(view.showCalls.last?.selectedIndex, 2)
@@ -113,18 +84,16 @@ final class SwitcherControllerTests: XCTestCase {
     }
 
     func testConfirm_activatesSelectedAndDismisses() {
-        let elements = stubThreeLiveWindows()
         controller.hotkeyDidActivate()
         controller.hotkeyDidConfirm()
-        XCTAssertTrue(CFEqual(accessibility.raiseWindowCalls.first, elements[1]))
+        XCTAssertEqual(raised.first, "raise W2")
         XCTAssertEqual(view.dismissCount, 1)
     }
 
     func testCancel_dismissesWithoutActivating() {
-        _ = stubThreeLiveWindows()
         controller.hotkeyDidActivate()
         controller.hotkeyDidCancel()
         XCTAssertEqual(view.dismissCount, 1)
-        XCTAssertTrue(accessibility.raiseWindowCalls.isEmpty)
+        XCTAssertTrue(control.log.isEmpty)
     }
 }

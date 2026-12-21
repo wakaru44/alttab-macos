@@ -3,7 +3,6 @@ import XCTest
 
 /// R3: fresh thumbnails on every open, closed windows evicted (WindowCapture with a stub snapshotter).
 final class WindowCaptureTests: XCTestCase {
-    private var cache: ThumbnailRepository!
     private var snapshotter: MockWindowSnapshotter!
     private var capture: WindowCapture!
 
@@ -12,9 +11,8 @@ final class WindowCaptureTests: XCTestCase {
 
     override func setUp() {
         super.setUp()
-        cache = ThumbnailRepository()
         snapshotter = MockWindowSnapshotter()
-        capture = WindowCapture(thumbnailCache: cache, snapshotter: snapshotter)
+        capture = WindowCapture(snapshotter: snapshotter)
     }
 
     /// Runs one capture and returns every delivered window list (sync first, then the async one).
@@ -31,43 +29,54 @@ final class WindowCaptureTests: XCTestCase {
     }
 
     func testCachedThumbnailDeliveredFirst_thenReplacedByFreshCapture() {
-        cache.store(thumbnail: old, for: 1)
+        capture.seedCache(old, for: 1)
         snapshotter.stubbedImages = [1: fresh]
 
         let deliveries = run([WindowInfoFactory.make(windowID: 1)])
 
         XCTAssertTrue(deliveries[0][0].thumbnail === old, "cached image shown immediately")
         XCTAssertTrue(deliveries[1][0].thumbnail === fresh, "fresh capture replaces it")
-        XCTAssertTrue(cache.thumbnail(for: 1) === fresh, "cache updated")
+        XCTAssertTrue(capture.cachedThumbnail(for: 1) === fresh, "cache updated")
     }
 
     func testCachedWindow_isStillRecaptured() {
-        cache.store(thumbnail: old, for: 1)
+        capture.seedCache(old, for: 1)
         _ = run([WindowInfoFactory.make(windowID: 1), WindowInfoFactory.make(windowID: 2)])
         XCTAssertEqual(snapshotter.requests, [[1, 2]])
     }
 
-    func testClosedWindows_areEvictedFromCache() {
-        cache.store(thumbnail: old, for: 1)
-        cache.store(thumbnail: old, for: 99)
-        _ = run([WindowInfoFactory.make(windowID: 1)])
-        XCTAssertNil(cache.thumbnail(for: 99))
-        XCTAssertNotNil(cache.thumbnail(for: 1))
+    func testWindowsTheStoreReportsDead_areEvicted() {
+        capture.seedCache(old, for: 1)
+        capture.seedCache(old, for: 99)
+        capture.forget(windowIDs: [99])
+        XCTAssertNil(capture.cachedThumbnail(for: 99))
+        XCTAssertNotNil(capture.cachedThumbnail(for: 1))
     }
 
-    func testMinimizedWindows_areNotCaptured() {
-        _ = run([WindowInfoFactory.make(windowID: 1), WindowInfoFactory.make(windowID: 2, isMinimized: true)])
-        XCTAssertEqual(snapshotter.requests, [[1]])
+    func testOnlyCurrentSpaceWindows_areCaptured() {
+        let windows = [WindowInfoFactory.make(windowID: 1),
+                       WindowInfoFactory.make(windowID: 2, placement: .minimized),
+                       WindowInfoFactory.make(windowID: 3, placement: .elsewhere),
+                       WindowInfoFactory.make(windowID: 4, placement: .appHidden)]
+        _ = run(windows)
+        XCTAssertEqual(snapshotter.requests, [[1]], "other Spaces, hidden apps and minimized are not captured")
     }
 
-    func testOnlyMinimizedWindows_noBackgroundCapture() {
+    func testNotCapturable_windowsKeepTheirLastThumbnail() {
+        capture.seedCache(old, for: 3)
+        let deliveries = run([WindowInfoFactory.make(windowID: 3, placement: .elsewhere)], expectAsync: false)
+        XCTAssertTrue(deliveries[0][0].thumbnail === old, "last image shown; else the cell falls back to the icon")
+        XCTAssertTrue(snapshotter.requests.isEmpty)
+    }
+
+    func testNoCurrentSpaceWindows_noBackgroundCapture() {
         let deliveries = run([WindowInfoFactory.make(windowID: 2, isMinimized: true)], expectAsync: false)
         XCTAssertEqual(deliveries.count, 1)
         XCTAssertTrue(snapshotter.requests.isEmpty)
     }
 
     func testFailedCapture_keepsCachedImage() {
-        cache.store(thumbnail: old, for: 1)
+        capture.seedCache(old, for: 1)
         snapshotter.stubbedImages = [:]
         let deliveries = run([WindowInfoFactory.make(windowID: 1)])
         XCTAssertTrue(deliveries[1][0].thumbnail === old)

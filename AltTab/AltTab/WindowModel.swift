@@ -5,7 +5,7 @@ import ApplicationServices
 
 /// One window as the switcher sees it. A value type: thumbnails are applied by copying with a new image.
 struct WindowInfo {
-    /// CoreGraphics window ID; the key for MRU, thumbnails and AX matching.
+    /// CoreGraphics window ID; the key for the window store, thumbnails and AX matching.
     let windowID: CGWindowID
     /// Process ID of the owning app.
     let ownerPID: pid_t

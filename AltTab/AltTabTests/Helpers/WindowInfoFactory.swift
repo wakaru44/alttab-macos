@@ -9,6 +9,7 @@ enum WindowInfoFactory {
         windowTitle: String = "Test Window",
         bounds: CGRect = CGRect(x: 0, y: 0, width: 800, height: 600),
         isMinimized: Bool = false,
+        placement: Placement? = nil,
         thumbnail: NSImage? = nil
     ) -> WindowInfo {
         WindowInfo(
@@ -17,7 +18,7 @@ enum WindowInfoFactory {
             ownerName: ownerName,
             windowTitle: windowTitle,
             bounds: bounds,
-            placement: isMinimized ? .minimized : .onCurrentSpace,
+            placement: placement ?? (isMinimized ? .minimized : .onCurrentSpace),
             thumbnail: thumbnail
         )
     }

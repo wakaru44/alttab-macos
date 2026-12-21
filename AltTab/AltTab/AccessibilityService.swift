@@ -88,19 +88,4 @@ final class AccessibilityService: AccessibilityProviding {
               let isMin = minimizedRef as? Bool else { return false }
         return isMin
     }
-
-    /// Minimizes or unminimizes. The AX result code is ignored, so failure is silent.
-    func setMinimized(_ element: AXUIElement, value: Bool) {
-        AXUIElementSetAttributeValue(element, kAXMinimizedAttribute as CFString, value as CFTypeRef)
-    }
-
-    /// Performs `AXRaise`. The result code is ignored (ARCH-REVIEW: nothing reports a failed raise).
-    func raiseWindow(_ element: AXUIElement) {
-        AXUIElementPerformAction(element, kAXRaiseAction as CFString)
-    }
-
-    /// Marks the window as its app's main window.
-    func setMainWindow(_ element: AXUIElement) {
-        AXUIElementSetAttributeValue(element, kAXMainAttribute as CFString, true as CFTypeRef)
-    }
 }

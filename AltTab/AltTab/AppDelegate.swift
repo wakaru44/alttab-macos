@@ -23,11 +23,8 @@ class AppDelegate: NSObject, NSApplicationDelegate {
     // MARK: - Services (created once, injected via constructors)
 
     private var accessibilityService: AccessibilityService!
-    private var mruTracker: MRUTracker!
-    private var windowEnumerator: WindowEnumerationService!
-    private var thumbnailCache: ThumbnailRepository!
     private var windowCapture: WindowCapture!
-    private var windowActivator: WindowActivator!
+    private var windowSwitcher: WindowSwitcher!
     private var windowStore: WindowStore!
     private var windowTracker: WindowTracker!
     private var switcherViewModel: SwitcherViewModel!
@@ -58,15 +55,11 @@ class AppDelegate: NSObject, NSApplicationDelegate {
 
         // Compose dependency graph
         accessibilityService = AccessibilityService()
-        mruTracker = MRUTracker()
-        windowEnumerator = WindowEnumerationService(
-            accessibilityService: accessibilityService,
-            mruTracker: mruTracker
-        )
-        thumbnailCache = ThumbnailRepository()
-        windowCapture = WindowCapture(thumbnailCache: thumbnailCache)
-        windowActivator = WindowActivator(accessibilityService: accessibilityService)
+        windowCapture = WindowCapture()
+        windowSwitcher = WindowSwitcher(control: SystemWindowControl(accessibilityService: accessibilityService))
         windowStore = WindowStore()
+        // The store, not each switcher open, tells the thumbnail module which windows died.
+        windowStore.onWindowsRemoved = { [weak self] ids in self?.windowCapture.forget(windowIDs: ids) }
         windowTracker = WindowTracker(
             accessibilityService: accessibilityService,
             store: windowStore
@@ -75,10 +68,10 @@ class AppDelegate: NSObject, NSApplicationDelegate {
 
         switcherPanel = SwitcherPanel()
         switcherViewModel = SwitcherViewModel(
-            windowEnumerator: windowEnumerator,
+            store: windowStore,
             thumbnailCapture: windowCapture,
-            windowActivator: windowActivator,
-            mruTracker: mruTracker
+            switcher: windowSwitcher,
+            onOpen: { [weak self] in self?.windowTracker.refreshLiveness() }
         )
 
         hotkeyManager = HotkeyManager()

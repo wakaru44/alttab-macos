@@ -7,7 +7,8 @@ typealias WorkExecutor = (@escaping () -> Void) -> Void
 
 // MARK: - Accessibility
 
-/// Access to the Accessibility (AX) API, behind a protocol so tests can fake windows and failures.
+/// Read access to the Accessibility (AX) API, behind a protocol so tests can fake windows and failures.
+/// Writes (raise, unminimize) belong to the switch module's `WindowControlling` seam.
 /// Every call may block for up to the AX messaging timeout when the target app is hung; call from a
 /// background or worker queue where possible. Failures are silent: empty arrays, nil, or `false`.
 protocol AccessibilityProviding: AnyObject {
@@ -24,12 +25,6 @@ protocol AccessibilityProviding: AnyObject {
     func windowTitle(for element: AXUIElement) -> String?
     /// Whether the window is minimized; false if unknown.
     func isMinimized(_ element: AXUIElement) -> Bool
-    /// Minimizes (`true`) or restores (`false`) the window.
-    func setMinimized(_ element: AXUIElement, value: Bool)
-    /// Raises the window above its app's other windows.
-    func raiseWindow(_ element: AXUIElement)
-    /// Makes the window its app's main window.
-    func setMainWindow(_ element: AXUIElement)
 }
 
 extension AccessibilityProviding {
@@ -37,42 +32,6 @@ extension AccessibilityProviding {
     func axWindows(for pid: pid_t) -> [AXUIElement] {
         axWindowsIfAvailable(for: pid) ?? []
     }
-}
-
-// MARK: - Window Enumeration
-
-/// Source of the windows the switcher lists. Split so the slow, AX-bound part can run off main.
-protocol WindowEnumerating: AnyObject {
-    /// Collects switchable windows (CGWindowList + AX). Safe to call off main; no MRU access.
-    func collectWindows() -> [WindowInfo]
-    /// Prunes MRU state and sorts by it. Main thread (MRUTracker is main-thread state).
-    func orderedByMRU(_ windows: [WindowInfo]) -> [WindowInfo]
-}
-
-extension WindowEnumerating {
-    /// Collect and order in one call (main thread).
-    func enumerateWindows() -> [WindowInfo] {
-        orderedByMRU(collectWindows())
-    }
-}
-
-// MARK: - Thumbnail Caching
-
-/// Thumbnail cache keyed by window ID. Implementations must be thread-safe: captures finish on
-/// background threads while the main thread reads.
-protocol ThumbnailCaching: AnyObject {
-    /// The cached image, nil if none.
-    func thumbnail(for windowID: CGWindowID) -> NSImage?
-    /// Stores one image unconditionally.
-    func store(thumbnail: NSImage, for windowID: CGWindowID)
-    /// Removes every entry.
-    func clearAll()
-    /// Starts a capture generation: evicts every entry not in `windowIDs` (closed windows)
-    /// and invalidates every earlier generation. Atomic.
-    func beginGeneration(keeping windowIDs: Set<CGWindowID>) -> UInt64
-    /// Stores `images` only if `generation` is still the newest; atomic with the check.
-    @discardableResult
-    func store(_ images: [CGWindowID: NSImage], generation: UInt64) -> Bool
 }
 
 // MARK: - Thumbnail Capturing
@@ -89,18 +48,8 @@ protocol ThumbnailCapturing: AnyObject {
     func captureThumbnails(for windows: [WindowInfo], completion: @escaping ([WindowInfo]) -> Void)
     /// Stops the background capture of the current session (switcher closed or superseded).
     func cancelCapture()
-}
-
-// MARK: - MRU Tracking
-
-/// Most-recently-used window order. Main-thread only.
-protocol MRUTracking: AnyObject {
-    /// Marks the window as most recently used.
-    func promoteToFront(windowID: CGWindowID)
-    /// All known IDs, most recent first.
-    func orderedIDs() -> [CGWindowID]
-    /// Forgets IDs not in `validIDs` and appends unknown ones at the back.
-    func prune(validIDs: Set<CGWindowID>)
+    /// Evicts windows the store reported dead; late captures may not write them back.
+    func forget(windowIDs: Set<CGWindowID>)
 }
 
 // MARK: - Window Tracking (Observer lifecycle)
