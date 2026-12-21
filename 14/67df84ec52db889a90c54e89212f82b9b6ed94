@@ -1,0 +1,139 @@
+AltTab/AltTabTests/ViewModels/SwitcherControllerTests.swift
+  s_90df7ba02e9108::t_723accfef6a9c4 1-28,32-130
+  s_90df7ba02e9108::t_e3b07625e89a90 29-31
+AltTab/AltTabTests/ViewModels/SwitcherViewModelTests.swift
+  s_90df7ba02e9108::t_9c74c6a3ba7ad9 149
+  s_90df7ba02e9108::t_e3b07625e89a90 22-24
+  s_90df7ba02e9108::t_13cf7070efaeeb 112-133,135-148,150-249
+  s_90df7ba02e9108::t_fe99b9c76112c2 134
+  s_90df7ba02e9108::t_e33f432fc03fe2 250-302
+  s_90df7ba02e9108::t_120f35e3f67a3c 386-414
+AltTab/AltTab/WindowCapture.swift
+  s_90df7ba02e9108::t_4d44405182d0e8 3-7,10-11,13-14,16-18,20-21,25,29-30,35-48,52-57,59
+AltTab/AltTab/WindowSnapshotter.swift
+  s_90df7ba02e9108::t_4d44405182d0e8 1-26,29-34,44-93
+  s_90df7ba02e9108::t_dd0597ef981208 27-28,35-43
+AltTab/AltTabTests/Helpers/Executors.swift
+  s_90df7ba02e9108::t_e3b07625e89a90 1-19
+.planning/phases/06-core-switcher-correctness/06-03-SUMMARY.md
+  s_90df7ba02e9108::t_c755b662ee184b 1-44
+.planning/phases/06-core-switcher-correctness/06-03-PLAN.md
+  s_90df7ba02e9108::t_7b96da5728925b 1-50
+.planning/phases/06-core-switcher-correctness/06-01-PLAN.md
+  s_90df7ba02e9108::t_7b96da5728925b 1-119
+AltTab/AltTabTests/Services/HotkeyStateMachineTests.swift
+  s_90df7ba02e9108::t_c67ca898984094 1-226
+AltTab/AltTab/SwitcherViewModel.swift
+  s_90df7ba02e9108::t_4d44405182d0e8 25-27,59-60,93
+  s_90df7ba02e9108::t_3df3b67ba2ffa3 3-5,8-9,16-17,28-33,42-44,49-50,56-57,61-78,80-82,84-89,95,99-102,104,111,118,130,142
+  s_90df7ba02e9108::t_d1ec4460a83a2a 55,58,137-141
+  s_90df7ba02e9108::t_687ff799ff1018 143
+AltTab/AltTabTests/Mocks/MockThumbnailCache.swift
+  s_90df7ba02e9108::t_e33f432fc03fe2 16-22
+AltTab/AltTabTests/Views/SwitcherPanelTests.swift
+  s_90df7ba02e9108::t_3eb389b3425294 1-74
+AltTab/AltTab/SwitcherController.swift
+  s_90df7ba02e9108::t_0580cf27a6ce4f 1-59
+AltTab/AltTab.xcodeproj/project.pbxproj
+  s_90df7ba02e9108::t_c3ed2c3f6c02f6 12-13,74-75,233,258,435-436
+  s_90df7ba02e9108::t_d7c1b123397c3e 18-24,80-86,146-154,183-184,244,261,273,398-399,440-444
+  s_90df7ba02e9108::t_923717fc6cf0c2 10-11,72-73,242,288,433-434
+  s_90df7ba02e9108::t_4d44405182d0e8 17,79,182,397
+  s_90df7ba02e9108::t_111fe2bb3f58bd 224
+  s_90df7ba02e9108::t_e33f432fc03fe2 14-16,76-78,243,259-260,437-439
+AltTab/AltTab/AppDelegate.swift
+  s_90df7ba02e9108::t_dbaf7dfd2a2b4c 6-7,18,30,75-82
+  s_90df7ba02e9108::t_3ca60d44f62b0a 93,101,108-111
+  s_90df7ba02e9108::t_3785fec884e192 112-113
+AltTab/AltTabTests/Mocks/MockThumbnailCapture.swift
+  s_90df7ba02e9108::t_e33f432fc03fe2 9,11,18,24-31
+.planning/phases/06-core-switcher-correctness/06-02-SUMMARY.md
+  s_90df7ba02e9108::t_b7a111c1a5e467 1-45
+AltTab/AltTab/HotkeyStateMachine.swift
+  s_90df7ba02e9108::t_343961f1adbf52 1-119
+AltTab/AltTab/WindowEnumerationService.swift
+  s_90df7ba02e9108::t_3df3b67ba2ffa3 15,58-59,61-62
+AltTab/AltTab/ThumbnailRepository.swift
+  s_90df7ba02e9108::t_4d44405182d0e8 3-5,9-10,17-19,24-26,29-36
+  s_90df7ba02e9108::t_173ef7d4ec87c2 37
+.planning/phases/06-core-switcher-correctness/06-04-PLAN.md
+  s_90df7ba02e9108::t_7b96da5728925b 1-51
+AltTab/AltTabTests/Services/AccessibilityServiceTests.swift
+  s_90df7ba02e9108::t_fe99b9c76112c2 24-29,31-38
+  s_90df7ba02e9108::t_e3b07625e89a90 1-23,30,39-48
+AltTab/AltTab/SwitcherPanel.swift
+  s_90df7ba02e9108::t_d1ec4460a83a2a 20-23,160,162
+AltTab/AltTab/HotkeyManager.swift
+  s_90df7ba02e9108::t_fe68191244d7c8 6-9
+  s_90df7ba02e9108::t_7af30e0d4d5be1 25,38,141,146-153,157,160-161,163-164,167-173,176,179-189,191-202,205-213
+AltTab/AltTabTests/Mocks/MockWindowSnapshotter.swift
+  s_90df7ba02e9108::t_e33f432fc03fe2 1-13,18,20-22
+  s_90df7ba02e9108::t_ae41fbef1138b8 14-17,19
+AltTab/AltTabTests/Services/WindowCaptureTests.swift
+  s_90df7ba02e9108::t_e33f432fc03fe2 1-95
+AltTab/AltTab/WindowTracker.swift
+  s_90df7ba02e9108::t_065531e0fdf3e3 4-12,17-30,33-35,42-50,53,55-57,61,63-74,77,79-81,83-101,104-109,115-117,123-124,128,131-134,139,144,150-176
+  s_e9285958288757::t_2a5eb338963a6f 177
+AltTab/AltTabTests/Mocks/MockWindowTracker.swift
+  s_90df7ba02e9108::t_3ca60d44f62b0a 11-16
+AltTab/AltTab/AccessibilityService.swift
+  s_90df7ba02e9108::t_e3b07625e89a90 4-5,8-12,18,33
+  s_90df7ba02e9108::t_fe99b9c76112c2 13-17,19-32,36,45
+  s_90df7ba02e9108::t_7dc4c5da68c1a0 34
+AltTab/AltTabTests/Mocks/MockSwitcherView.swift
+  s_90df7ba02e9108::t_722fc2fe13fa21 1-21
+.planning/phases/06-core-switcher-correctness/06-02-PLAN.md
+  s_90df7ba02e9108::t_7b96da5728925b 1-69
+.planning/phases/06-core-switcher-correctness/06-HUMAN-UAT.md
+  s_90df7ba02e9108::t_4f752cb20e9bd7 1-19
+AltTab/AltTabTests/Integration/WindowTrackerLifecycleTests.swift
+  s_90df7ba02e9108::t_45a351bc5b5302 1-182,187-192
+  s_90df7ba02e9108::t_923717fc6cf0c2 183-186
+AltTab/AltTabTests/Mocks/MockAXObserverRegistrar.swift
+  s_90df7ba02e9108::t_45a351bc5b5302 1-21,23-26
+  s_90df7ba02e9108::t_923717fc6cf0c2 22
+AltTab/AltTabTests/Services/WindowSnapshotterTests.swift
+  s_90df7ba02e9108::t_e33f432fc03fe2 1-42
+AltTab/AltTabTests/Integration/EnumerationPipelineTests.swift
+  s_90df7ba02e9108::t_e3b07625e89a90 21-23
+.planning/phases/06-core-switcher-correctness/06-04-SUMMARY.md
+  s_90df7ba02e9108::t_4f752cb20e9bd7 1-41
+AltTab/AltTab/Protocols.swift
+  s_90df7ba02e9108::t_4d44405182d0e8 40-41,46-50
+  s_90df7ba02e9108::t_3ca60d44f62b0a 69-70
+  s_90df7ba02e9108::t_3df3b67ba2ffa3 21-31
+  s_90df7ba02e9108::t_db47ce7f6b74bc 51
+AltTab/AltTabTests/Views/ThumbnailViewTests.swift
+  s_90df7ba02e9108::t_79e59d4b313b7d 1-71
+.planning/phases/06-core-switcher-correctness/06-01-SUMMARY.md
+  s_90df7ba02e9108::t_5e339623f58f6a 1-55
+AltTab/AltTabTests/Services/ThumbnailRepositoryTests.swift
+  s_90df7ba02e9108::t_e33f432fc03fe2 43-59
+AltTab/AltTabTests/Mocks/MockWindowEnumerator.swift
+  s_90df7ba02e9108::t_e3b07625e89a90 1,6,8-9,11,13,16-19
+  s_90df7ba02e9108::t_234e861d2120a7 20
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "1467df84ec52db889a90c54e89212f82b9b6ed94",
+  "prompts": {},
+  "sessions": {
+    "s_90df7ba02e9108": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "06bc91f1-231a-4a50-8f16-66b8ce630506",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Wakaru Himura <wakaru44@gmail.com>"
+    },
+    "s_e9285958288757": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "4f400144-774e-4e29-a895-a17f7c56c306",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Wakaru Himura <wakaru44@gmail.com>"
+    }
+  }
+}
