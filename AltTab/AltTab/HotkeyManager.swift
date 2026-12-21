@@ -31,6 +31,8 @@ protocol HotkeyDelegate: AnyObject {
     func hotkeyDidCycleNext()
     /// Move the highlight backward (Shift+Tab, left arrow).
     func hotkeyDidCyclePrevious()
+    /// Move the highlight one grid row up (up arrow) or down (down arrow).
+    func hotkeyDidMoveRow(by rows: Int)
     /// Switch to the highlighted window (Return, or Option released).
     func hotkeyDidConfirm()
     /// Dismiss without switching (Esc, or the event tap was disabled mid-session).
@@ -206,6 +208,8 @@ final class HotkeyManager {
         case .activateReverse: delegate.hotkeyDidActivateReverse()
         case .cycleNext: delegate.hotkeyDidCycleNext()
         case .cyclePrevious: delegate.hotkeyDidCyclePrevious()
+        case .moveUp: delegate.hotkeyDidMoveRow(by: -1)
+        case .moveDown: delegate.hotkeyDidMoveRow(by: 1)
         case .confirm: delegate.hotkeyDidConfirm()
         case .cancel: delegate.hotkeyDidCancel()
         }

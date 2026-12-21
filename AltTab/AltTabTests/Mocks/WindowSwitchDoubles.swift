@@ -10,6 +10,8 @@ final class RecordingWindowControl: WindowControlling {
     var refuseActivation = false
     var refuseRaise = false
     var refuseUnminimize = false
+    /// SkyLight exact-window focus available and accepted (false = symbols missing or refused).
+    var skyLightFocuses = false
     /// Elements found by ID lookup (candidates); tags name them in the log.
     var lookup: [CGWindowID: AXUIElement] = [:]
     var minimizedElements: [AXUIElement] = []
@@ -25,6 +27,10 @@ final class RecordingWindowControl: WindowControlling {
     func isMinimized(_ element: AXUIElement) -> Bool { minimizedElements.contains { CFEqual($0, element) } }
     func unminimize(_ element: AXUIElement) -> Bool { log.append("unminimize \(name(element))"); return !refuseUnminimize }
     func raise(_ element: AXUIElement) -> Bool { log.append("raise \(name(element))"); return !refuseRaise }
+    func focusWindow(_ windowID: CGWindowID, pid: pid_t) -> Bool {
+        log.append("focus \(windowID)")
+        return skyLightFocuses
+    }
 }
 
 /// Stub switch for switcher tests: records targets, returns a scripted outcome.

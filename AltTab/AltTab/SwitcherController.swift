@@ -16,6 +16,8 @@ protocol SwitcherViewing: AnyObject {
     var onSelect: ((Int) -> Void)? { get set }
     func show(windows: [WindowInfo], selectedIndex: Int)
     func dismiss()
+    /// Cells per row of the current layout (1 when nothing is shown); up/down move by this many.
+    var columnCount: Int { get }
 }
 
 /// Glue between the keyboard, the view and the ViewModel. Keeps `SwitcherViewModel` free of AppKit and
@@ -60,6 +62,7 @@ final class SwitcherController: HotkeyDelegate {
     func hotkeyDidActivateReverse() { viewModel.activate(reverse: true) }
     func hotkeyDidCycleNext() { viewModel.cycleNext() }
     func hotkeyDidCyclePrevious() { viewModel.cyclePrevious() }
+    func hotkeyDidMoveRow(by rows: Int) { viewModel.moveSelection(by: rows * view.columnCount) }
     func hotkeyDidConfirm() { viewModel.confirm() }
     func hotkeyDidCancel() { viewModel.cancel() }
 }

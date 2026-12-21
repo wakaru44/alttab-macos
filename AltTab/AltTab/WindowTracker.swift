@@ -22,6 +22,7 @@ final class WindowTracker: WindowTrackingService {
     private let worker: WorkExecutor
     private let liveness: WorkExecutor
     private let settle: WorkExecutor
+    private let log: (String) -> Void
     private let main: WorkExecutor
 
     private var workspaceTokens: [NSObjectProtocol] = []
@@ -40,6 +41,7 @@ final class WindowTracker: WindowTrackingService {
     ///   - liveness: Runs the CG liveness pass (a utility queue by default: never queued behind AX IPC).
     ///   - settle: Runs the follow-up scan after a Space change or wake, once the transition has settled
     ///     (main, 1 s later by default). One shot per event, not a timer.
+    ///   - log: Event log (Debug builds write `/tmp/alttab-events.log`; Release does nothing).
     ///   - main: Runs store sends on main.
     init(accessibilityService: AccessibilityProviding,
          store: WindowStoring,
@@ -50,6 +52,7 @@ final class WindowTracker: WindowTrackingService {
          worker: @escaping WorkExecutor = { WindowTracker.axQueue.async(execute: $0) },
          liveness: @escaping WorkExecutor = { DispatchQueue.global(qos: .utility).async(execute: $0) },
          settle: @escaping WorkExecutor = { DispatchQueue.main.asyncAfter(deadline: .now() + 1, execute: $0) },
+         log: @escaping (String) -> Void = DebugEventLog.append,
          main: @escaping WorkExecutor = { DispatchQueue.main.async(execute: $0) }) {
         self.store = store
         self.facts = facts ?? SystemWindowFacts(accessibilityService: accessibilityService)
@@ -61,6 +64,7 @@ final class WindowTracker: WindowTrackingService {
         self.worker = worker
         self.liveness = liveness
         self.settle = settle
+        self.log = log
         self.main = main
         observers.onNotification = { [weak self] kind, element, pid in
             self?.handle(kind, element: element, pid: pid)
@@ -92,7 +96,7 @@ final class WindowTracker: WindowTrackingService {
         observeWorkspace()
         observers.start()
         observers.observe(pids: runningAppPIDs())
-        scan(pids: nil)
+        scan(pids: nil, reason: "start")
     }
 
     /// Removes every workspace observer by its token and every AX observer.
@@ -108,7 +112,7 @@ final class WindowTracker: WindowTrackingService {
     func accessibilityGranted() {
         guard isTracking else { return }
         observers.observe(pids: runningAppPIDs())
-        scan(pids: nil)
+        scan(pids: nil, reason: "grant")
     }
 
     /// Liveness pass (switcher opened): drops windows the window server no longer has. CG only, no AX,
@@ -147,7 +151,10 @@ final class WindowTracker: WindowTrackingService {
         // once more after the transition settles (CG can report the windows of the Space just left as on screen
         // for a moment, which keeps never-confirmed candidates out of the first scan).
         for name in [NSWorkspace.activeSpaceDidChangeNotification, NSWorkspace.didWakeNotification] {
-            let rescan: (Notification) -> Void = { [weak self] _ in self?.spaceOrWakeChanged() }
+            let rescan: (Notification) -> Void = { [weak self] _ in
+                self?.log(name.rawValue)
+                self?.spaceOrWakeChanged()
+            }
             workspaceTokens.append(notificationCenter.addObserver(forName: name, object: nil, queue: .main,
                                                                   using: rescan))
         }
@@ -169,8 +176,8 @@ final class WindowTracker: WindowTrackingService {
 
     /// Active Space changed or the system woke: scan now and again after the transition settles.
     func spaceOrWakeChanged() {
-        scan(pids: nil)
-        settle { [weak self] in self?.scan(pids: nil) }
+        scan(pids: nil, reason: "space/wake")
+        settle { [weak self] in self?.scan(pids: nil, reason: "space/wake settle") }
     }
 
     /// Fronts the app's focused window; also arms its AX observer if an earlier attempt failed
@@ -191,7 +198,7 @@ final class WindowTracker: WindowTrackingService {
     func appLaunched(pid: pid_t, isRegular: Bool) {
         guard isRegular else { return }
         observers.observe(pids: [pid])
-        scan(pids: [pid])
+        scan(pids: [pid], reason: "launch \(pid)")
     }
 
     /// An app quit: forget its observer and its windows.
@@ -210,7 +217,10 @@ final class WindowTracker: WindowTrackingService {
         switch kind {
         case .elementDestroyed:
             // No IPC: the dead element is matched locally; the app is rescanned to catch anything else.
-            if let rescan = store.send(.elementDestroyed(element)) { scan(pids: [rescan]) }
+            if let rescan = store.send(.elementDestroyed(element)) {
+                log("window element destroyed (pid \(rescan))")
+                scan(pids: [rescan], deep: false, reason: "destroyed \(rescan)")
+            }
         case .focusedWindowChanged:
             sendFact(for: element, pid: pid) { .focused($0) }
         case .windowCreated:
@@ -232,11 +242,47 @@ final class WindowTracker: WindowTrackingService {
     }
 
     /// Scans on the worker, sends `.scanned` on main. A scan whose CG call failed sends nothing.
-    private func scan(pids: [pid_t]?) {
+    /// `deep` adds SPI discovery for apps with unconfirmed window-like CG rows (start, grant, launch, Space change,
+    /// wake); rescans after a destroyed element stay shallow.
+    private func scan(pids: [pid_t]?, deep: Bool = true, reason: String) {
         let facts = self.facts
-        onWorker({ facts.scan(pids: pids) }, then: { tracker, scan in
+        let confirmed = Set(store.orderedWindows().filter { $0.axElement != nil }.map { $0.windowID })
+        let log = self.log
+        onWorker({ () -> SystemScan? in
+            let scan = facts.scan(pids: pids, deep: deep, confirmed: confirmed)
+            log(Self.describe(scan, reason: reason, deep: deep))
+            return scan
+        }, then: { tracker, scan in
+            let before = Set(tracker.store.orderedWindows().map { $0.windowID })
             tracker.store.send(.scanned(scan))
+            let after = Set(tracker.store.orderedWindows().map { $0.windowID })
+            let added = after.subtracting(before).sorted(), removed = before.subtracting(after).sorted()
+            log("applied \(reason): store \(before.count) -> \(after.count), added \(added), removed \(removed)")
+            log(Self.rejections(in: scan, storeIDs: after))
         })
+    }
+
+    /// CG rows of scanned apps that look like windows by size but are not in the store, with the admission reason.
+    static func rejections(in scan: SystemScan, storeIDs: Set<CGWindowID>) -> String {
+        let names = WindowTree.namesAvailable(in: scan.cgWindows)
+        let answered = Dictionary(scan.apps.map { ($0.app.pid, ($0.app.name, $0.axWindows != nil)) },
+                                  uniquingKeysWith: { first, _ in first })
+        let lines = scan.cgWindows.compactMap { row -> String? in
+            guard let (name, axAnswered) = answered[row.pid], !storeIDs.contains(row.id), row.layer == 0 else {
+                return nil
+            }
+            let reason = WindowTree.candidateRejection(row, axAnswered: axAnswered, namesAvailable: names) ?? "?"
+            return "\(row.id) \(name) '\(row.title)' \(Int(row.bounds.width))x\(Int(row.bounds.height)): \(reason)"
+        }
+        return "rejected: " + (lines.isEmpty ? "none" : lines.joined(separator: "; "))
+    }
+
+    /// One line per scan for the event log: per-app AX window counts (nil = AX failed) and CG rows.
+    static func describe(_ scan: SystemScan?, reason: String, deep: Bool) -> String {
+        guard let scan = scan else { return "scan \(reason): CG failed, nothing sent" }
+        let apps = scan.apps.map { "\($0.app.name)=\($0.axWindows.map { String($0.count) } ?? "nil")" }
+        let axCounts = apps.joined(separator: " ")
+        return "scan \(reason)\(deep ? " deep" : ""): \(scan.cgWindows.count) CG rows; AX \(axCounts)"
     }
 
     /// Runs `work` on the worker and `apply` on main, unless tracking stopped or restarted in between.

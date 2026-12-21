@@ -136,17 +136,18 @@ AX scan succeeded (an on-screen window AX does not list is a non-window surface)
 offscreen layer-0 helper window larger than 100×100) would show as an extra entry with the app icon; UAT H6
 measures it. Once AX lists the window (the user visits its Space), it becomes confirmed.
 
-SPI options considered (none adopted; recorded with risk):
+SPI (ADR 0002, adopted in 07-07 after founder UAT; all in `PrivateWindowAPI.swift`, resolved with `dlsym`,
+public fallback when missing):
 
-| SPI | Gives | Risk | Decision |
+| SPI | Gives | Risk | Status |
 |---|---|---|---|
-| `_AXUIElementGetWindow` | AX element → CGWindowID | already used since phase 1; one symbol, stable since 10.x | keep |
-| `_AXUIElementCreateWithRemoteToken` brute force | AX elements of windows on other Spaces (alt-tab-macos does this) | builds element tokens by guessing IDs; fragile, CPU, may break per release | not now; fallback if UAT H1/H6 fail |
-| `CGSCopySpacesForWindows`, `CGSCopyManagedDisplaySpaces` (SkyLight) | Space of each window, Space list | private, signatures changed across releases | not now; would only add a Space label |
-| `_SLPSSetFrontProcessWithOptions` + `SLPSPostEventRecordTo` | focus one exact window of a process, across Spaces | private, event-record bytes reverse engineered | not now; fallback if UAT H5 fails |
+| `_AXUIElementGetWindow` | AX element → CGWindowID | one symbol, stable since 10.x | in use since phase 1 |
+| `_AXUIElementCreateWithRemoteToken` | AX elements of windows on other Spaces and fullscreen Spaces | element IDs are guessed (0..<1000, 0.1 s per app); may break per release | **in use (07-07)**: deep scans at start, grant, launch, Space change and wake, only for apps with unconfirmed window-like CG rows |
+| `_SLPSSetFrontProcessWithOptions` + `SLPSPostEventRecordTo` | front one exact window by ID, across Spaces and into fullscreen | event-record bytes reverse engineered | **in use (07-07)**: first step of every switch |
+| `CGSCopySpacesForWindows`, `CGSCopyManagedDisplaySpaces` | Space of each window | signatures changed across releases | not used (no Space label in the UI) |
 
-Founder direction says the app is personal and never distributed, so SPI is acceptable when needed;
-the order above keeps it out until a real session shows public API is not enough.
+Live check on the lane's machine (07-07): both SPIs resolve. A deep scan confirmed 9 other-Space windows that
+the public scan could only list as candidates, and it took 0.32 s in total.
 
 ## 5. Events → store mutations
 
@@ -237,7 +238,11 @@ missed windows. The hotkey handler never scans: it reads the store under a lock.
 
 ## 9. Activation across Spaces, hidden and minimized
 
-`WindowSwitcher.switchTo(_:) -> SwitchOutcome` (07-03; replaced `WindowActivator`). Switches on `placement`:
+`WindowSwitcher.switchTo(_:) -> SwitchOutcome` (07-03; replaced `WindowActivator`; SkyLight first since 07-07).
+After unhide (`appHidden`) and unminimize (`minimized`, or hidden + minimized), it fronts the exact window by ID
+through SkyLight (`WindowControlling.focusWindow`). This switches Space, fullscreen included, and works for
+candidates that have no element. If that succeeds, it raises the element (when there is one) and returns
+`.switched`. Otherwise it takes the public path below. Switches on `placement`:
 1. `appHidden`: `NSRunningApplication.unhide()` first.
 2. Element: the cached `axElement` (confirmed membership; works across Spaces), else look the ID up in the app's
    AX windows (candidates).

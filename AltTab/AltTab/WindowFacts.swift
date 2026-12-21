@@ -68,14 +68,30 @@ protocol WindowFactsProviding: AnyObject {
     func fact(for element: AXUIElement, pid: pid_t) -> AXWindowFact?
     /// The app's focused window; nil when it has none or AX fails.
     func focusedWindow(of pid: pid_t) -> AXWindowFact?
+    /// Deep discovery (07-07, SPI): the app's windows AX does not list (other Spaces, fullscreen Spaces), minus
+    /// `excluding`. `[]` when the SPI is unavailable. Expensive (bounded): only when CG shows unconfirmed rows.
+    func discoverWindows(of app: AppFact, excluding: Set<CGWindowID>) -> [AXWindowFact]
 }
 
 extension WindowFactsProviding {
     /// Scans the given apps (all running apps when `pids` is nil) and the CG list; nil when CG failed.
-    func scan(pids: [pid_t]? = nil) -> SystemScan? {
-        let apps = pids.map { $0.compactMap { app(pid: $0) } } ?? runningApps()
-        let scans = apps.map { AppScan(app: $0, axWindows: axWindows(of: $0)) }
+    /// `deep`: for apps with CG rows that look like windows (admission filter, on-screen rule aside) but that AX
+    /// did not list and the store has not confirmed (`confirmed`), also run deep discovery, so windows on other
+    /// Spaces get an element and a title without being visited.
+    func scan(pids: [pid_t]? = nil, deep: Bool = false, confirmed: Set<CGWindowID> = []) -> SystemScan? {
         guard let rows = cgWindows(), !rows.isEmpty else { return nil }
+        let namesAvailable = WindowTree.namesAvailable(in: rows)
+        let apps = pids.map { $0.compactMap { app(pid: $0) } } ?? runningApps()
+        let scans = apps.map { app -> AppScan in
+            guard var listed = axWindows(of: app) else { return AppScan(app: app, axWindows: nil) }
+            let known = confirmed.union(listed.map { $0.id })
+            let unconfirmed = rows.contains { row in
+                row.pid == app.pid && !known.contains(row.id)
+                    && WindowTree.candidateRejection(row, axAnswered: false, namesAvailable: namesAvailable) == nil
+            }
+            if deep && unconfirmed { listed += discoverWindows(of: app, excluding: known) }
+            return AppScan(app: app, axWindows: listed)
+        }
         return SystemScan(apps: scans, cgWindows: rows, isFull: pids == nil)
     }
 }
@@ -85,11 +101,25 @@ extension WindowFactsProviding {
 final class SystemWindowFacts: WindowFactsProviding {
 
     private let accessibilityService: AccessibilityProviding
+    private let discovery: RemoteTokenWindowDiscovery?
     private let selfPID = ProcessInfo.processInfo.processIdentifier
 
-    /// - Parameter accessibilityService: AX access (timeout applied before each app scan).
-    init(accessibilityService: AccessibilityProviding) {
+    /// - Parameters:
+    ///   - accessibilityService: AX access (timeout applied before each app scan).
+    ///   - discovery: Deep discovery through remote tokens (SPI); nil keeps public behaviour.
+    init(accessibilityService: AccessibilityProviding,
+         discovery: RemoteTokenWindowDiscovery? = RemoteTokenWindowDiscovery.makeIfAvailable()) {
         self.accessibilityService = accessibilityService
+        self.discovery = discovery
+    }
+
+    func discoverWindows(of app: AppFact, excluding: Set<CGWindowID>) -> [AXWindowFact] {
+        guard let discovery = discovery else { return [] }
+        var seen = excluding
+        return discovery.windowElements(pid: app.pid).compactMap { element -> AXWindowFact? in
+            guard let fact = fact(for: element, pid: app.pid), seen.insert(fact.id).inserted else { return nil }
+            return fact
+        }
     }
 
     func runningApps() -> [AppFact] {

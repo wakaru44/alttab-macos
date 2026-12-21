@@ -39,6 +39,10 @@ enum HotkeyAction: Equatable {
     case activateReverse
     case cycleNext
     case cyclePrevious
+    /// Up arrow: move the highlight one row up in the grid.
+    case moveUp
+    /// Down arrow: move the highlight one row down in the grid.
+    case moveDown
     case confirm
     case cancel
 }
@@ -113,6 +117,10 @@ struct HotkeyStateMachine {
             return .consume(.cyclePrevious)
         case kVK_RightArrow:
             return .consume(.cycleNext)
+        case kVK_UpArrow:
+            return .consume(.moveUp)
+        case kVK_DownArrow:
+            return .consume(.moveDown)
         case kVK_Escape:
             state = .idle
             return .consume(.cancel)

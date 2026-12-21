@@ -32,6 +32,9 @@ protocol WindowControlling: AnyObject {
     func unminimize(_ element: AXUIElement) -> Bool
     /// Makes the window its app's main window and raises it.
     @discardableResult func raise(_ element: AXUIElement) -> Bool
+    /// Fronts exactly this window by ID, switching Space (fullscreen included). SPI (SkyLight); false when it is
+    /// unavailable or refused, and the caller falls back to the public path.
+    func focusWindow(_ windowID: CGWindowID, pid: pid_t) -> Bool
 }
 
 /// Switches to one window. Synchronous, main thread.
@@ -39,8 +42,9 @@ protocol WindowSwitching: AnyObject {
     func switchTo(_ window: WindowInfo) -> SwitchOutcome
 }
 
-/// One switch for every placement (07-CONTEXT §9): unhide, unminimize, raise the exact window, activate its app
-/// (which switches Space), raise again. Reports what happened instead of ignoring AX results.
+/// One switch for every placement (07-CONTEXT §9): unhide, unminimize, then front the exact window by ID through
+/// SkyLight (switches Space, fullscreen included) and raise it; when SkyLight is unavailable or refuses, the public
+/// path: raise the exact window, activate its app (which switches Space), raise again. Reports what happened.
 final class WindowSwitcher: WindowSwitching {
 
     private let control: WindowControlling
@@ -56,6 +60,8 @@ final class WindowSwitcher: WindowSwitching {
 
         // The cached element works across Spaces; a CG-only candidate has none and is looked up (current Space).
         guard let element = window.axElement ?? control.element(for: window.windowID, pid: pid) else {
+            // No element (a candidate not yet confirmed): SkyLight can still front it by ID.
+            if control.focusWindow(window.windowID, pid: pid) { return .switched }
             return control.activate(pid) ? .appOnly : .failed(.activationRefused)
         }
         // A hidden app's window may also be minimized: hiding is an app fact, so ask AX.
@@ -63,7 +69,13 @@ final class WindowSwitcher: WindowSwitching {
             || (window.placement == .appHidden && control.isMinimized(element))
         if minimized, !control.unminimize(element) { return .failed(.unminimizeRefused) }
 
-        // Raise first: the window becomes its app's front window, so activation switches to its Space.
+        // Exact window by ID (07-07): the only way into a fullscreen Space; AX raise keeps it in front of its app.
+        if control.focusWindow(window.windowID, pid: pid) {
+            control.raise(element)
+            return .switched
+        }
+
+        // Public path. Raise first: the window becomes its app's front window, so activation switches to its Space.
         let raised = control.raise(element)
         guard control.activate(pid) else { return .failed(.activationRefused) }
         guard raised else { return .appOnly }
@@ -77,9 +89,17 @@ final class WindowSwitcher: WindowSwitching {
 final class SystemWindowControl: WindowControlling {
 
     private let accessibilityService: AccessibilityProviding
+    private let skyLight: SkyLightWindowFocus?
 
-    init(accessibilityService: AccessibilityProviding) {
+    /// - Parameter skyLight: Exact-window focus (SPI); nil keeps the public path only.
+    init(accessibilityService: AccessibilityProviding,
+         skyLight: SkyLightWindowFocus? = SkyLightWindowFocus.makeIfAvailable()) {
         self.accessibilityService = accessibilityService
+        self.skyLight = skyLight
+    }
+
+    func focusWindow(_ windowID: CGWindowID, pid: pid_t) -> Bool {
+        skyLight?.focus(windowID: windowID, pid: pid) ?? false
     }
 
     func isRunning(_ pid: pid_t) -> Bool {

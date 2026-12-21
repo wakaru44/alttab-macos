@@ -30,3 +30,18 @@ Desktop & Dock → "When switching to an application, switch to a Space with ope
 
 Phase 6 rows still open (`06-HUMAN-UAT.md`) are partly superseded. Rows 2, 13 and 14 there (pending, quick and
 committed switches) now go through a synchronous open (H12). Rows 1, 3–12, 15 and 16 still apply.
+
+## 07-07 additions (SPI, grid panel)
+
+Debug builds append every Space change, scan (per-app AX counts, deep or shallow), applied delta and rejection
+reason to `/tmp/alttab-events.log` (07-07). Send that file with `/tmp/alttab-store.json` when a check fails.
+
+| # | Check | Steps | Expected | Covers |
+|---|---|---|---|---|
+| H17 | Fullscreen switch | Make Safari fullscreen, go back to Desktop 1, Option+Tab, pick Safari | macOS moves into Safari's fullscreen Space with that window key | 07-07 SkyLight focus |
+| H18 | Populated at launch | With windows on 2+ Spaces and a fullscreen app, quit and relaunch AltTab, press Option+Tab without visiting any Space | Every real window is in the grid, with titles (no app-icon-only entries for titled windows) | 07-07 remote-token discovery |
+| H19 | Populated on first browse | Open a new window on Desktop 3 while on Desktop 1 (via Mission Control drag), switch to Desktop 3 and back, Option+Tab | The new window is listed | 07-07 deep Space-change scan |
+| H20 | Whole list visible | With 20+ windows, Option+Tab | All windows are visible at once in a grid (cells shrink); a vertical scroller only appears past the minimum size | 07-07 grid (R10) |
+| H21 | Grid keys | In the grid, Tab/Shift-Tab, left/right, up/down | Tab and arrows follow recency (row-major); up/down move one row; no wrap past the top or bottom row | 07-07 |
+| H22 | Panel on the right screen | With two displays, move the mouse to the second, Option+Tab | The panel opens centred on the display with the mouse | 07-07 |
+

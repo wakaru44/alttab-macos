@@ -23,22 +23,23 @@ final class WindowSwitcherTests: XCTestCase {
 
     func testOnCurrentSpace_raisesActivatesRaises() {
         XCTAssertEqual(switcher.switchTo(window(.onCurrentSpace, element: element)), .switched)
-        XCTAssertEqual(control.log, ["raise W3", "activate 10", "raise W3"])
+        XCTAssertEqual(control.log, ["focus 3", "raise W3", "activate 10", "raise W3"])
     }
 
     func testElsewhere_cachedElementRaisedBeforeActivation_soTheSpaceFollowsTheWindow() {
         XCTAssertEqual(switcher.switchTo(window(.elsewhere, element: element)), .switched)
-        XCTAssertEqual(control.log.first, "raise W3", "front window first: activation switches to its Space")
+        XCTAssertEqual(control.log.dropFirst().first, "raise W3",
+                       "public path: front window first, so activation switches to its Space")
     }
 
     func testMinimized_unminimizesFirst() {
         XCTAssertEqual(switcher.switchTo(window(.minimized, element: element)), .switched)
-        XCTAssertEqual(control.log, ["unminimize W3", "raise W3", "activate 10", "raise W3"])
+        XCTAssertEqual(control.log, ["unminimize W3", "focus 3", "raise W3", "activate 10", "raise W3"])
     }
 
     func testAppHidden_unhidesFirst() {
         XCTAssertEqual(switcher.switchTo(window(.appHidden, element: element)), .switched)
-        XCTAssertEqual(control.log, ["unhide 10", "raise W3", "activate 10", "raise W3"])
+        XCTAssertEqual(control.log, ["unhide 10", "focus 3", "raise W3", "activate 10", "raise W3"])
     }
 
     func testAppHiddenAndMinimized_unhidesThenUnminimizes() {
@@ -50,18 +51,18 @@ final class WindowSwitcherTests: XCTestCase {
     func testCandidateWithoutElement_isLookedUpByID() {
         control.lookup[3] = element
         XCTAssertEqual(switcher.switchTo(window(.onCurrentSpace)), .switched)
-        XCTAssertEqual(control.log.first, "raise W3")
+        XCTAssertEqual(control.log.dropFirst().first, "raise W3")
     }
 
     func testNoElementAtAll_activatesAppOnly() {
         XCTAssertEqual(switcher.switchTo(window(.elsewhere)), .appOnly)
-        XCTAssertEqual(control.log, ["activate 10"])
+        XCTAssertEqual(control.log, ["focus 3", "activate 10"])
     }
 
     func testRaiseRefused_reportsAppOnly() {
         control.refuseRaise = true
         XCTAssertEqual(switcher.switchTo(window(.onCurrentSpace, element: element)), .appOnly)
-        XCTAssertEqual(control.log, ["raise W3", "activate 10"])
+        XCTAssertEqual(control.log, ["focus 3", "raise W3", "activate 10"])
     }
 
     func testAppGone_fails() {
@@ -73,7 +74,7 @@ final class WindowSwitcherTests: XCTestCase {
     func testActivationRefused_fails() {
         control.refuseActivation = true
         XCTAssertEqual(switcher.switchTo(window(.onCurrentSpace, element: element)), .failed(.activationRefused))
-        XCTAssertEqual(control.log, ["raise W3", "activate 10"])
+        XCTAssertEqual(control.log, ["focus 3", "raise W3", "activate 10"])
         XCTAssertEqual(switcher.switchTo(window(.elsewhere)), .failed(.activationRefused))
     }
 
@@ -95,5 +96,62 @@ final class WindowSwitcherTests: XCTestCase {
         XCTAssertFalse(system.raise(TreeFacts.element(1)))
         XCTAssertFalse(system.unhide(-1))
         XCTAssertFalse(system.activate(-1))
+        XCTAssertFalse(system.focusWindow(1, pid: -1), "no process: SkyLight focus refuses")
+        XCTAssertFalse(SystemWindowControl(accessibilityService: MockAccessibilityService(), skyLight: nil)
+            .focusWindow(1, pid: own), "symbols missing: public path")
+    }
+
+    // MARK: 07-07 SkyLight exact-window focus
+
+    func testSkyLight_fullscreenWindow_focusedByIDThenRaised_noAppActivation() {
+        control.skyLightFocuses = true
+        XCTAssertEqual(switcher.switchTo(window(.elsewhere, element: element)), .switched)
+        XCTAssertEqual(control.log, ["focus 3", "raise W3"], "SkyLight switches Space; no app-level activation")
+    }
+
+    func testSkyLight_candidateWithoutElement_isStillSwitchedExactly() {
+        control.skyLightFocuses = true
+        XCTAssertEqual(switcher.switchTo(window(.elsewhere)), .switched)
+        XCTAssertEqual(control.log, ["focus 3"])
+    }
+
+    func testSkyLight_minimized_unminimizesBeforeFocus() {
+        control.skyLightFocuses = true
+        XCTAssertEqual(switcher.switchTo(window(.minimized, element: element)), .switched)
+        XCTAssertEqual(control.log, ["unminimize W3", "focus 3", "raise W3"])
+    }
+
+    func testSkyLight_hiddenApp_unhidesFirst() {
+        control.skyLightFocuses = true
+        XCTAssertEqual(switcher.switchTo(window(.appHidden, element: element)), .switched)
+        XCTAssertEqual(control.log.first, "unhide 10")
+    }
+
+    func testMakeKeyWindowRecords_layout() {
+        let records = SkyLightWindowFocus.makeKeyWindowRecords(windowID: 0x0102_0304)
+        XCTAssertEqual(records.count, 2)
+        XCTAssertEqual(records.map { $0.count }, [0xF8, 0xF8])
+        XCTAssertEqual(records.map { $0[0x08] }, [0x01, 0x02])
+        XCTAssertEqual(Array(records[0][0x3C..<0x40]), [0x04, 0x03, 0x02, 0x01], "window ID little-endian")
+        XCTAssertEqual(Array(records[1][0x20..<0x30]), [UInt8](repeating: 0xFF, count: 0x10))
+        XCTAssertEqual(records[0][0x04], 0xF8)
+        XCTAssertEqual(records[0][0x3A], 0x10)
+    }
+
+    func testRemoteToken_layout() {
+        let token = RemoteTokenWindowDiscovery.token(pid: 0x0A0B, elementID: 7)
+        XCTAssertEqual(token.count, 20)
+        XCTAssertEqual(Array(token[0..<4]), [0x0B, 0x0A, 0, 0])
+        XCTAssertEqual(Array(token[4..<8]), [0, 0, 0, 0])
+        XCTAssertEqual(Array(token[8..<12]), [0x6F, 0x63, 0x6F, 0x63], "the 'coco' marker")
+        XCTAssertEqual(Array(token[12..<20]), [7, 0, 0, 0, 0, 0, 0, 0])
+    }
+
+    func testRemoteTokenDiscovery_realSPI_smoke() {
+        // Against the test host itself (no windows in a test host): must not crash, finds nothing or windows only.
+        guard let discovery = RemoteTokenWindowDiscovery.makeIfAvailable(maxElementID: 50, budget: 0.05) else {
+            return   // SPI missing on this macOS: the public behaviour applies
+        }
+        _ = discovery.windowElements(pid: ProcessInfo.processInfo.processIdentifier)
     }
 }

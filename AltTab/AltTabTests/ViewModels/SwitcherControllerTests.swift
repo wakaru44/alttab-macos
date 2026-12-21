@@ -83,6 +83,22 @@ final class SwitcherControllerTests: XCTestCase {
         XCTAssertEqual(view.showCalls.last?.selectedIndex, 0)
     }
 
+    func testUpDown_moveByTheViewsColumnCount() {
+        store = WindowStore.seeded(count: 7)
+        viewModel = SwitcherViewModel(store: store, thumbnailCapture: capture,
+                                      switcher: WindowSwitcher(control: control), main: Executors.immediate)
+        controller = SwitcherController(viewModel: viewModel, view: view, endHotkeySession: {})
+        view.columnCount = 3
+        controller.hotkeyDidActivate()                 // index 1
+        controller.hotkeyDidMoveRow(by: 1)
+        XCTAssertEqual(view.showCalls.last?.selectedIndex, 4)
+        controller.hotkeyDidMoveRow(by: 1)
+        XCTAssertEqual(viewModel.selectedIndex, 4, "row 3 has no cell under column 1: no move")
+        controller.hotkeyDidMoveRow(by: -1)
+        controller.hotkeyDidMoveRow(by: -1)
+        XCTAssertEqual(viewModel.selectedIndex, 1, "top row: up does nothing")
+    }
+
     func testConfirm_activatesSelectedAndDismisses() {
         controller.hotkeyDidActivate()
         controller.hotkeyDidConfirm()

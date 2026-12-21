@@ -92,6 +92,15 @@ final class SwitcherViewModel {
         onUpdate?()
     }
 
+    /// Moves the highlight by `offset` cells in row-major order (a grid row up or down) without wrapping:
+    /// a move that would leave the grid does nothing.
+    func moveSelection(by offset: Int) {
+        let target = selectedIndex + offset
+        guard !windows.isEmpty, offset != 0, target >= 0, target < windows.count else { return }
+        selectedIndex = target
+        onUpdate?()
+    }
+
     /// Switches to the highlighted window. The store records the focus only if that exact window came forward.
     func confirm() {
         guard isActive, !windows.isEmpty, selectedIndex < windows.count else {

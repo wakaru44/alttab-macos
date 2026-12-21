@@ -40,6 +40,19 @@ final class SwitcherPanelTests: XCTestCase {
         XCTAssertTrue(panel.isVisible)
     }
 
+    func testShow_manyWindows_allCellsInsideThePanel_rowMajor() {
+        panel.show(windows: WindowInfoFactory.makeList(count: 20), selectedIndex: 0)
+        XCTAssertEqual(cells().count, 20)
+        XCTAssertGreaterThan(panel.layout.rows, 1, "wraps into rows instead of one clipped strip")
+        XCTAssertEqual(panel.columnCount, panel.layout.columns)
+        let frames = cells().map { $0.frame }
+        XCTAssertEqual(frames[1].minY, frames[0].minY, "row-major: next cell on the same row")
+        XCTAssertGreaterThan(frames[panel.columnCount].minY, frames[0].minY, "then the next row")
+        if !panel.layout.scrolls {
+            XCTAssertTrue(frames.allSatisfy { $0.maxY <= panel.layout.contentSize.height + 0.5 })
+        }
+    }
+
     func testShowAgain_replacesCells() {
         panel.show(windows: WindowInfoFactory.makeList(count: 3), selectedIndex: 0)
         panel.show(windows: WindowInfoFactory.makeList(count: 2), selectedIndex: 0)

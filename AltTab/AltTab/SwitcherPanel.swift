@@ -2,12 +2,12 @@
 //  SwitcherPanel.swift
 //  AltTab — Windows-style Window Switcher for macOS
 //
-//  The overlay UI that displays window thumbnails in a horizontal strip.
+//  The overlay UI that displays window thumbnails in a grid (07-07: every window visible on open).
 //  Built as an NSPanel with .nonactivatingPanel style mask so it floats
 //  above all windows without stealing focus — critical for the Option-release
 //  activation flow. Uses NSVisualEffectView with .hudWindow material for
-//  the semi-transparent backdrop, and an NSScrollView wrapping a horizontal
-//  NSStackView of ThumbnailView cells.
+//  the semi-transparent backdrop, and an NSScrollView wrapping a flipped grid view of ThumbnailView cells
+//  laid out by `SwitcherGridLayout`.
 //
 //  Author:  Sergio Farfan <sergio.farfan@gmail.com>
 //  Version: 1.1.0
@@ -17,30 +17,26 @@
 
 import Cocoa
 
-/// The overlay: a borderless, non-activating floating panel with one `ThumbnailView` per window.
-/// Non-activating matters: the panel must not take focus from the front app, or the Option release
-/// that confirms the switch would be delivered to the wrong place. Passive view: all state comes from
-/// `SwitcherViewModel` through `SwitcherController`.
+/// The overlay: a borderless, non-activating floating panel with one `ThumbnailView` per window, in a
+/// row-major grid sized to show every window (cells shrink to fit; past the minimum size it scrolls).
 final class SwitcherPanel: NSPanel, SwitcherViewing {
 
-    /// Called with the index of a clicked thumbnail.
-    /// Set by `SwitcherController`; the panel itself never decides what a click means.
+    /// Called with the index of a clicked cell.
     var onSelect: ((Int) -> Void)?
 
-    // Fixed cell and spacing metrics (points); there is no appearance preference yet.
-    private let itemWidth: CGFloat = 180
-    private let itemHeight: CGFloat = 160
-    private let itemSpacing: CGFloat = 12
     private let panelPadding: CGFloat = 20
+    /// Share of the active screen's visible frame the panel may use.
+    static let screenShare: CGFloat = 0.85
 
     private var scrollView: NSScrollView!
-    private var stackView: NSStackView!
+    private var gridView: FlippedView!
     private var thumbnailViews: [ThumbnailView] = []
-    // Mirrors the ViewModel's selection so `updateSelection` can clear the old highlight.
     private var selectedIndex: Int = 0
+    /// Layout of the last `show`; read by the controller for up/down moves.
+    private(set) var layout = SwitcherGridLayout.make(count: 0, available: .zero)
 
-    /// Designated initialiser required by NSPanel; arguments are ignored because the style is fixed:
-    /// borderless and non-activating, floating above normal windows on every Space (and over fullscreen apps).
+    var columnCount: Int { max(layout.columns, 1) }
+
     override init(
         contentRect: NSRect, styleMask style: NSWindow.StyleMask,
         backing backingStoreType: NSWindow.BackingStoreType, defer flag: Bool
@@ -50,6 +46,7 @@ final class SwitcherPanel: NSPanel, SwitcherViewing {
                    backing: .buffered,
                    defer: false)
 
+        // Floating, on every Space (and over fullscreen apps), never hidden when another app activates.
         self.level = .floating
         self.isFloatingPanel = true
         self.hidesOnDeactivate = false
@@ -62,12 +59,9 @@ final class SwitcherPanel: NSPanel, SwitcherViewing {
         setupUI()
     }
 
-    /// Creates the panel with an empty frame; `show(windows:selectedIndex:)` sizes it.
     convenience init() {
         self.init(contentRect: .zero, styleMask: [], backing: .buffered, defer: false)
     }
-
-    // MARK: - UI Setup
 
     private func setupUI() {
         let backdrop = NSVisualEffectView()
@@ -77,16 +71,15 @@ final class SwitcherPanel: NSPanel, SwitcherViewing {
         backdrop.wantsLayer = true
         backdrop.layer?.cornerRadius = 16
         backdrop.layer?.masksToBounds = true
-
         contentView = backdrop
 
         scrollView = NSScrollView()
         scrollView.drawsBackground = false
         scrollView.hasHorizontalScroller = false
         scrollView.hasVerticalScroller = false
+        scrollView.autohidesScrollers = false
         scrollView.horizontalScrollElasticity = .none
         scrollView.translatesAutoresizingMaskIntoConstraints = false
-
         backdrop.addSubview(scrollView)
         NSLayoutConstraint.activate([
             scrollView.topAnchor.constraint(equalTo: backdrop.topAnchor, constant: panelPadding),
@@ -95,56 +88,44 @@ final class SwitcherPanel: NSPanel, SwitcherViewing {
             scrollView.trailingAnchor.constraint(equalTo: backdrop.trailingAnchor, constant: -panelPadding)
         ])
 
-        stackView = NSStackView()
-        stackView.orientation = .horizontal
-        stackView.spacing = itemSpacing
-        stackView.translatesAutoresizingMaskIntoConstraints = false
-
-        scrollView.documentView = stackView
-        NSLayoutConstraint.activate([
-            stackView.topAnchor.constraint(equalTo: scrollView.contentView.topAnchor),
-            stackView.bottomAnchor.constraint(equalTo: scrollView.contentView.bottomAnchor),
-            stackView.leadingAnchor.constraint(equalTo: scrollView.contentView.leadingAnchor),
-            stackView.heightAnchor.constraint(equalToConstant: itemHeight)
-        ])
+        gridView = FlippedView()
+        scrollView.documentView = gridView
     }
 
     // MARK: - Public API
 
-    /// Replaces the cells with one per window, highlights `selectedIndex`, sizes and centres the panel.
-    /// Rebuilds every cell on every call (ARCH-REVIEW P2), which keeps the code simple at the cost of work
-    /// per Tab press. Sized to at most 85 % of the main screen's width; the row scrolls beyond that.
+    /// Replaces the cells with one per window in a grid, highlights `selectedIndex`, sizes the panel and centres
+    /// it on the screen with the mouse pointer (the screen the user is looking at), not `NSScreen.main`.
+    /// Rebuilds every cell on every call (ARCH-REVIEW P2): simple, at the cost of work per open.
     func show(windows: [WindowInfo], selectedIndex: Int) {
         self.selectedIndex = selectedIndex
-
-        // Clear old
         thumbnailViews.forEach { $0.removeFromSuperview() }
         thumbnailViews.removeAll()
 
-        // Build new
+        guard let screen = Self.activeScreen() else { return }
+        let area = screen.visibleFrame
+        let available = CGSize(width: area.width * Self.screenShare - panelPadding * 2,
+                               height: area.height * Self.screenShare - panelPadding * 2)
+        layout = SwitcherGridLayout.make(count: windows.count, available: available)
+
         for (index, windowInfo) in windows.enumerated() {
-            let view = ThumbnailView(windowInfo: windowInfo, width: itemWidth, height: itemHeight)
+            let view = ThumbnailView(windowInfo: windowInfo, width: layout.cellSize.width,
+                                     height: layout.cellSize.height)
+            view.frame = layout.frame(of: index)
             view.isSelected = (index == selectedIndex)
-            view.onClicked = { [weak self] in
-                self?.handleClick(index: index)
-            }
-            stackView.addArrangedSubview(view)
+            view.onClicked = { [weak self] in self?.handleClick(index: index) }
+            gridView.addSubview(view)
             thumbnailViews.append(view)
         }
+        gridView.frame = CGRect(origin: .zero, size: layout.contentSize)
+        scrollView.hasVerticalScroller = layout.scrolls
 
-        // `NSScreen.main` is the screen with the key window, which for an accessory app is not necessarily
-        // the screen being used (ARCH-REVIEW multi-display note).
-        // Size and position the panel
-        guard let screen = NSScreen.main ?? NSScreen.screens.first else { return }
-        let maxPanelWidth = screen.frame.width * 0.85
-        let contentWidth = CGFloat(windows.count) * itemWidth + CGFloat(max(0, windows.count - 1)) * itemSpacing
-        let panelWidth = min(maxPanelWidth, contentWidth + panelPadding * 2)
-        let panelHeight = itemHeight + panelPadding * 2
-
-        let panelX = screen.frame.midX - panelWidth / 2
-        let panelY = screen.frame.midY - panelHeight / 2
-
-        setFrame(NSRect(x: panelX, y: panelY, width: panelWidth, height: panelHeight), display: true)
+        let scrollerWidth: CGFloat = layout.scrolls
+            ? NSScroller.scrollerWidth(for: .regular, scrollerStyle: .legacy) : 0
+        let size = CGSize(width: layout.visibleSize.width + scrollerWidth + panelPadding * 2,
+                          height: layout.visibleSize.height + panelPadding * 2)
+        setFrame(NSRect(x: area.midX - size.width / 2, y: area.midY - size.height / 2,
+                        width: size.width, height: size.height), display: true)
 
         orderFrontRegardless()
         scrollToSelected()
@@ -153,7 +134,7 @@ final class SwitcherPanel: NSPanel, SwitcherViewing {
     /// Moves the highlight without rebuilding. Only the click path uses it today.
     func updateSelection(index: Int) {
         guard index >= 0, index < thumbnailViews.count else { return }
-        thumbnailViews[selectedIndex].isSelected = false
+        if selectedIndex < thumbnailViews.count { thumbnailViews[selectedIndex].isSelected = false }
         selectedIndex = index
         thumbnailViews[selectedIndex].isSelected = true
         scrollToSelected()
@@ -166,12 +147,17 @@ final class SwitcherPanel: NSPanel, SwitcherViewing {
         thumbnailViews.removeAll()
     }
 
+    /// The screen with the mouse pointer; the main screen if none contains it.
+    static func activeScreen(mouse: NSPoint = NSEvent.mouseLocation,
+                             screens: [NSScreen] = NSScreen.screens) -> NSScreen? {
+        screens.first { NSMouseInRect(mouse, $0.frame, false) } ?? NSScreen.main ?? screens.first
+    }
+
     // MARK: - Private
 
     private func scrollToSelected() {
         guard selectedIndex < thumbnailViews.count else { return }
-        let view = thumbnailViews[selectedIndex]
-        scrollView.contentView.scrollToVisible(view.frame)
+        gridView.scrollToVisible(thumbnailViews[selectedIndex].frame)
     }
 
     /// A click highlights the cell at once, then reports it. The controller does the switching.
@@ -181,7 +167,11 @@ final class SwitcherPanel: NSPanel, SwitcherViewing {
     }
 
     // A key panel can receive clicks; it still does not activate the app, and it never becomes main.
-    // Allow mouse interaction even though we're non-activating
     override var canBecomeKey: Bool { true }
     override var canBecomeMain: Bool { false }
+}
+
+/// Top-left origin, so row 0 of the grid is at the top.
+final class FlippedView: NSView {
+    override var isFlipped: Bool { true }
 }

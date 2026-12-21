@@ -76,6 +76,58 @@ final class WindowFactsTests: XCTestCase {
         XCTAssertNil(provider.scan(), "an empty CG list is a failed call too")
     }
 
+    // MARK: 07-07 deep discovery (SPI seam)
+
+    private func deepProvider() -> StubFacts {
+        let provider = StubFacts()
+        provider.apps = [AppFact(pid: 1, name: "A", isHidden: false), AppFact(pid: 2, name: "B", isHidden: false)]
+        provider.ax = [1: [TreeFacts.ax(10, pid: 1)], 2: []]
+        provider.cg = [TreeFacts.cg(10, pid: 1, title: "listed"), TreeFacts.cg(11, pid: 1, onScreen: false, title: "other Space"),
+                       TreeFacts.cg(20, pid: 2, onScreen: false, size: 500)]   // untitled helper of B
+        provider.discoverable = [1: [TreeFacts.ax(11, pid: 1, title: "other Space")]]
+        return provider
+    }
+
+    func testDeepScan_discoversUnconfirmedWindowLikeRows_only() {
+        let provider = deepProvider()
+        let scan = provider.scan(deep: true)
+        XCTAssertEqual(provider.discoveryCalls, [1], "B has only an untitled helper row: no discovery")
+        XCTAssertEqual(scan?.apps.first?.axWindows?.map { $0.id }, [10, 11], "discovered window merged into AX facts")
+    }
+
+    func testShallowScan_neverDiscovers() {
+        let provider = deepProvider()
+        _ = provider.scan()
+        XCTAssertTrue(provider.discoveryCalls.isEmpty)
+    }
+
+    func testDeepScan_skipsAppsWhoseRowsAreAllConfirmed() {
+        let provider = deepProvider()
+        _ = provider.scan(deep: true, confirmed: [11])
+        XCTAssertTrue(provider.discoveryCalls.isEmpty, "window 11 already has an element in the store")
+    }
+
+    func testDeepScan_appWhoseAXFailed_isNotDiscovered() {
+        let provider = deepProvider()
+        provider.failing = [1]
+        let scan = provider.scan(deep: true)
+        XCTAssertTrue(provider.discoveryCalls.isEmpty)
+        XCTAssertNil(scan?.apps.first?.axWindows)
+    }
+
+    func testDeepDiscoveredWindow_entersTheTreeConfirmed_onAnotherSpace() throws {
+        var tree = WindowTree(excludedPID: 99)
+        tree.apply(.scanned(try XCTUnwrap(deepProvider().scan(deep: true))))
+        XCTAssertNotNil(tree.windows[11]?.membership.element, "confirmed with an element without a visit")
+        XCTAssertEqual(tree.windows[11]?.title, "other Space")
+        XCTAssertEqual(tree.placement(of: 11), .elsewhere)
+    }
+
+    func testSystemDiscovery_withoutSPI_findsNothing() {
+        let facts = SystemWindowFacts(accessibilityService: MockAccessibilityService(), discovery: nil)
+        XCTAssertTrue(facts.discoverWindows(of: AppFact(pid: 1, name: "A", isHidden: false), excluding: []).isEmpty)
+    }
+
     func testRealProvider_smoke() {
         // Runs against the real window server in the test host: must not crash, never lists the test host.
         let facts = SystemWindowFacts(accessibilityService: MockAccessibilityService())
@@ -105,6 +157,13 @@ final class StubFacts: WindowFactsProviding {
     func cgWindows() -> [CGWindowFact]? { cg }
     func liveWindowIDs() -> Set<CGWindowID>? { live }
     func focusedWindow(of pid: pid_t) -> AXWindowFact? { focused[pid] }
+    /// Windows deep discovery finds per app (other Spaces); calls are recorded.
+    var discoverable: [pid_t: [AXWindowFact]] = [:]
+    private(set) var discoveryCalls: [pid_t] = []
+    func discoverWindows(of app: AppFact, excluding: Set<CGWindowID>) -> [AXWindowFact] {
+        discoveryCalls.append(app.pid)
+        return (discoverable[app.pid] ?? []).filter { !excluding.contains($0.id) }
+    }
     func axWindows(of app: AppFact) -> [AXWindowFact]? {
         failing.contains(app.pid) ? nil : ax[app.pid] ?? []
     }

@@ -114,6 +114,38 @@ final class WindowTrackerTests: XCTestCase {
         XCTAssertTrue(order.contains(8), "the settle scan admits it")
     }
 
+    func testScans_areDeepExceptDestroyedRescans() {
+        facts.cg = [TreeFacts.cg(1, pid: 4001), TreeFacts.cg(2, pid: 4001), TreeFacts.cg(3, pid: 4002),
+                    TreeFacts.cg(8, pid: 4001, onScreen: false, title: "on Space 2")]
+        facts.discoverable = [4001: [TreeFacts.ax(8, pid: 4001, title: "on Space 2")]]
+        tracker.startTracking()
+        XCTAssertEqual(facts.discoveryCalls, [4001], "start scan is deep")
+        XCTAssertNotNil(store.snapshot.windows[8]?.membership.element, "other-Space window confirmed at launch")
+
+        facts.ax[4001] = [TreeFacts.ax(1, pid: 4001)]
+        facts.cg = [TreeFacts.cg(1, pid: 4001), TreeFacts.cg(3, pid: 4002),
+                    TreeFacts.cg(8, pid: 4001, onScreen: false, title: "on Space 2"),
+                    TreeFacts.cg(9, pid: 4001, onScreen: false, title: "new elsewhere")]
+        tracker.handle(.elementDestroyed, element: TreeFacts.element(2), pid: 0)
+        XCTAssertEqual(facts.discoveryCalls, [4001], "a destroyed-element rescan stays shallow")
+    }
+
+    func testEventLog_recordsSpaceChangeScanAndRejections() {
+        var lines: [String] = []
+        tracker = WindowTracker(accessibilityService: MockAccessibilityService(), store: store, registrar: registrar,
+                                facts: facts, runningAppPIDs: { [4001, 4002] }, notificationCenter: center,
+                                worker: Executors.immediate, liveness: Executors.immediate,
+                                settle: { _ in }, log: { lines.append($0) }, main: Executors.immediate)
+        tracker.startTracking()
+        facts.cg?.append(TreeFacts.cg(30, pid: 4002, size: 40))
+        post(NSWorkspace.activeSpaceDidChangeNotification, app: nil)
+        XCTAssertTrue(lines.contains { $0.hasPrefix("scan start deep: 3 CG rows; AX Editor=2 Browser=1") }, "\(lines)")
+        XCTAssertTrue(lines.contains(NSWorkspace.activeSpaceDidChangeNotification.rawValue))
+        XCTAssertTrue(lines.contains { $0.hasPrefix("applied space/wake: store 3 -> 3") })
+        XCTAssertTrue(lines.contains { $0.contains("30 Browser '' 40x40: small") }, "\(lines)")
+        XCTAssertEqual(WindowTracker.describe(nil, reason: "x", deep: false), "scan x: CG failed, nothing sent")
+    }
+
     func testGrant_beforeStart_doesNothing() {
         tracker.accessibilityGranted()
         XCTAssertTrue(registrar.registerAttempts.isEmpty)
@@ -386,6 +418,9 @@ private final class RecordingFacts: WindowFactsProviding {
     func axWindows(of app: AppFact) -> [AXWindowFact]? { base.axWindows(of: app) }
     func fact(for element: AXUIElement, pid: pid_t) -> AXWindowFact? { base.fact(for: element, pid: pid) }
     func focusedWindow(of pid: pid_t) -> AXWindowFact? { base.focusedWindow(of: pid) }
+    func discoverWindows(of app: AppFact, excluding: Set<CGWindowID>) -> [AXWindowFact] {
+        base.discoverWindows(of: app, excluding: excluding)
+    }
 }
 
 /// Records observer tokens handed out and removed.

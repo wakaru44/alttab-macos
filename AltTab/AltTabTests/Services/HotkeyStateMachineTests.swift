@@ -106,6 +106,17 @@ final class HotkeyStateMachineTests: XCTestCase {
         XCTAssertEqual(machine.handle(key(kVK_RightArrow, option)), .consume(.cycleNext))
     }
 
+    func testActive_upDownArrows_moveByRow() {
+        activate()
+        XCTAssertEqual(machine.handle(key(kVK_UpArrow, option)), .consume(.moveUp))
+        XCTAssertEqual(machine.handle(key(kVK_DownArrow, option)), .consume(.moveDown))
+        XCTAssertEqual(machine.state, .active)
+    }
+
+    func testIdle_arrows_passThrough() {
+        XCTAssertEqual(machine.handle(key(kVK_UpArrow, option)), .passThrough)
+    }
+
     func testActive_escape_cancelsAndGoesIdle() {
         activate()
         XCTAssertEqual(machine.handle(key(kVK_Escape, option)), .consume(.cancel))
@@ -196,6 +207,8 @@ final class HotkeyStateMachineTests: XCTestCase {
         manager.process(key(kVK_Tab, optionShift))
         manager.process(key(kVK_Tab, option))
         manager.process(key(kVK_Tab, optionShift))
+        manager.process(key(kVK_UpArrow, option))
+        manager.process(key(kVK_DownArrow, option))
         manager.process(key(kVK_Escape, option))
         manager.process(key(kVK_Tab, option))
         manager.process(.flagsChanged(.none))
@@ -204,7 +217,8 @@ final class HotkeyStateMachineTests: XCTestCase {
         DispatchQueue.main.async { drained.fulfill() }
         wait(for: [drained], timeout: 2)
 
-        XCTAssertEqual(spy.calls, ["activateReverse", "next", "previous", "cancel", "activate", "confirm"])
+        XCTAssertEqual(spy.calls, ["activateReverse", "next", "previous", "row -1", "row 1", "cancel", "activate",
+                                   "confirm"])
     }
 
     func testManagerEndSession_preventsConfirmOnOptionRelease() {
@@ -221,6 +235,7 @@ final class HotkeyDelegateSpy: HotkeyDelegate {
     func hotkeyDidActivateReverse() { calls.append("activateReverse") }
     func hotkeyDidCycleNext() { calls.append("next") }
     func hotkeyDidCyclePrevious() { calls.append("previous") }
+    func hotkeyDidMoveRow(by rows: Int) { calls.append("row \(rows)") }
     func hotkeyDidConfirm() { calls.append("confirm") }
     func hotkeyDidCancel() { calls.append("cancel") }
 }
