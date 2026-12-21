@@ -233,17 +233,17 @@ struct WindowTree {
 
     /// Grooms the tree against a scan (07-CONTEXT §6). For each scanned app:
     /// 1. AX-listed windows are upserted (AX proves membership and liveness);
-    /// 2. known windows AX does not list are kept while CG still has them. A confirmed window (AX vouched for it
-    ///    once) dies only when CG no longer has it. A candidate that is on screen while AX answered without it is
-    ///    not a window and is dropped;
+    /// 2. no window is removed because AX did not list it or because CG says it is on screen: a window leaves
+    ///    only on evidence that it is gone (CG no longer has its ID; app terminated and element destroyed are
+    ///    separate events);
     /// 3. CG-only windows never seen are added as candidates iff they pass the candidate filter;
     /// 4. when AX failed, known windows alive in CG are kept and candidates need not be off screen.
     /// A full scan also removes apps that are no longer running. Survivors keep their relative order; new
     /// windows are appended in CG z-order (front to back).
     ///
-    /// Why confirmed windows ignore the on-screen flag (07-05): right after a Space switch, AX already lists only
-    /// the new Space while CG can still report the windows of the Space just left as on screen. Dropping them
-    /// then lost every window of the previous Space until the next scan.
+    /// Why (07-05, 07-06): right after a Space switch AX already lists only the new Space while CG can still report
+    /// the windows of the Space just left as on screen. Removing on "not in AX" or "on screen" lost them.
+    /// Admission rules (candidate filter) still apply; removal rules do not use them.
     private mutating func reconcile(_ scan: SystemScan) {
         // An empty CG list means the window-server call failed (there are always windows): ignore the scan,
         // or it would drop every window AX cannot see right now (other Spaces, hidden apps).
@@ -253,14 +253,24 @@ struct WindowTree {
                                 uniquingKeysWith: { first, _ in first })
         var added: [CGWindowID] = []
 
-        if scan.isFull {
-            let running = Set(scan.apps.map { $0.app.pid })
-            for pid in apps.keys where !running.contains(pid) { removeApp(pid: pid) }
-        }
         for appScan in scan.apps where appScan.app.pid != excludedPID {
             addApp(appScan.app)
             added += reconcile(appScan, cgByID: cgByID, cgWindows: scan.cgWindows,
                                namesAvailable: Self.namesAvailable(in: scan.cgWindows))
+        }
+
+        // Evidence only (07-06): a window leaves when the window server no longer has its ID (this scan's CG
+        // answer is non-empty, so it succeeded), whatever app it belongs to. Windows AX listed in this scan prove
+        // themselves. An app absent from a full scan loses its node only once it has no windows left: absence
+        // from the running-apps list alone is not evidence that its windows are gone.
+        let axListed = Set(scan.apps.flatMap { $0.axWindows ?? [] }.map { $0.id })
+        for id in Array(windows.keys) where cgByID[id] == nil && !axListed.contains(id) { removeWindow(id: id) }
+        if scan.isFull {
+            let running = Set(scan.apps.map { $0.app.pid })
+            let withWindows = Set(windows.values.map { $0.pid })
+            for pid in Array(apps.keys) where !running.contains(pid) && !withWindows.contains(pid) {
+                apps.removeValue(forKey: pid)
+            }
         }
 
         // Newly seen windows were appended in scan order; reorder just that tail by CG z-order.
@@ -289,8 +299,6 @@ struct WindowTree {
             if isNew, windows[fact.id] != nil { added.append(fact.id) }
         }
 
-        dropUnlisted(of: pid, axIDs: axIDs, axAnswered: axAnswered, cgByID: cgByID)
-
         for row in cgWindows where row.pid == pid && windows[row.id] == nil && !axIDs.contains(row.id) {
             guard Self.candidateRejection(row, axAnswered: axAnswered, namesAvailable: namesAvailable) == nil
             else { continue }
@@ -309,17 +317,6 @@ struct WindowTree {
             windows[id] = node
         }
         return added
-    }
-
-    /// Rule 2 of `reconcile`: known windows AX does not list die when CG no longer has them; a never-confirmed
-    /// candidate also dies when it is on screen while AX answered without it.
-    private mutating func dropUnlisted(of pid: pid_t, axIDs: Set<CGWindowID>, axAnswered: Bool,
-                                       cgByID: [CGWindowID: CGWindowFact]) {
-        for id in children(of: pid) where !axIDs.contains(id) {
-            guard let row = cgByID[id] else { removeWindow(id: id); continue }
-            let isCandidate = windows[id]?.membership.element == nil
-            if isCandidate && axAnswered && row.isOnScreen { removeWindow(id: id) }
-        }
     }
 
     /// Why a CG row AltTab has never seen in AX is not taken for a real window, or nil when it is admitted

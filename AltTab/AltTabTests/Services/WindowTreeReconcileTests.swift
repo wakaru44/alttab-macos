@@ -63,11 +63,77 @@ final class WindowTreeReconcileTests: XCTestCase {
         XCTAssertEqual(tree.recency, [2], "a closed window is groomed out")
     }
 
-    func testKnownCandidate_onScreenButNotInAX_isRemoved() {
+    func testKnownCandidate_onScreenButNotInAX_isKept() {
         apply(TreeFacts.scan([appScan(10, nil)], cg: [TreeFacts.cg(1, pid: 10)]))   // admitted while AX failed
         XCTAssertEqual(tree.recency, [1])
         apply(TreeFacts.scan([appScan(10, [])], cg: [TreeFacts.cg(1, pid: 10, onScreen: true)]))
-        XCTAssertTrue(tree.windows.isEmpty, "never confirmed, on the current Space and not an AX window: not a window")
+        XCTAssertEqual(tree.recency, [1], "07-06: 'on screen and not in AX' is not evidence that a window is gone")
+    }
+
+    func testCandidate_spaceTransition_isKept() {
+        // Candidate 7 seen only by CG on another Space; the user switches to that Space and back.
+        apply(TreeFacts.scan([appScan(10, [TreeFacts.ax(1, pid: 10)])],
+                             cg: [TreeFacts.cg(1, pid: 10), TreeFacts.cg(7, pid: 10, onScreen: false)]))
+        XCTAssertEqual(tree.windows[7]?.membership.element == nil, true)
+        // Leaving Space 1 for Space 2 (where 7 lives): during the transition CG says on screen, AX lags.
+        apply(TreeFacts.scan([appScan(10, [])], cg: [TreeFacts.cg(1, pid: 10, onScreen: true),
+                                                     TreeFacts.cg(7, pid: 10, onScreen: true)]))
+        // Back to Space 1: AX lists 1 only, CG reports 7 on screen for a moment.
+        apply(TreeFacts.scan([appScan(10, [TreeFacts.ax(1, pid: 10)])],
+                             cg: [TreeFacts.cg(1, pid: 10), TreeFacts.cg(7, pid: 10, onScreen: true)]))
+        XCTAssertEqual(Set(tree.recency), [1, 7])
+    }
+
+    func testFullScan_appAbsentFromRunningList_keepsWindowsCGStillHas() {
+        apply(TreeFacts.scan([appScan(10, [TreeFacts.ax(1, pid: 10)])], cg: [TreeFacts.cg(1, pid: 10)]))
+        // App 10 missing from the running-apps list (e.g. policy change), but its window is alive in CG.
+        apply(TreeFacts.scan([appScan(20, [])], cg: [TreeFacts.cg(1, pid: 10), TreeFacts.cg(50, pid: 99)]))
+        XCTAssertEqual(tree.recency, [1], "absence from the app list is not evidence; CG still has the window")
+        XCTAssertNotNil(tree.apps[10])
+    }
+
+    func testWindowsOfUnscannedApps_dieWhenCGDropsThem() {
+        apply(TreeFacts.scan([appScan(10, [TreeFacts.ax(1, pid: 10)]), appScan(20, [TreeFacts.ax(2, pid: 20)])],
+                             cg: [TreeFacts.cg(1, pid: 10), TreeFacts.cg(2, pid: 20)]))
+        apply(TreeFacts.scan([appScan(20, [TreeFacts.ax(2, pid: 20)])], cg: [TreeFacts.cg(2, pid: 20)], full: false))
+        XCTAssertEqual(tree.recency, [2], "CG is a global answer: window 1 is gone whatever app was scanned")
+    }
+
+    // MARK: 07-06 invariant: no removal without evidence
+
+    /// Random sequences of scans in which AX omits any subset of windows and CG keeps every ID (on or off
+    /// screen, AX failing or not): no window is ever removed.
+    func testRandomScans_withoutEvidence_neverRemoveAWindow() {
+        var rng = SeededGenerator(seed: 0x07_06)
+        for round in 0..<200 {
+            tree = WindowTree(excludedPID: 1)
+            let pids: [pid_t] = [10, 20, 30]
+            let ids = (1...12).map { CGWindowID($0) }
+            let owner = { (id: CGWindowID) in pids[Int(id) % pids.count] }
+            // Start: some windows confirmed by AX, the rest CG-only candidates (off screen, titled).
+            let confirmed = Set(ids.filter { _ in Bool.random(using: &rng) })
+            tree.apply(.scanned(TreeFacts.scan(pids.map { pid in
+                appScan(pid, ids.filter { owner($0) == pid && confirmed.contains($0) }.map { TreeFacts.ax($0, pid: pid) })
+            }, cg: ids.map { TreeFacts.cg($0, pid: owner($0), onScreen: confirmed.contains($0), title: "w\($0)") })))
+            let start = Set(tree.windows.keys)
+            XCTAssertEqual(start, Set(ids), "round \(round): every window admitted")
+
+            for step in 0..<30 {
+                let scanned = pids.filter { _ in Bool.random(using: &rng) }
+                let apps = scanned.map { pid -> AppScan in
+                    if Int.random(in: 0..<5, using: &rng) == 0 { return appScan(pid, nil) }        // AX fails
+                    let listed = ids.filter { owner($0) == pid && Bool.random(using: &rng) }
+                    return appScan(pid, listed.map { TreeFacts.ax($0, pid: pid) })
+                }
+                let cg = ids.shuffled(using: &rng).map {
+                    TreeFacts.cg($0, pid: owner($0), onScreen: Bool.random(using: &rng), title: "w\($0)")
+                }
+                tree.apply(.scanned(TreeFacts.scan(apps, cg: cg, full: Bool.random(using: &rng))))
+                if Bool.random(using: &rng) { tree.apply(.alive(Set(ids))) }
+                XCTAssertEqual(Set(tree.windows.keys), start, "round \(round) step \(step): a window was removed")
+                XCTAssertEqual(tree.violations(), [])
+            }
+        }
     }
 
     // MARK: 07-05 founder UAT H1: other-Space windows vanished after a Space switch
@@ -289,5 +355,18 @@ final class WindowTreeReconcileTests: XCTestCase {
         apply(TreeFacts.scan([appScan(10, [TreeFacts.ax(4, pid: 10), TreeFacts.ax(5, pid: 10)])],
                              cg: [TreeFacts.cg(4, pid: 10), TreeFacts.cg(5, pid: 10)]))
         XCTAssertEqual(tree.recency, [5, 4])
+    }
+}
+
+/// Deterministic generator for the property test (SplitMix64).
+struct SeededGenerator: RandomNumberGenerator {
+    private var state: UInt64
+    init(seed: UInt64) { state = seed }
+    mutating func next() -> UInt64 {
+        state &+= 0x9E37_79B9_7F4A_7C15
+        var z = state
+        z = (z ^ (z >> 30)) &* 0xBF58_476D_1CE4_E5B9
+        z = (z ^ (z >> 27)) &* 0x94D0_49BB_1331_11EB
+        return z ^ (z >> 31)
     }
 }

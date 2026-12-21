@@ -180,16 +180,21 @@ fire on the window element (destroyed, on some apps) are covered by reconciliati
 `WindowTree.apply(.scanned(scan))` is a pure function of (tree, scan). For each scanned app:
 
 1. An AX-listed window whose ID resolves is upserted (confirmed). Membership and liveness proven by AX.
-2. A window already in the tree but not AX-listed now is kept while its ID is in the CG `.optionAll` list.
-   A confirmed window dies only when CG drops it. A `.candidate` is also dropped when it is on screen while AX
-   answered without it. (07-05: the on-screen rule used to apply to confirmed windows too, which deleted the
-   windows of the Space just left on every Space switch; founder UAT H1.)
+2. **Removal is evidence only (founder rule, 07-06).** A window leaves the store only when it is positively gone:
+   its app terminated (`.appTerminated`), its AX element was destroyed (`.elementDestroyed`), or a successful,
+   non-empty CG answer no longer has its ID (`.scanned` or `.alive`; a window AX lists in the same scan proves
+   itself). Never because AX did not list it, never because CG says it is on screen, never because its app is
+   missing from the running-apps list (such an app keeps its node while it still has windows). The candidate
+   filter (§4) decides admission only. (History: 07-05 stopped removing confirmed windows on that rule after
+   founder UAT H1; 07-06 removed the last two non-evidence removals: on-screen candidates, and windows of apps
+   absent from a full scan.)
 3. A CG-only window never seen is added as `.candidate` iff it passes the candidate filter (§4); when CG returns
    window names (Screen Recording granted), it also needs a title (07-05: drops untitled helper surfaces).
 4. If the app's AX scan failed (`axWindows == nil`), its known windows are kept iff alive in CG, and
    candidates are admitted without the on-screen rule (AX cannot vote).
 
-With `isFull`, apps that are no longer running (absent from the scan) are removed with their windows.
+With `isFull`, an app absent from the scan loses its node only once it has no windows left. Its windows go
+only when CG drops their IDs.
 Windows new to the recency order are appended in CG z-order (front to back), so the first open after launch
 shows the on-screen stacking order (replaces `MRUTracker.seedFromStackingOrder`).
 
@@ -255,7 +260,7 @@ App gone, unminimize refused or activation refused: `.failed(reason)`, and the s
 | I4 | After `.focused(f)` or `.switchConfirmed(w)`, `recency[0] == w` (also for a window first seen in the event) |
 | I5 | Focus within one app reorders that app's windows (w2 then w1 → w1, w2) |
 | I6 | `.appTerminated(p)` removes every window of p; a later fact for p does not resurrect it |
-| I7 | Reconcile keeps AX-listed windows, keeps CG-alive off-screen known windows, drops windows absent from both, drops on-screen windows AX does not list |
+| I7 | Reconcile keeps AX-listed windows and every known window CG still has (on or off screen); it drops only windows absent from both. Property test: random scans without evidence never remove a window (07-06) |
 | I8 | Reconcile is idempotent and preserves relative recency of surviving windows |
 | I9 | Hide/unhide never drops windows |
 | I10 | `.elementDestroyed` removes exactly its window and returns its pid for a rescan |
