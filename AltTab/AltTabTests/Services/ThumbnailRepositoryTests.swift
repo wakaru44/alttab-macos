@@ -36,6 +36,8 @@ final class ThumbnailRepositoryTests: XCTestCase {
         repo.store(thumbnail: img2, for: 1)
         let retrieved = repo.thumbnail(for: 1)
         XCTAssertNotNil(retrieved)
-        // NSCache may evict, so just verify we get something back
+        // Default NSCache has no count/cost limit, so the second store must win.
+        XCTAssertTrue(retrieved === img2, "second store should replace the first")
+        XCTAssertEqual(retrieved?.size.width, 20)
     }
 }

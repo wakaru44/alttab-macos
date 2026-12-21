@@ -69,6 +69,44 @@ final class SwitcherViewModelTests: XCTestCase {
         XCTAssertEqual(mockCapture.captureCallCount, 1)
     }
 
+    func testActivate_thumbnailCompletion_replacesWindowsAndNotifiesAsync() {
+        mockEnumerator.stubbedWindows = WindowInfoFactory.makeList(count: 2)
+        let thumb = NSImage(size: NSSize(width: 5, height: 5))
+        mockCapture.stubbedResult = [
+            WindowInfoFactory.make(windowID: 1, windowTitle: "Captured 1", thumbnail: thumb),
+            WindowInfoFactory.make(windowID: 2, windowTitle: "Captured 2", thumbnail: thumb),
+        ]
+        let updated = expectation(description: "async onUpdate after capture")
+        var calls = 0
+        viewModel.onUpdate = {
+            calls += 1
+            if calls == 2 { updated.fulfill() }  // 1: sync on activate, 2: async after capture
+        }
+
+        viewModel.activate()
+
+        XCTAssertEqual(viewModel.windows.map { $0.windowTitle }, ["Captured 1", "Captured 2"])
+        XCTAssertTrue(viewModel.windows.allSatisfy { $0.thumbnail === thumb })
+        wait(for: [updated], timeout: 2)
+    }
+
+    func testActivate_thumbnailCompletionAfterCancel_isIgnored() {
+        mockEnumerator.stubbedWindows = WindowInfoFactory.makeList(count: 2)
+        mockCapture.deferCompletion = true
+        viewModel.activate()
+        viewModel.cancel()
+
+        var updateCount = 0
+        viewModel.onUpdate = { updateCount += 1 }
+        mockCapture.fireCompletion()
+        let drained = expectation(description: "main drained")
+        DispatchQueue.main.async { drained.fulfill() }
+        wait(for: [drained], timeout: 2)
+
+        XCTAssertTrue(viewModel.windows.isEmpty, "late capture must not resurrect windows")
+        XCTAssertEqual(updateCount, 0)
+    }
+
     // MARK: - cycleNext()
 
     func testCycleNext_incrementsIndex() {

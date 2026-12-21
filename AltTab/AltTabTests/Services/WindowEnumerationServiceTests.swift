@@ -13,62 +13,82 @@ final class WindowEnumerationServiceTests: XCTestCase {
         service = WindowEnumerationService(accessibilityService: mockAccessibility, mruTracker: mockMRU)
     }
 
-    // MARK: - Self-exclusion
+    // MARK: - Self-exclusion (pure, hermetic)
 
-    func testEnumerateWindows_excludesSelf() {
-        let windows = service.enumerateWindows()
-        XCTAssertTrue(windows.allSatisfy { $0.ownerName != "AltTab" })
+    func testRemovingWindows_ownedByPID_dropsOnlyThatPID() {
+        let windows = [
+            WindowInfoFactory.make(windowID: 1, ownerPID: 10),
+            WindowInfoFactory.make(windowID: 2, ownerPID: 20),
+            WindowInfoFactory.make(windowID: 3, ownerPID: 10),
+        ]
+        let result = WindowEnumerationService.removingWindows(ownedBy: 10, from: windows)
+        XCTAssertEqual(result.map { $0.windowID }, [2])
+    }
+
+    func testRemovingWindows_doesNotFilterByOwnerName() {
+        // Regression: self filter is PID-only; a foreign app named "AltTab" is kept.
+        let windows = [WindowInfoFactory.make(windowID: 1, ownerPID: 20, ownerName: "AltTab")]
+        let result = WindowEnumerationService.removingWindows(ownedBy: 10, from: windows)
+        XCTAssertEqual(result.map { $0.windowID }, [1])
     }
 
     func testEnumerateWindows_excludesSelfPID() {
+        // Smoke over the real pipeline: whatever the host shows, nothing of ours is returned.
         let selfPID = ProcessInfo.processInfo.processIdentifier
-        let windows = service.enumerateWindows()
-        XCTAssertTrue(windows.allSatisfy { $0.ownerPID != selfPID })
+        XCTAssertTrue(service.enumerateWindows().allSatisfy { $0.ownerPID != selfPID })
     }
 
-    // MARK: - Sorting (visible before minimized)
+    // MARK: - Sorting (pure, hermetic)
 
-    func testEnumerateWindows_visibleBeforeMinimized() {
-        // Any minimized windows returned should come after all visible windows
-        let windows = service.enumerateWindows()
-        if let firstMinimized = windows.firstIndex(where: { $0.isMinimized }),
-           let lastVisible = windows.lastIndex(where: { !$0.isMinimized }) {
-            XCTAssertTrue(lastVisible < firstMinimized,
-                         "All visible windows should come before minimized windows")
-        }
-        // If no minimized or no visible, sorting is trivially correct
+    func testSortedByMRU_visibleBeforeMinimized() {
+        // Minimized window is first in MRU order but must still come last.
+        let windows = [
+            WindowInfoFactory.make(windowID: 1, isMinimized: true),
+            WindowInfoFactory.make(windowID: 2),
+            WindowInfoFactory.make(windowID: 3),
+        ]
+        let result = WindowEnumerationService.sortedByMRU(windows, mruOrder: [1, 2, 3])
+        XCTAssertEqual(result.map { $0.windowID }, [2, 3, 1])
+    }
+
+    func testSortedByMRU_ordersByMRUWithinGroup() {
+        let windows = WindowInfoFactory.makeList(count: 3)
+        let result = WindowEnumerationService.sortedByMRU(windows, mruOrder: [3, 1, 2])
+        XCTAssertEqual(result.map { $0.windowID }, [3, 1, 2])
+    }
+
+    func testSortedByMRU_unknownIDsGoLast() {
+        let windows = WindowInfoFactory.makeList(count: 3)
+        let result = WindowEnumerationService.sortedByMRU(windows, mruOrder: [2])
+        XCTAssertEqual(result.first?.windowID, 2)
+        XCTAssertEqual(Set(result.map { $0.windowID }), [1, 2, 3])
     }
 
     // MARK: - MRU integration
 
-    func testEnumerateWindows_prunesMRUTracker() {
+    func testEnumerateWindows_prunesMRUTrackerOnce() {
         _ = service.enumerateWindows()
         XCTAssertEqual(mockMRU.pruneCalls.count, 1, "Should call prune exactly once")
     }
 
     func testEnumerateWindows_prunesWithReturnedWindowIDs() {
         let windows = service.enumerateWindows()
-        let windowIDs = Set(windows.map { $0.windowID })
-        if let prunedIDs = mockMRU.pruneCalls.first {
-            XCTAssertEqual(prunedIDs, windowIDs, "Pruned IDs should match returned window IDs")
-        }
+        XCTAssertEqual(mockMRU.pruneCalls.count, 1)
+        XCTAssertEqual(mockMRU.pruneCalls.first, Set(windows.map { $0.windowID }),
+                       "Pruned IDs should match returned window IDs")
     }
 
-    // MARK: - Window filtering (layer/bounds validated by CGWindowList)
+    // MARK: - Invariants of the real pipeline (hold on any host)
 
-    func testEnumerateWindows_allWindowsHaveValidBoundsOrAreMinimized() {
-        let windows = service.enumerateWindows()
-        for window in windows {
-            if !window.isMinimized {
-                XCTAssertTrue(window.bounds.width > 0 && window.bounds.height > 0,
-                             "Visible window \(window.windowID) should have positive bounds")
-            }
+    func testEnumerateWindows_visibleWindowsHavePositiveBounds() {
+        for window in service.enumerateWindows() where !window.isMinimized {
+            XCTAssertTrue(window.bounds.width > 0 && window.bounds.height > 0,
+                          "Visible window \(window.windowID) should have positive bounds")
         }
     }
 
     func testEnumerateWindows_noDuplicateWindowIDs() {
-        let windows = service.enumerateWindows()
-        let ids = windows.map { $0.windowID }
+        let ids = service.enumerateWindows().map { $0.windowID }
         XCTAssertEqual(ids.count, Set(ids).count, "Should have no duplicate window IDs")
     }
 }

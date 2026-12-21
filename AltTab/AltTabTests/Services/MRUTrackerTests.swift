@@ -73,8 +73,7 @@ final class MRUTrackerTests: XCTestCase {
     func testOrderedIDs_reflectsPromotionOrder() {
         let ids: [CGWindowID] = [99991, 99992, 99993]
         for id in ids { tracker.promoteToFront(windowID: id) }
-        // Last promoted should be first
-        let ordered = tracker.orderedIDs()
-        XCTAssertEqual(ordered.first, 99993)
+        tracker.prune(validIDs: Set(ids))  // drop the CGWindowList seed so the full order is comparable
+        XCTAssertEqual(tracker.orderedIDs(), [99993, 99992, 99991])
     }
 }

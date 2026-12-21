@@ -55,19 +55,28 @@ final class WindowEnumerationService: WindowEnumerating {
         }
 
         // 3. Remove own windows (PID-only check, no fragile string matching)
-        windows.removeAll { $0.ownerPID == selfPID }
+        windows = Self.removingWindows(ownedBy: selfPID, from: windows)
 
         // 4. Sort by MRU (visible before minimized)
         mruTracker.prune(validIDs: Set(windows.map { $0.windowID }))
-        let mruOrder = mruTracker.orderedIDs()
-        windows.sort { lhs, rhs in
+        return Self.sortedByMRU(windows, mruOrder: mruTracker.orderedIDs())
+    }
+
+    // MARK: - Pure helpers (internal for tests)
+
+    /// Drops every window owned by `pid` (PID-only check, no string matching).
+    static func removingWindows(ownedBy pid: pid_t, from windows: [WindowInfo]) -> [WindowInfo] {
+        windows.filter { $0.ownerPID != pid }
+    }
+
+    /// Visible windows first, then minimized; within each group by MRU position.
+    static func sortedByMRU(_ windows: [WindowInfo], mruOrder: [CGWindowID]) -> [WindowInfo] {
+        windows.sorted { lhs, rhs in
             if lhs.isMinimized != rhs.isMinimized { return !lhs.isMinimized }
             let idxA = mruOrder.firstIndex(of: lhs.windowID) ?? Int.max
             let idxB = mruOrder.firstIndex(of: rhs.windowID) ?? Int.max
             return idxA < idxB
         }
-
-        return windows
     }
 
     // MARK: - Private
