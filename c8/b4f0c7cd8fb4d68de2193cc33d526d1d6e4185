@@ -1,0 +1,82 @@
+AltTab/AltTabTests/Mocks/MockSwitcherView.swift
+  s_566c41219d3f47::t_2c65bcabc04565 8
+AltTab/AltTab/SwitcherController.swift
+  s_566c41219d3f47::t_d5f0372cd6be03 19-20,65
+AltTab/AltTab/SwitcherPanel.swift
+  s_566c41219d3f47::t_70d5b0dec4868a 123-124
+  s_566c41219d3f47::t_bc66b1c5058a52 5,9-10,20-21,24,28-29,32,35-38,49,80,91-92,97-99,105-110,112-114,116-117,120-121,125-128,137,150-155,160,173-176
+  s_566c41219d3f47::t_01e30500baf609 177
+.planning/phases/07-window-tree/07-CONTEXT.md
+  s_566c41219d3f47::t_120220f6c7a2d5 139-140,142,144-147,149-150,241-245
+AltTab/AltTabTests/Integration/WindowTrackerTests.swift
+  s_566c41219d3f47::t_fe7139060c7b0d 117-148
+  s_566c41219d3f47::t_4ff66e5c37bd16 421-423
+AltTab/AltTab/WindowFacts.swift
+  s_566c41219d3f47::t_e5bafcdc5a9db4 78-81,83,87-90,92
+  s_566c41219d3f47::t_04f6f587b5acbe 71-73,84-86,91,93-94,104,107-111,113-122
+docs/adr/0002-public-api-first-for-spaces.md
+  s_566c41219d3f47::t_120220f6c7a2d5 14-36
+AltTab/AltTab/DebugEventLog.swift
+  s_566c41219d3f47::t_dba002ae64fd0d 1-31
+AltTab/AltTabTests/Services/WindowFactsTests.swift
+  s_566c41219d3f47::t_fe7139060c7b0d 79-130
+  s_566c41219d3f47::t_4ff66e5c37bd16 160-166
+.planning/phases/07-window-tree/07-07-SUMMARY.md
+  s_566c41219d3f47::t_506b3f081bac03 1-86
+AltTab/AltTabTests/ViewModels/SwitcherControllerTests.swift
+  s_566c41219d3f47::t_04b21dbd082bcc 86-101
+AltTab/AltTabTests/Views/SwitcherPanelTests.swift
+  s_566c41219d3f47::t_04b21dbd082bcc 43-55
+AltTab/AltTab/PrivateWindowAPI.swift
+  s_566c41219d3f47::t_70c154b1000ab0 125
+  s_566c41219d3f47::t_0c9a009aaeb4ef 1-34,37-124,126-137
+  s_566c41219d3f47::t_70d5b0dec4868a 35-36
+AltTab/AltTab/HotkeyManager.swift
+  s_566c41219d3f47::t_d5f0372cd6be03 34-35,211-212
+AltTab/AltTab/SwitcherGridLayout.swift
+  s_566c41219d3f47::t_7d3dc4b01c05d4 1-78
+AltTab/AltTabTests/Views/SwitcherGridLayoutTests.swift
+  s_566c41219d3f47::t_04b21dbd082bcc 1-73
+AltTab/AltTabTests/Mocks/WindowSwitchDoubles.swift
+  s_566c41219d3f47::t_041adcb2ff262a 13-14,30-33
+AltTab/AltTab/HotkeyStateMachine.swift
+  s_566c41219d3f47::t_d5f0372cd6be03 42-45,120-123
+.planning/phases/07-window-tree/07-07-PLAN.md
+  s_566c41219d3f47::t_506b3f081bac03 1-28
+.planning/phases/07-window-tree/07-HUMAN-UAT.md
+  s_566c41219d3f47::t_120220f6c7a2d5 33-47
+AltTab/AltTabTests/Services/WindowSwitcherTests.swift
+  s_566c41219d3f47::t_4ff66e5c37bd16 26,37,42,54,59,65,77,99-155
+  s_566c41219d3f47::t_fe7139060c7b0d 31-32
+AltTab/AltTab.xcodeproj/project.pbxproj
+  s_566c41219d3f47::t_69de71279d41ef 67-70,146-149,173,207-209,426-428,461
+AltTab/AltTab/WindowTracker.swift
+  s_566c41219d3f47::t_e5bafcdc5a9db4 99,115,179-180,201,220,222-223,245-247,249-256,258,278-283,286
+  s_566c41219d3f47::t_041adcb2ff262a 221
+  s_566c41219d3f47::t_dba002ae64fd0d 25,44,55,67,154-157,261,265-277
+  s_566c41219d3f47::t_70d5b0dec4868a 259-260,284-285
+  s_566c41219d3f47::t_772b3362c5173f 287
+AltTab/AltTab/SwitcherViewModel.swift
+  s_566c41219d3f47::t_d5f0372cd6be03 95-103
+AltTab/AltTabTests/Services/HotkeyStateMachineTests.swift
+  s_566c41219d3f47::t_2c65bcabc04565 210-211,220-221,238
+  s_566c41219d3f47::t_0f0fc75ca567a3 109-119
+AltTab/AltTab/WindowSwitcher.swift
+  s_566c41219d3f47::t_041adcb2ff262a 35-37,45-47,63-64,72-78,92,94-96,98-102
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "c8b4f0c7cd8fb4d68de2193cc33d526d1d6e4185",
+  "prompts": {},
+  "sessions": {
+    "s_566c41219d3f47": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "6181efeb-0d43-4bfd-a669-0f6e84522911",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Wakaru Himura <wakaru44@gmail.com>"
+    }
+  }
+}
