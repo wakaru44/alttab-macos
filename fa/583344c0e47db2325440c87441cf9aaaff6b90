@@ -1,0 +1,45 @@
+AltTab/AltTabTests/Services/WindowActivatorTests.swift
+  s_dac7c1c40413df::t_e4918ba2f71004 19-73,77-78,81-86,90-91,94-95,99-100
+AltTab/AltTabTests/Integration/EnumerationPipelineTests.swift
+  s_20e4d12b0a731f::t_e212f7fa0c7a00 5-18,20,23-29,37-39,43-44,47,49-50,53,55,58
+AltTab/AltTabTests/Services/WindowEnumerationServiceTests.swift
+  s_dac7c1c40413df::t_e4918ba2f71004 16,18-32,36,38,41,43-64,69,76-78,81,83-86,91
+AltTab/AltTabTests/Mocks/MockAccessibilityService.swift
+  s_20e4d12b0a731f::t_ef9b46d300de0f 15-16,18-22,58,62-63,67-68
+AltTab/AltTabTests/Integration/WindowTrackingIntegrationTests.swift
+  s_20e4d12b0a731f::t_e54c31abd748a8 44-50,53-61,63-66,69-71,73-85,90,93-105,107,109-123
+AltTab/AltTab/WindowEnumerationService.swift
+  s_20e4d12b0a731f::t_2f7c0108d2d476 58,62-74
+AltTab/AltTabTests/Services/MRUTrackerTests.swift
+  s_dac7c1c40413df::t_e4918ba2f71004 76-77
+AltTab/AltTabTests/Mocks/MockThumbnailCapture.swift
+  s_20e4d12b0a731f::t_ef9b46d300de0f 9-12,16-27
+AltTab/AltTabTests/ViewModels/SwitcherViewModelTests.swift
+  s_dac7c1c40413df::t_e4918ba2f71004 72-109
+AltTab/AltTabTests/Services/ThumbnailRepositoryTests.swift
+  s_20e4d12b0a731f::t_e212f7fa0c7a00 39-41
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "fa583344c0e47db2325440c87441cf9aaaff6b90",
+  "prompts": {},
+  "sessions": {
+    "s_20e4d12b0a731f": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "ee5504e7-f2f3-4776-ae46-68d48f94aa8e",
+        "model": "claude-sonnet-5-5"
+      },
+      "human_author": "Wakaru Himura <wakaru44@gmail.com>"
+    },
+    "s_dac7c1c40413df": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "4bdf6587-b70e-4545-8c18-a6b6d29edc99",
+        "model": "claude-sonnet-5-5"
+      },
+      "human_author": "Wakaru Himura <wakaru44@gmail.com>"
+    }
+  }
+}
