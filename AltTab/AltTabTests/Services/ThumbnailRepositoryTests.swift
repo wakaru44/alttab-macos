@@ -41,20 +41,56 @@ final class ThumbnailRepositoryTests: XCTestCase {
         XCTAssertEqual(retrieved?.size.width, 20)
     }
 
-    func testRemoveAllExcept_evictsOthers() {
+    func testBeginGeneration_evictsOthers() {
         let repo = ThumbnailRepository()
         let image = NSImage(size: NSSize(width: 1, height: 1))
         repo.store(thumbnail: image, for: 1)
         repo.store(thumbnail: image, for: 2)
         repo.store(thumbnail: image, for: 3)
 
-        repo.removeAll(except: [2, 7])
+        _ = repo.beginGeneration(keeping: [2, 7])
 
         XCTAssertNil(repo.thumbnail(for: 1))
         XCTAssertNotNil(repo.thumbnail(for: 2))
         XCTAssertNil(repo.thumbnail(for: 3))
 
-        repo.removeAll(except: [])
+        _ = repo.beginGeneration(keeping: [])
         XCTAssertNil(repo.thumbnail(for: 2))
+    }
+
+    // MARK: - Codex F2: generations
+
+    func testStoreWithStaleGeneration_isRejected() {
+        let repo = ThumbnailRepository()
+        let old = NSImage(size: NSSize(width: 1, height: 1))
+        let new = NSImage(size: NSSize(width: 2, height: 2))
+        let first = repo.beginGeneration(keeping: [1, 2])
+        let second = repo.beginGeneration(keeping: [2])        // window 1 closed in between
+
+        XCTAssertTrue(repo.store([2: new], generation: second))
+        XCTAssertFalse(repo.store([1: old, 2: old], generation: first), "older capture finishing last")
+
+        XCTAssertNil(repo.thumbnail(for: 1), "evicted window not re-inserted")
+        XCTAssertTrue(repo.thumbnail(for: 2) === new, "newer image not overwritten")
+    }
+
+    func testStoreWithCurrentGeneration_isAccepted() {
+        let repo = ThumbnailRepository()
+        let image = NSImage(size: NSSize(width: 1, height: 1))
+        let generation = repo.beginGeneration(keeping: [5])
+        XCTAssertTrue(repo.store([5: image], generation: generation))
+        XCTAssertTrue(repo.thumbnail(for: 5) === image)
+    }
+
+    func testGenerationsAreAtomicUnderConcurrency() {
+        let repo = ThumbnailRepository()
+        let image = NSImage(size: NSSize(width: 1, height: 1))
+        DispatchQueue.concurrentPerform(iterations: 200) { i in
+            let generation = repo.beginGeneration(keeping: [CGWindowID(i % 7)])
+            repo.store([CGWindowID(i % 7): image], generation: generation)
+        }
+        let last = repo.beginGeneration(keeping: [3])
+        XCTAssertTrue(repo.store([3: image], generation: last))
+        XCTAssertNil(repo.thumbnail(for: 4))
     }
 }

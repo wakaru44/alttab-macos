@@ -33,6 +33,15 @@ final class MockAccessibilityService: AccessibilityProviding {
         minimizedElements.append(element)
     }
 
+    var applyTimeoutCount = 0
+    /// Called on every applyMessagingTimeoutIfNeeded(), on the calling thread (ordering tests).
+    var onApplyTimeout: (() -> Void)?
+
+    func applyMessagingTimeoutIfNeeded() {
+        applyTimeoutCount += 1
+        onApplyTimeout?()
+    }
+
     func axWindows(for pid: pid_t) -> [AXUIElement] {
         stubbedAXWindows[pid] ?? []
     }

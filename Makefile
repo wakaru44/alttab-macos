@@ -9,9 +9,15 @@ COVERAGE_MIN ?= 60
 RESULT_PATH = $(if $(filter /%,$(RESULT_BUNDLE)),,AltTab/)$(RESULT_BUNDLE)
 COVERAGE_TARGET ?= AltTab.app
 XCODEBUILD := xcodebuild -project AltTab.xcodeproj -scheme AltTab -derivedDataPath $(DERIVED_DATA)
-# Full xcodebuild output goes to this log; the console gets the filtered lines. Exit code is preserved.
-XC_LOG ?= $(CURDIR)/AltTab/build/xcodebuild.log
+# Full xcodebuild output goes to one log per operation (xcodebuild-<target>.log); the console gets
+# the filtered lines. Exit code is preserved.
+LOG_DIR ?= $(CURDIR)/AltTab/build
+XC_LOG = $(LOG_DIR)/xcodebuild-$@.log
 XC_FILTER := 'error:|warning:|Test Suite .* (passed|failed)|\*\* .* (SUCCEEDED|FAILED)|Executed [0-9]+ tests'
+
+# xcodebuild targets share derived data, and coverage-check reads the bundle test-coverage writes:
+# never run this Makefile's targets in parallel, even under `make -j` or MAKEFLAGS=-jN.
+.NOTPARALLEL:
 
 .PHONY: help build build-release build-debug test test-coverage coverage-check analyze lint ci install run run-release run-debug logs clean icon
 

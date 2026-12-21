@@ -2,10 +2,12 @@
 //  PermissionManager.swift
 //  AltTab — Windows-style Window Switcher for macOS
 //
-//  Manages macOS permission requirements. Checks and prompts for Accessibility
-//  access (required for CGEvent taps and AXUIElement window management) with
-//  a polling timer that posts a notification when granted. Detects Screen
-//  Recording permission by probing CGWindowListCopyWindowInfo for window names.
+//  Manages macOS permission requirements. Prompts for Accessibility access
+//  (required for CGEvent taps and AXUIElement window management) and polls
+//  until it is granted, then posts `.accessibilityGranted`. If access is
+//  already granted when asked, the notification is posted at once, so a
+//  caller that subscribed first can never miss the grant.
+//  Detects Screen Recording permission by probing CGWindowListCopyWindowInfo for window names.
 //
 //  Author:  Sergio Farfan <sergio.farfan@gmail.com>
 //  Version: 1.1.0
@@ -16,33 +18,57 @@
 import Cocoa
 import ApplicationServices
 
-final class PermissionManager {
+/// What AccessibilityGate needs from the permission manager.
+protocol AccessibilityRequesting: AnyObject {
+    /// Prompts if needed and posts `.accessibilityGranted` once access is (or already was) granted.
+    func ensureAccessibility()
+}
 
+final class PermissionManager: AccessibilityRequesting {
+
+    private let isTrusted: () -> Bool
+    private let prompt: () -> Void
+    private let center: NotificationCenter
+    private let pollInterval: TimeInterval
     private var pollTimer: Timer?
 
-    /// Checks Accessibility permission, prompting if needed, and polls until granted.
+    init(isTrusted: @escaping () -> Bool = { AXIsProcessTrusted() },
+         prompt: @escaping () -> Void = PermissionManager.promptForAccessibility,
+         center: NotificationCenter = .default,
+         pollInterval: TimeInterval = 2.0) {
+        self.isTrusted = isTrusted
+        self.prompt = prompt
+        self.center = center
+        self.pollInterval = pollInterval
+    }
+
+    deinit {
+        pollTimer?.invalidate()
+    }
+
     func ensureAccessibility() {
-        let trusted = AXIsProcessTrusted()
-        if !trusted {
-            promptForAccessibility()
-            startPolling()
+        if isTrusted() {
+            center.post(name: .accessibilityGranted, object: nil)
+            return
         }
+        prompt()
+        startPolling()
     }
 
     /// Shows the system prompt for Accessibility permission.
-    private func promptForAccessibility() {
+    static func promptForAccessibility() {
         let options = [kAXTrustedCheckOptionPrompt.takeUnretainedValue(): true] as CFDictionary
         AXIsProcessTrustedWithOptions(options)
     }
 
-    /// Polls every 2 seconds until Accessibility is granted.
+    /// Polls until Accessibility is granted, then posts once.
     private func startPolling() {
-        pollTimer = Timer.scheduledTimer(withTimeInterval: 2.0, repeats: true) { [weak self] timer in
-            if AXIsProcessTrusted() {
-                timer.invalidate()
-                self?.pollTimer = nil
-                NotificationCenter.default.post(name: .accessibilityGranted, object: nil)
-            }
+        guard pollTimer == nil else { return }
+        pollTimer = Timer.scheduledTimer(withTimeInterval: pollInterval, repeats: true) { [weak self] timer in
+            guard let self = self, self.isTrusted() else { return }
+            timer.invalidate()
+            self.pollTimer = nil
+            self.center.post(name: .accessibilityGranted, object: nil)
         }
     }
 

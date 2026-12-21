@@ -14,8 +14,12 @@ final class MockWindowEnumerator: WindowEnumerating {
         return stubbedWindows
     }
 
+    /// When set, orderedByMRU sorts by this tracker's order (like the real service); else identity.
+    var mruForOrdering: MRUTracking?
+
     func orderedByMRU(_ windows: [WindowInfo]) -> [WindowInfo] {
         orderedOnMainThread.append(Thread.isMainThread)
-        return windows
+        guard let mru = mruForOrdering else { return windows }
+        return WindowEnumerationService.sortedByMRU(windows, mruOrder: mru.orderedIDs())
     }
 }

@@ -13,11 +13,18 @@ final class MockThumbnailCache: ThumbnailCaching {
         cache[windowID] = thumbnail
     }
 
-    var removeAllExceptCalls: [Set<CGWindowID>] = []
+    var generation: UInt64 = 0
 
-    func removeAll(except windowIDs: Set<CGWindowID>) {
-        removeAllExceptCalls.append(windowIDs)
+    func beginGeneration(keeping windowIDs: Set<CGWindowID>) -> UInt64 {
         cache = cache.filter { windowIDs.contains($0.key) }
+        generation += 1
+        return generation
+    }
+
+    func store(_ images: [CGWindowID: NSImage], generation: UInt64) -> Bool {
+        guard generation == self.generation else { return false }
+        images.forEach { cache[$0.key] = $0.value }
+        return true
     }
 
     func clearAll() {

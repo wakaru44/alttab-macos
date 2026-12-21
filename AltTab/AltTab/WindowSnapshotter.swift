@@ -1,16 +1,47 @@
 import Cocoa
 import ScreenCaptureKit
 
-/// ScreenCaptureKit-backed `WindowSnapshotting`: one shareable-content fetch per call,
-/// then up to `concurrency` captures in flight.
+/// Counting semaphore for async code: at most `limit` permits out at once, FIFO waiters.
+actor AsyncLimiter {
+    private let limit: Int
+    private var inUse = 0
+    private var waiters: [CheckedContinuation<Void, Never>] = []
+
+    init(limit: Int) {
+        self.limit = max(limit, 1)
+    }
+
+    func acquire() async {
+        if inUse < limit {
+            inUse += 1
+            return
+        }
+        await withCheckedContinuation { waiters.append($0) }  // the releasing task hands over its permit
+    }
+
+    func release() {
+        if waiters.isEmpty {
+            inUse -= 1
+        } else {
+            waiters.removeFirst().resume()
+        }
+    }
+}
+
+/// ScreenCaptureKit-backed `WindowSnapshotting`: one shareable-content fetch per call.
+/// Captures from every call share one limiter, so overlapping opens never run more than
+/// `sharedLimiter`'s permits at once; a cancelled call stops scheduling captures.
 final class ScreenCaptureSnapshotter: WindowSnapshotting {
 
-    private let maxSize: CGSize
-    private let concurrency: Int
+    /// Process-wide capture budget (4 concurrent ScreenCaptureKit screenshots).
+    static let sharedLimiter = AsyncLimiter(limit: 4)
 
-    init(maxSize: CGSize = CGSize(width: 320, height: 200), concurrency: Int = 4) {
+    private let maxSize: CGSize
+    private let limiter: AsyncLimiter
+
+    init(maxSize: CGSize = CGSize(width: 320, height: 200), limiter: AsyncLimiter = sharedLimiter) {
         self.maxSize = maxSize
-        self.concurrency = concurrency
+        self.limiter = limiter
     }
 
     func snapshots(of windowIDs: [CGWindowID]) async -> [CGWindowID: NSImage] {
@@ -24,7 +55,7 @@ final class ScreenCaptureSnapshotter: WindowSnapshotting {
         let byID = Self.uniqueIndex(content.windows) { $0.windowID }
         let targets = windowIDs.compactMap { byID[$0] }
         let maxSize = self.maxSize
-        let results = await Self.boundedConcurrentMap(targets, limit: concurrency) { scWindow in
+        let results = await Self.limitedMap(targets, limiter: limiter) { scWindow in
             await Self.captureOrNil(scWindow, maxSize: maxSize)
         }
         var images: [CGWindowID: NSImage] = [:]
@@ -66,7 +97,26 @@ final class ScreenCaptureSnapshotter: WindowSnapshotting {
         Dictionary(items.map { (key($0), $0) }, uniquingKeysWith: { first, _ in first })
     }
 
+    /// Maps `items` holding a `limiter` permit per transform; skips the work once cancelled.
+    /// Unprocessed items are absent from the result.
+    static func limitedMap<T, R>(
+        _ items: [T], limiter: AsyncLimiter, transform: @escaping (T) async -> R
+    ) async -> [R] {
+        let results: [R?] = await boundedConcurrentMap(items, limit: items.count) { item -> R? in
+            await limiter.acquire()
+            guard !Task.isCancelled else {
+                await limiter.release()
+                return nil
+            }
+            let result = await transform(item)
+            await limiter.release()
+            return result
+        }
+        return results.compactMap { $0 }
+    }
+
     /// Maps `items` with at most `limit` transforms running at once; results keep input order.
+    /// Once the calling task is cancelled no further transform is started.
     static func boundedConcurrentMap<T, R>(
         _ items: [T], limit: Int, transform: @escaping (T) async -> R
     ) async -> [R] {
@@ -74,14 +124,14 @@ final class ScreenCaptureSnapshotter: WindowSnapshotting {
         return await withTaskGroup(of: (Int, R).self) { group in
             var results = [R?](repeating: nil, count: items.count)
             var next = 0
-            while next < min(max(limit, 1), items.count) {
+            while next < min(max(limit, 1), items.count) && !Task.isCancelled {
                 let index = next, item = items[index]
                 group.addTask { (index, await transform(item)) }
                 next += 1
             }
             while let (index, result) = await group.next() {
                 results[index] = result
-                if next < items.count {
+                if next < items.count && !Task.isCancelled {
                     let nextIndex = next, item = items[nextIndex]
                     group.addTask { (nextIndex, await transform(item)) }
                     next += 1

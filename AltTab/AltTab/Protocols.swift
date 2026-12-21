@@ -2,9 +2,14 @@ import Cocoa
 import ApplicationServices
 import ScreenCaptureKit
 
+/// Runs a unit of work somewhere (a queue in the app, inline or held in tests).
+typealias WorkExecutor = (@escaping () -> Void) -> Void
+
 // MARK: - Accessibility
 
 protocol AccessibilityProviding: AnyObject {
+    /// Applies the AX messaging timeout if it is not applied yet (fails until Accessibility is granted).
+    func applyMessagingTimeoutIfNeeded()
     func axWindows(for pid: pid_t) -> [AXUIElement]
     func focusedWindow(for pid: pid_t) -> AXUIElement?
     func windowID(for element: AXUIElement) -> CGWindowID?
@@ -37,8 +42,12 @@ protocol ThumbnailCaching: AnyObject {
     func thumbnail(for windowID: CGWindowID) -> NSImage?
     func store(thumbnail: NSImage, for windowID: CGWindowID)
     func clearAll()
-    /// Evicts every entry whose window ID is not in `windowIDs` (closed windows).
-    func removeAll(except windowIDs: Set<CGWindowID>)
+    /// Starts a capture generation: evicts every entry not in `windowIDs` (closed windows)
+    /// and invalidates every earlier generation. Atomic.
+    func beginGeneration(keeping windowIDs: Set<CGWindowID>) -> UInt64
+    /// Stores `images` only if `generation` is still the newest; atomic with the check.
+    @discardableResult
+    func store(_ images: [CGWindowID: NSImage], generation: UInt64) -> Bool
 }
 
 // MARK: - Thumbnail Capturing
@@ -50,7 +59,10 @@ protocol WindowSnapshotting: AnyObject {
 }
 
 protocol ThumbnailCapturing: AnyObject {
+    /// Delivers cached thumbnails synchronously, then fresh ones later on any thread.
     func captureThumbnails(for windows: [WindowInfo], completion: @escaping ([WindowInfo]) -> Void)
+    /// Stops the background capture of the current session (switcher closed or superseded).
+    func cancelCapture()
 }
 
 // MARK: - MRU Tracking

@@ -41,7 +41,7 @@ jobs:
         with:
           name: xcode-results
           path: |
-            AltTab/build/xcodebuild.log
+            AltTab/build/xcodebuild-*.log
             AltTab/build/coverage.xcresult
           if-no-files-found: ignore
           retention-days: 7

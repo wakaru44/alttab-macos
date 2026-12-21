@@ -21,8 +21,20 @@ final class WindowCapture: ThumbnailCapturing {
         self.deliver = deliver
     }
 
+    /// Background capture of the current session; cancelled when superseded or closed.
+    private var task: Task<Void, Never>?
+
     func captureThumbnails(for windows: [WindowInfo], completion: @escaping ([WindowInfo]) -> Void) {
-        thumbnailCache.removeAll(except: Set(windows.map { $0.windowID }))
+        startCapture(for: windows, completion: completion)
+    }
+
+    /// Same as captureThumbnails; returns the background task (tests await it). Call on main.
+    @discardableResult
+    func startCapture(for windows: [WindowInfo],
+                      completion: @escaping ([WindowInfo]) -> Void) -> Task<Void, Never>? {
+        task?.cancel()
+        task = nil
+        let generation = thumbnailCache.beginGeneration(keeping: Set(windows.map { $0.windowID }))
 
         var windowsWithCache = windows
         for (index, window) in windows.enumerated() where !window.isMinimized {
@@ -34,19 +46,25 @@ final class WindowCapture: ThumbnailCapturing {
 
         // Always re-capture visible windows: a cache hit only avoids the icon flash.
         let visibleIDs = windows.filter { !$0.isMinimized }.map { $0.windowID }
-        guard !visibleIDs.isEmpty else { return }
+        guard !visibleIDs.isEmpty else { return nil }
 
         let cache = thumbnailCache
         let snapshotter = self.snapshotter
         let deliver = self.deliver
-        Task.detached(priority: .userInitiated) {
+        let newTask = Task.detached(priority: .userInitiated) {
             let fresh = await snapshotter.snapshots(of: visibleIDs)
-            for (windowID, image) in fresh {
-                cache.store(thumbnail: image, for: windowID)
-            }
+            // A superseded or cancelled capture must not touch the cache or the UI.
+            guard !Task.isCancelled, cache.store(fresh, generation: generation) else { return }
             let updated = Self.applying(fresh, to: windowsWithCache)
             deliver { completion(updated) }
         }
+        task = newTask
+        return newTask
+    }
+
+    func cancelCapture() {
+        task?.cancel()
+        task = nil
     }
 
     /// Replaces thumbnails with fresh images; windows without a fresh image keep what they had.

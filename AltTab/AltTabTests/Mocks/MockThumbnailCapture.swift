@@ -22,6 +22,12 @@ final class MockThumbnailCapture: ThumbnailCapturing {
     }
 
     /// Fires the held completion of capture call `index` (0-based); nil fires every pending one in order.
+    var cancelCaptureCount = 0
+
+    func cancelCapture() {
+        cancelCaptureCount += 1
+    }
+
     func fireCompletion(at index: Int? = nil) {
         let indices = index.map { [$0] } ?? Array(pendingCompletions.indices)
         for i in indices {

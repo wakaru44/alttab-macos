@@ -7,6 +7,13 @@
 	objects = {
 
 /* Begin PBXBuildFile section */
+		E094E41BE81E7732A72232CC /* SanityAppEnvironmentTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = D50C465D3A4CDA0505075918 /* SanityAppEnvironmentTests.swift */; };
+		F76F02767235F0F5E95D0637 /* AppEnvironment.swift in Sources */ = {isa = PBXBuildFile; fileRef = 85B66007127B7D91154984CD /* AppEnvironment.swift */; };
+		451E20574FCDBB8143C629AF /* AccessibilityGateTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 006FF07F08BA1EA16758AB86 /* AccessibilityGateTests.swift */; };
+		E641C8413E005A3DDE51251E /* AccessibilityGate.swift in Sources */ = {isa = PBXBuildFile; fileRef = 81DDFE5E3288F4824C3DEF21 /* AccessibilityGate.swift */; };
+		9C01B3C178284CAE83B849E1 /* GatedSnapshotter.swift in Sources */ = {isa = PBXBuildFile; fileRef = 46CAA8DD0E686266286F4877 /* GatedSnapshotter.swift */; };
+		52C22602C45CBA24D654710F /* WindowCaptureOverlapTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 867A3A581C4B32BAD068DC12 /* WindowCaptureOverlapTests.swift */; };
+		94DC3583F91561CE445097B5 /* SwitcherViewModelSerializationTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8509FA97A94562B255668554 /* SwitcherViewModelSerializationTests.swift */; };
 		9DD872155093A0636F514EA8 /* MockAXObserverRegistrar.swift in Sources */ = {isa = PBXBuildFile; fileRef = 40E1831A3CEE9F140E91330D /* MockAXObserverRegistrar.swift */; };
 		789114850A802442B333EEF9 /* WindowTrackerLifecycleTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2A3200391AE1CE8912A28FC8 /* WindowTrackerLifecycleTests.swift */; };
 		CD000DB977A917B9D59E4C4F /* AccessibilityServiceTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = C16B52368D99E063E1CF0E93 /* AccessibilityServiceTests.swift */; };
@@ -69,6 +76,13 @@
 /* End PBXContainerItemProxy section */
 
 /* Begin PBXFileReference section */
+		D50C465D3A4CDA0505075918 /* SanityAppEnvironmentTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SanityAppEnvironmentTests.swift; sourceTree = "<group>"; };
+		85B66007127B7D91154984CD /* AppEnvironment.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppEnvironment.swift; sourceTree = "<group>"; };
+		006FF07F08BA1EA16758AB86 /* AccessibilityGateTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AccessibilityGateTests.swift; sourceTree = "<group>"; };
+		81DDFE5E3288F4824C3DEF21 /* AccessibilityGate.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AccessibilityGate.swift; sourceTree = "<group>"; };
+		46CAA8DD0E686266286F4877 /* GatedSnapshotter.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GatedSnapshotter.swift; sourceTree = "<group>"; };
+		867A3A581C4B32BAD068DC12 /* WindowCaptureOverlapTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WindowCaptureOverlapTests.swift; sourceTree = "<group>"; };
+		8509FA97A94562B255668554 /* SwitcherViewModelSerializationTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SwitcherViewModelSerializationTests.swift; sourceTree = "<group>"; };
 		40E1831A3CEE9F140E91330D /* MockAXObserverRegistrar.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MockAXObserverRegistrar.swift; sourceTree = "<group>"; };
 		2A3200391AE1CE8912A28FC8 /* WindowTrackerLifecycleTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WindowTrackerLifecycleTests.swift; sourceTree = "<group>"; };
 		C16B52368D99E063E1CF0E93 /* AccessibilityServiceTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AccessibilityServiceTests.swift; sourceTree = "<group>"; };
@@ -179,6 +193,8 @@
 		A50000020000000000000002 /* AltTab */ = {
 			isa = PBXGroup;
 			children = (
+				85B66007127B7D91154984CD /* AppEnvironment.swift */,
+				81DDFE5E3288F4824C3DEF21 /* AccessibilityGate.swift */,
 				1E284BC79D75BD965BC9812A /* WindowSnapshotter.swift */,
 				A8FB9EC1B9525AD16ECA378D /* SwitcherController.swift */,
 				CE79A541F65113CA1EC1314B /* HotkeyStateMachine.swift */,
@@ -220,6 +236,7 @@
 		E0D4B284DC931BD409D872B3 /* ViewModels */ = {
 			isa = PBXGroup;
 			children = (
+				8509FA97A94562B255668554 /* SwitcherViewModelSerializationTests.swift */,
 				05C17047CEAC240CED272490 /* SwitcherViewModelTests.swift */,
 				CC63F7FFDCD5D0717F30ABBF /* SwitcherControllerTests.swift */,
 			);
@@ -239,6 +256,7 @@
 		MOCKGROUP0001 /* Mocks */ = {
 			isa = PBXGroup;
 			children = (
+				46CAA8DD0E686266286F4877 /* GatedSnapshotter.swift */,
 				40E1831A3CEE9F140E91330D /* MockAXObserverRegistrar.swift */,
 				55B81C8366242ED191C8CF24 /* MockWindowSnapshotter.swift */,
 				9F696F30F44986AB11F13BC9 /* MockSwitcherView.swift */,
@@ -255,6 +273,8 @@
 		SERVICESGROUP0001 /* Services */ = {
 			isa = PBXGroup;
 			children = (
+				006FF07F08BA1EA16758AB86 /* AccessibilityGateTests.swift */,
+				867A3A581C4B32BAD068DC12 /* WindowCaptureOverlapTests.swift */,
 				C16B52368D99E063E1CF0E93 /* AccessibilityServiceTests.swift */,
 				FC1FDE52C72BE87B962B83CA /* WindowSnapshotterTests.swift */,
 				B3125BAF85303006C41B4658 /* WindowCaptureTests.swift */,
@@ -270,6 +290,7 @@
 		TESTGROUP0001 /* AltTabTests */ = {
 			isa = PBXGroup;
 			children = (
+				D50C465D3A4CDA0505075918 /* SanityAppEnvironmentTests.swift */,
 				785A62F6730D915597ED2079 /* Views */,
 				TESTFILE0001 /* SanityTests.swift */,
 				SERVICESGROUP0001 /* Services */,
@@ -394,6 +415,8 @@
 				BA1010103 /* WindowEnumerationService.swift in Sources */,
 				BA1010104 /* ThumbnailRepository.swift in Sources */,
 				A10000020000000000000002 /* HotkeyManager.swift in Sources */,
+				F76F02767235F0F5E95D0637 /* AppEnvironment.swift in Sources */,
+				E641C8413E005A3DDE51251E /* AccessibilityGate.swift in Sources */,
 				481C98166DFFAB35C4DB470E /* WindowSnapshotter.swift in Sources */,
 				C2F38718845A6D706930F1F8 /* SwitcherController.swift in Sources */,
 				E776D3792D451E597891ED04 /* HotkeyStateMachine.swift in Sources */,
@@ -430,6 +453,11 @@
 				20901F49D669C16E4B6DF3F7 /* SwitcherViewModelTests.swift in Sources */,
 				A2C9B0786BADBFA90E04D26C /* ThumbnailRepositoryTests.swift in Sources */,
 				A530815F6A213E923884DFA0 /* WindowActivatorTests.swift in Sources */,
+				E094E41BE81E7732A72232CC /* SanityAppEnvironmentTests.swift in Sources */,
+				451E20574FCDBB8143C629AF /* AccessibilityGateTests.swift in Sources */,
+				9C01B3C178284CAE83B849E1 /* GatedSnapshotter.swift in Sources */,
+				52C22602C45CBA24D654710F /* WindowCaptureOverlapTests.swift in Sources */,
+				94DC3583F91561CE445097B5 /* SwitcherViewModelSerializationTests.swift in Sources */,
 				9DD872155093A0636F514EA8 /* MockAXObserverRegistrar.swift in Sources */,
 				789114850A802442B333EEF9 /* WindowTrackerLifecycleTests.swift in Sources */,
 				CD000DB977A917B9D59E4C4F /* AccessibilityServiceTests.swift in Sources */,
