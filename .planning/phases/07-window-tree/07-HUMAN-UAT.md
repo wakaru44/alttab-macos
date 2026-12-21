@@ -45,3 +45,15 @@ reason to `/tmp/alttab-events.log` (07-07). Send that file with `/tmp/alttab-sto
 | H21 | Grid keys | In the grid, Tab/Shift-Tab, left/right, up/down | Tab and arrows follow recency (row-major); up/down move one row; no wrap past the top or bottom row | 07-07 |
 | H22 | Panel on the right screen | With two displays, move the mouse to the second, Option+Tab | The panel opens centred on the display with the mouse | 07-07 |
 
+## 07-08 additions (fullscreen switching)
+
+Every switch is now in `/tmp/alttab-events.log` (Debug build). Each entry has two lines:
+- the target, its placement and membership, the steps run with the SkyLight result codes, and the outcome;
+- 300 ms later, the frontmost app and its focused window.
+
+| # | Check | Steps | Expected | Covers |
+|---|---|---|---|---|
+| H23 | Fullscreen Chrome | Chrome with one fullscreen window and one normal window; from Desktop 1 pick the fullscreen one | Chrome's fullscreen Space with that window, not the normal window; the "+300ms frontmost" line shows its ID | 07-08 |
+| H24 | Fullscreen ↔ normal | Switch fullscreen → a normal window on Desktop 1 → back to fullscreen, three times | Each switch lands on the chosen window; no stale entry is left after toggling Chrome in and out of fullscreen (`/tmp/alttab-store.json` holds one ID per window) | 07-08 stale ID |
+| H25 | Two fullscreen apps | Make Safari and Chrome fullscreen, then switch between them through AltTab | Each lands in its own fullscreen Space | 07-08 |
+

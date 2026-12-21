@@ -32,9 +32,20 @@ protocol WindowControlling: AnyObject {
     func unminimize(_ element: AXUIElement) -> Bool
     /// Makes the window its app's main window and raises it.
     @discardableResult func raise(_ element: AXUIElement) -> Bool
-    /// Fronts exactly this window by ID, switching Space (fullscreen included). SPI (SkyLight); false when it is
-    /// unavailable or refused, and the caller falls back to the public path.
-    func focusWindow(_ windowID: CGWindowID, pid: pid_t) -> Bool
+    /// Fronts exactly this window by ID, switching Space (fullscreen included). SPI (SkyLight).
+    func focusWindow(_ windowID: CGWindowID, pid: pid_t) -> FocusAttempt
+    /// The element's current CGWindowID (a window re-created by a fullscreen transition gets a new one).
+    func windowID(of element: AXUIElement) -> CGWindowID?
+    /// The frontmost app and its focused window, for the switch log.
+    func frontmostDescription() -> String
+}
+
+/// Result of the SkyLight step.
+enum FocusAttempt: Equatable {
+    /// Symbols missing or the process has no PSN: the public path runs instead.
+    case unavailable
+    /// The SkyLight sequence ran; `detail` holds its result codes (they do not gate the switch).
+    case ran(detail: String)
 }
 
 /// Switches to one window. Synchronous, main thread.
@@ -43,41 +54,90 @@ protocol WindowSwitching: AnyObject {
 }
 
 /// One switch for every placement (07-CONTEXT §9): unhide, unminimize, then front the exact window by ID through
-/// SkyLight (switches Space, fullscreen included) and raise it; when SkyLight is unavailable or refuses, the public
-/// path: raise the exact window, activate its app (which switches Space), raise again. Reports what happened.
+/// SkyLight (switches Space, fullscreen included) and raise it; only when SkyLight is unavailable, the public
+/// path: raise the exact window, activate its app (which switches Space), raise again. Reports what happened and
+/// logs every step (07-08).
 final class WindowSwitcher: WindowSwitching {
 
     private let control: WindowControlling
+    private let log: (String) -> Void
+    private let later: WorkExecutor
 
-    init(control: WindowControlling) {
+    /// - Parameters:
+    ///   - control: App control and AX writes.
+    ///   - log: Switch log (Debug builds append to `/tmp/alttab-events.log`).
+    ///   - later: Runs the "what is frontmost now" check after the switch (main, 300 ms later by default).
+    init(control: WindowControlling, log: @escaping (String) -> Void = DebugEventLog.append,
+         later: @escaping WorkExecutor = { DispatchQueue.main.asyncAfter(deadline: .now() + 0.3, execute: $0) }) {
         self.control = control
+        self.log = log
+        self.later = later
     }
 
     func switchTo(_ window: WindowInfo) -> SwitchOutcome {
+        var steps: [String] = []
+        let outcome = run(window, steps: &steps)
+        let membership = window.axElement == nil ? "candidate" : "confirmed"
+        log("switch \(window.windowID) \(window.ownerName) placement=\(window.placement) \(membership): "
+            + "\(steps.joined(separator: ", ")) -> \(outcome)")
+        #if DEBUG
+        // AX query on main just for the log: Debug builds only.
+        let control = self.control, log = self.log, id = window.windowID
+        later { log("switch \(id) +300ms frontmost: \(control.frontmostDescription())") }
+        #endif
+        return outcome
+    }
+
+    /// The switch sequence, recording each step.
+    private func run(_ window: WindowInfo, steps: inout [String]) -> SwitchOutcome {
         let pid = window.ownerPID
         guard control.isRunning(pid) else { return .failed(.appGone) }
-        if window.placement == .appHidden { control.unhide(pid) }
+        if window.placement == .appHidden { steps.append("unhide=\(control.unhide(pid))") }
 
         // The cached element works across Spaces; a CG-only candidate has none and is looked up (current Space).
-        guard let element = window.axElement ?? control.element(for: window.windowID, pid: pid) else {
-            // No element (a candidate not yet confirmed): SkyLight can still front it by ID.
-            if control.focusWindow(window.windowID, pid: pid) { return .switched }
-            return control.activate(pid) ? .appOnly : .failed(.activationRefused)
-        }
-        // A hidden app's window may also be minimized: hiding is an app fact, so ask AX.
-        let minimized = window.placement == .minimized
-            || (window.placement == .appHidden && control.isMinimized(element))
-        if minimized, !control.unminimize(element) { return .failed(.unminimizeRefused) }
+        let cached = window.axElement
+        let element = cached ?? control.element(for: window.windowID, pid: pid)
+        steps.append("element=\(cached != nil ? "cached" : element != nil ? "lookup" : "none")")
 
-        // Exact window by ID (07-07): the only way into a fullscreen Space; AX raise keeps it in front of its app.
-        if control.focusWindow(window.windowID, pid: pid) {
-            control.raise(element)
+        // Stale ID (07-08): entering or leaving fullscreen re-creates the window server window under a new ID while
+        // the AX element stays. Focus what the element is now.
+        var targetID = window.windowID
+        if let element = element, let current = control.windowID(of: element), current != targetID {
+            steps.append("id \(targetID)->\(current)")
+            targetID = current
+        }
+
+        if let element = element {
+            // A hidden app's window may also be minimized: hiding is an app fact, so ask AX.
+            let minimized = window.placement == .minimized
+                || (window.placement == .appHidden && control.isMinimized(element))
+            if minimized {
+                guard control.unminimize(element) else { return .failed(.unminimizeRefused) }
+                steps.append("unminimize")
+            }
+        }
+
+        // Exact window by ID, as alt-tab-macos does: SkyLight front + make-key, then AXRaise, and no app activation
+        // (activation can front the app's other, non-fullscreen window). The only way into a fullscreen Space.
+        if case .ran(let detail) = control.focusWindow(targetID, pid: pid) {
+            steps.append("skylight \(detail)")
+            if let element = element { steps.append("raise=\(control.raise(element))") }
             return .switched
         }
+        steps.append("skylight unavailable")
+        return publicPath(element: element, pid: pid, steps: &steps)
+    }
 
-        // Public path. Raise first: the window becomes its app's front window, so activation switches to its Space.
+    /// Without SkyLight. Raise first: the window becomes its app's front window, so activation switches to its
+    /// Space. Cannot enter a fullscreen Space reliably (activation may front the app's other window).
+    private func publicPath(element: AXUIElement?, pid: pid_t, steps: inout [String]) -> SwitchOutcome {
+        guard let element = element else {
+            return control.activate(pid) ? .appOnly : .failed(.activationRefused)
+        }
         let raised = control.raise(element)
+        steps.append("raise=\(raised)")
         guard control.activate(pid) else { return .failed(.activationRefused) }
+        steps.append("activate")
         guard raised else { return .appOnly }
         // Some apps re-front their previous key window on activation.
         control.raise(element)
@@ -98,8 +158,20 @@ final class SystemWindowControl: WindowControlling {
         self.skyLight = skyLight
     }
 
-    func focusWindow(_ windowID: CGWindowID, pid: pid_t) -> Bool {
-        skyLight?.focus(windowID: windowID, pid: pid) ?? false
+    func focusWindow(_ windowID: CGWindowID, pid: pid_t) -> FocusAttempt {
+        guard let detail = skyLight?.focus(windowID: windowID, pid: pid) else { return .unavailable }
+        return .ran(detail: detail)
+    }
+
+    func windowID(of element: AXUIElement) -> CGWindowID? {
+        accessibilityService.windowID(for: element)
+    }
+
+    func frontmostDescription() -> String {
+        guard let app = NSWorkspace.shared.frontmostApplication else { return "none" }
+        let focused = accessibilityService.focusedWindow(for: app.processIdentifier)
+            .flatMap { accessibilityService.windowID(for: $0) }
+        return "\(app.localizedName ?? "?") pid \(app.processIdentifier) window \(focused.map(String.init) ?? "none")"
     }
 
     func isRunning(_ pid: pid_t) -> Bool {

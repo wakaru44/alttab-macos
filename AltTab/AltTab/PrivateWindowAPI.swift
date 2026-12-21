@@ -108,16 +108,20 @@ final class SkyLightWindowFocus {
                                    postEvent: unsafeBitCast(postEvent, to: PostEventRecordTo.self))
     }
 
-    /// Fronts `windowID` of `pid`; false when the process cannot be found or SkyLight refuses.
-    func focus(windowID: CGWindowID, pid: pid_t) -> Bool {
+    /// Fronts `windowID` of `pid` as alt-tab-macos `Window.focus()` does: PSN, `_SLPSSetFrontProcessWithOptions`
+    /// with `kCPSUserGenerated`, then both make-key event records. Like alt-tab-macos, the SkyLight return codes do
+    /// not gate the sequence (07-08: a non-zero code made AltTab fall back to app activation, which fronts the
+    /// app's other, non-fullscreen window). Returns the result codes, or nil when the process has no PSN.
+    func focus(windowID: CGWindowID, pid: pid_t) -> String? {
         var psn = ProcessSerialNumber()
-        guard getProcess(pid, &psn) == noErr else { return false }
-        guard setFront(&psn, windowID, Self.userGenerated) == 0 else { return false }
-        for record in Self.makeKeyWindowRecords(windowID: windowID) {
+        let status = getProcess(pid, &psn)
+        guard status == noErr else { return nil }
+        let front = setFront(&psn, windowID, Self.userGenerated)
+        let keys = Self.makeKeyWindowRecords(windowID: windowID).map { record -> Int32 in
             var bytes = record
-            _ = postEvent(&psn, &bytes[0])
+            return postEvent(&psn, &bytes[0])
         }
-        return true
+        return "setFront=\(front) makeKey=\(keys)"
     }
 
     /// The two 0xF8-byte event records that make `windowID` key (layout from Hammerspoon issue 370).

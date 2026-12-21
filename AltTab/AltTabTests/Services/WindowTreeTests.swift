@@ -216,6 +216,20 @@ final class WindowTreeTests: XCTestCase {
         XCTAssertNil(tree.apply(.appHidden(10, true)), "other events ask for no rescan")
     }
 
+    // MARK: 07-08 fullscreen re-creates the window under a new ID
+
+    func testFullscreenTransition_newIDConfirmedWithSameElement_oldIDLeavesOnCGEvidence() {
+        let chrome = TreeFacts.element(77)
+        step { $0.apply(.appLaunched(TreeFacts.app(10))) }
+        step { $0.apply(.focused(TreeFacts.ax(8421, pid: 10, element: chrome))) }
+        // Fullscreen transition: CG has the new ID 8518, the same AX element now resolves to it.
+        step { $0.apply(.scanned(TreeFacts.scan([AppScan(app: TreeFacts.app(10),
+                                                          axWindows: [TreeFacts.ax(8518, pid: 10, element: chrome)])],
+                                                cg: [TreeFacts.cg(8518, pid: 10, size: 2056)]))) }
+        XCTAssertNil(tree.windows[8421], "the old ID is gone: CG no longer has it")
+        XCTAssertNotNil(tree.windows[8518]?.membership.element, "the new ID is confirmed, not a candidate")
+    }
+
     // MARK: I11 presentation
 
     func testOrderedWindows_recencyWithMinimizedLast() {

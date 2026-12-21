@@ -6,13 +6,18 @@ import ApplicationServices
 final class WindowSwitcherTests: XCTestCase {
     private var control: RecordingWindowControl!
     private var switcher: WindowSwitcher!
+    private var logged: [String] = []
+    private var later: ManualExecutor!
     private let element = TreeFacts.element(3)
 
     override func setUp() {
         super.setUp()
         control = RecordingWindowControl()
         control.tag(element, "W3")
-        switcher = WindowSwitcher(control: control)
+        logged = []
+        later = ManualExecutor()
+        switcher = WindowSwitcher(control: control, log: { [unowned self] in self.logged.append($0) },
+                                  later: later.executor)
     }
 
     private func window(_ placement: Placement, element: AXUIElement? = nil) -> WindowInfo {
@@ -96,9 +101,11 @@ final class WindowSwitcherTests: XCTestCase {
         XCTAssertFalse(system.raise(TreeFacts.element(1)))
         XCTAssertFalse(system.unhide(-1))
         XCTAssertFalse(system.activate(-1))
-        XCTAssertFalse(system.focusWindow(1, pid: -1), "no process: SkyLight focus refuses")
-        XCTAssertFalse(SystemWindowControl(accessibilityService: MockAccessibilityService(), skyLight: nil)
-            .focusWindow(1, pid: own), "symbols missing: public path")
+        XCTAssertEqual(system.focusWindow(1, pid: -1), .unavailable, "no process, no PSN: public path")
+        XCTAssertEqual(SystemWindowControl(accessibilityService: MockAccessibilityService(), skyLight: nil)
+            .focusWindow(1, pid: own), .unavailable, "symbols missing: public path")
+        XCTAssertNil(system.windowID(of: TreeFacts.element(1)))
+        XCTAssertFalse(system.frontmostDescription().isEmpty)
     }
 
     // MARK: 07-07 SkyLight exact-window focus
@@ -125,6 +132,52 @@ final class WindowSwitcherTests: XCTestCase {
         control.skyLightFocuses = true
         XCTAssertEqual(switcher.switchTo(window(.appHidden, element: element)), .switched)
         XCTAssertEqual(control.log.first, "unhide 10")
+    }
+
+    // MARK: 07-08 fullscreen: SkyLight codes never gate, no activation, stale IDs, switch log
+
+    func testSkyLight_nonZeroResultCodes_stillNoActivation() {
+        // The founder's failure: a non-zero setFront code used to fall back to app activation, which fronted
+        // Chrome's normal window instead of its fullscreen one. Codes are logged, never gate the switch.
+        control.skyLightFocuses = true
+        XCTAssertEqual(switcher.switchTo(window(.elsewhere, element: element)), .switched)
+        XCTAssertFalse(control.log.contains("activate 10"))
+        XCTAssertTrue(logged.first?.contains("skylight setFront=1000 makeKey=[0, 0]") == true, "\(logged)")
+    }
+
+    func testFullscreenReCreatedWindow_focusesTheElementsCurrentID() {
+        control.skyLightFocuses = true
+        control.currentIDs = [(element, 8518)]           // store still says 3; fullscreen re-created it
+        XCTAssertEqual(switcher.switchTo(window(.elsewhere, element: element)), .switched)
+        XCTAssertEqual(control.log, ["focus 8518", "raise W3"])
+        XCTAssertTrue(logged.first?.contains("id 3->8518") == true)
+    }
+
+    func testUnchangedID_isFocusedAsIs() {
+        control.skyLightFocuses = true
+        control.currentIDs = [(element, 3)]
+        _ = switcher.switchTo(window(.onCurrentSpace, element: element))
+        XCTAssertEqual(control.log.first, "focus 3")
+    }
+
+    func testSwitchLog_recordsTargetStepsOutcome_thenFrontmostLater() {
+        control.skyLightFocuses = true
+        let info = WindowInfo(windowID: 3, ownerPID: 10, ownerName: "Chrome", windowTitle: "Doc", bounds: .zero,
+                          placement: .elsewhere, axElement: element)
+        _ = switcher.switchTo(info)
+        XCTAssertEqual(logged, ["switch 3 Chrome placement=elsewhere confirmed: element=cached, "
+                                + "skylight setFront=1000 makeKey=[0, 0], raise=true -> switched"])
+        later.runAll()
+        XCTAssertEqual(logged.last, "switch 3 +300ms frontmost: Front pid 10 window 3")
+    }
+
+    func testSwitchLog_publicPathAndFailures() {
+        _ = switcher.switchTo(window(.onCurrentSpace, element: element))
+        XCTAssertTrue(logged[0].hasSuffix("element=cached, skylight unavailable, raise=true, activate -> switched"),
+                      logged[0])
+        control.running = []
+        _ = switcher.switchTo(window(.elsewhere))
+        XCTAssertTrue(logged[1].contains("candidate: ") && logged[1].contains("appGone"), logged[1])
     }
 
     func testMakeKeyWindowRecords_layout() {

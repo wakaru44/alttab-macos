@@ -241,8 +241,17 @@ missed windows. The hotkey handler never scans: it reads the store under a lock.
 `WindowSwitcher.switchTo(_:) -> SwitchOutcome` (07-03; replaced `WindowActivator`; SkyLight first since 07-07).
 After unhide (`appHidden`) and unminimize (`minimized`, or hidden + minimized), it fronts the exact window by ID
 through SkyLight (`WindowControlling.focusWindow`). This switches Space, fullscreen included, and works for
-candidates that have no element. If that succeeds, it raises the element (when there is one) and returns
-`.switched`. Otherwise it takes the public path below. Switches on `placement`:
+candidates that have no element. If the SkyLight sequence ran, it raises the element (when there is one) and
+returns `.switched`. Only when SkyLight is unavailable does it take the public path below.
+
+07-08 changes:
+- As in alt-tab-macos, SkyLight result codes never gate the switch, and no app activation follows SkyLight.
+  Activation fronted Chrome's normal window instead of its fullscreen one.
+- The target ID is re-read from the element first, because a fullscreen transition re-creates the window under
+  a new ID.
+- Every switch is logged (Debug).
+
+Switches on `placement`:
 1. `appHidden`: `NSRunningApplication.unhide()` first.
 2. Element: the cached `axElement` (confirmed membership; works across Spaces), else look the ID up in the app's
    AX windows (candidates).
