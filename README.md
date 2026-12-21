@@ -14,22 +14,34 @@
   <img src="Screenshots/AltTab1.jpg" alt="AltTab menu bar menu" width="320">
 </p>
 
-macOS Cmd-Tab switches between *applications*. AltTab switches between *windows* — just like Alt-Tab on Windows. Hold Option, tap Tab to see every open window as a thumbnail, cycle through them, and release to switch.
+macOS Cmd-Tab switches between *applications*. AltTab switches between *windows* — just like Alt-Tab on Windows. Hold Option, tap Tab to see the open windows of the current Space, cycle through them, and release to switch.
 
 ## Features
 
-- **Option-Tab** to activate, cycle with Tab, confirm on release
-- **Shift-Tab** / Arrow keys to navigate in reverse
-- **Escape** to cancel without switching
-- Window titles via Accessibility API — works for all apps
-- Optional window thumbnails via ScreenCaptureKit (modern, reliable capture on macOS 14.0+)
-- App icon display with graceful fallback
-- Includes minimized windows
-- MRU (most recently used) ordering with intra-app focus tracking
-- Menu bar utility — no Dock icon, no clutter
-- Launch at Login support (macOS 13+ SMAppService)
-- Zero dependencies — pure Swift + AppKit
-- ~2,000 lines of code, single-purpose, auditable
+- **Option-Tab** opens the switcher, **Tab** cycles forward, releasing Option switches to the highlighted window
+- **Shift-Tab** and the **←** / **→** arrow keys move the highlight backward / forward
+- **Return** confirms, **Escape** cancels without switching
+- Window titles through the Accessibility API, so they work without Screen Recording
+- Window thumbnails through ScreenCaptureKit when Screen Recording is granted; app icons otherwise
+- Includes minimized windows (listed after visible ones, restored on switch)
+- MRU (most recently used) ordering, including switches between windows of the same app
+- Menu bar utility, no Dock icon
+- Launch at Login (`SMAppService`)
+- Zero dependencies: pure Swift + AppKit, about 2,100 lines in 18 files
+
+## Limitations
+
+AltTab is a work in progress. What does not work today, so you are not surprised:
+
+- **Clicking a thumbnail does not switch.** It only moves the highlight; the switch happens when you release Option. (Tracked as Q1 in `.planning/codebase/ARCH-REVIEW.md`.)
+- **Only windows on the current Space are listed.** Windows on other Spaces, in other fullscreen apps, and in hidden (Cmd-H) apps do not appear.
+- **Thumbnails are captured once per window** and not refreshed afterwards.
+- **No preferences.** The hotkey (Option-Tab), appearance and app exclusions are fixed. There is no setting to turn thumbnails on or off: capture is attempted on every open and falls back to icons when Screen Recording is missing.
+- **Hover does not select**, and there are no in-switcher actions (quit, close, minimize, hide).
+- The switcher uses `NSScreen.main`, which with multiple displays is usually the menu-bar screen rather than the one you are working on (not yet verified at runtime), and it shows a single scrolling row.
+- **Ad hoc signing.** Every rebuild looks like a new app to macOS, so permission grants can stop working (see [Permissions](#permissions)).
+
+The full list with code references is in `.planning/codebase/ARCH-REVIEW.md` and `.planning/codebase/CONCERNS.md`.
 
 ## Quick Start
 
@@ -48,6 +60,7 @@ Then grant **Accessibility** permission when prompted (System Settings → Priva
 |-------------|---------|
 | **macOS** | 14.0+ (Sonoma, Sequoia) |
 | **Xcode** | Full install from App Store (not just Command Line Tools) |
+| **SwiftLint** | Only for `make lint` / `make ci` |
 
 <details>
 <summary>First time with Xcode?</summary>
@@ -79,65 +92,107 @@ Installs to `/Applications` — requires sudo.
 sudo ./build.sh install --system
 ```
 
-### Build commands
-
-| Command | Description |
-|---------|-------------|
-| `./build.sh build` | Build only (Release configuration) |
-| `./build.sh install` | Build and install to `~/Applications` |
-| `./build.sh install --system` | Build and install to `/Applications` (sudo) |
-| `./build.sh run` | Build and launch from build directory |
-| `./build.sh clean` | Remove build artifacts |
-| `./build.sh uninstall` | Remove from `~/Applications` |
-| `./build.sh uninstall --system` | Remove from `/Applications` (sudo) |
-
 ## Permissions
-
-On first launch, AltTab will prompt for Accessibility access. Screen Recording is optional.
 
 | Permission | Required | Why |
 |-----------|----------|-----|
-| **Accessibility** | Yes | CGEvent tap for global hotkey detection; AXUIElement for window titles, window management, focus tracking, and unminimize |
-| **Screen Recording** | Optional | Enable via menu to capture window thumbnails using ScreenCaptureKit |
+| **Accessibility** | Yes | CGEvent tap for the global hotkey; AXUIElement for window titles, focus tracking, unminimize and raise |
+| **Screen Recording** | Optional | ScreenCaptureKit window thumbnails. Without it AltTab shows app icons |
 
-Grant in: **System Settings → Privacy & Security → Accessibility** (and optionally **Screen Recording**)
+Grant in **System Settings → Privacy & Security → Accessibility** (and optionally **Screen Recording**). On first launch AltTab prompts for Accessibility and starts the hotkey once it is granted. **Settings…** in the menu bar shows the status; use **Refresh Status** after changing a grant.
 
-> **Note:** Screen Recording permission is **optional**. By default, AltTab displays app icons. Enable "Capture Window Screenshots" in the menu bar to use live thumbnails powered by ScreenCaptureKit (macOS 14.0+).
+> **Note:** Screen Recording is optional and there is no menu switch for it. If it is not granted, thumbnail capture fails quietly and the icon is shown. The Settings "Screen Recording" indicator is not reliable yet and can say "Granted" when it is not.
+
+### Permissions stop working after a rebuild (TCC reset)
+
+Local builds are ad hoc signed, so macOS treats each rebuild as a different app and may keep a stale grant or denial. To start clean:
+
+```bash
+make reset-perms        # kills AltTab, runs tccutil reset for Accessibility and ScreenCapture (com.alttab.app), removes AltTab/build
+```
+
+Then rebuild, relaunch and grant again. If that is not enough, `make reset-perms-deep` also clears the TCC ad hoc signature cache and restarts `tccd` (it asks for sudo). Background: `docs/Lessons learnt.md`. A stable fix needs Developer ID signing, which is not set up yet.
 
 ## Usage
 
 | Shortcut | Action |
 |----------|--------|
-| <kbd>Option</kbd> + <kbd>Tab</kbd> | Open switcher, select next window |
-| <kbd>Tab</kbd> | Cycle forward (while holding Option) |
-| <kbd>Shift</kbd> + <kbd>Tab</kbd> | Cycle backward |
-| <kbd>←</kbd> <kbd>→</kbd> | Navigate left / right |
-| Release <kbd>Option</kbd> | Switch to selected window |
+| <kbd>Option</kbd> + <kbd>Tab</kbd> | Open switcher, highlight the next window |
+| <kbd>Tab</kbd> | Highlight next (while holding Option) |
+| <kbd>Shift</kbd> + <kbd>Tab</kbd> | Highlight previous |
+| <kbd>←</kbd> <kbd>→</kbd> | Highlight previous / next |
+| Release <kbd>Option</kbd> | Switch to the highlighted window |
+| <kbd>Return</kbd> | Confirm |
 | <kbd>Escape</kbd> | Cancel, dismiss switcher |
-| <kbd>Enter</kbd> | Confirm selection |
-| Click thumbnail | Select and switch |
 
 ## How It Works
 
-AltTab installs a **CGEvent tap** at the session level to intercept keyboard events globally. A 3-state machine (idle → active → idle) tracks Option hold/release and Tab presses. The event tap includes retry logic with exponential backoff to handle the case where the Accessibility subsystem isn't ready at login time. Window enumeration combines `CGWindowListCopyWindowInfo` (on-screen windows) with `AXUIElement` queries (minimized windows). Window titles are read via `AXUIElement` (`kAXTitleAttribute`), which only requires Accessibility permission — no Screen Recording needed. MRU order is maintained via `NSWorkspace` activation notifications and per-app `AXObserver` callbacks that track focused-window changes — including intra-app switches like Cmd-\`.
+AltTab installs a **CGEvent tap** at the session level to intercept keyboard events globally. A two-state machine (idle, active) tracks the Option hold and Tab presses; tap creation retries with backoff, and a disabled tap is re-enabled. The tap runs on the main run loop.
 
-The switcher UI is a **non-activating NSPanel** (`.nonactivatingPanel` style mask) so it floats above all windows without stealing focus. By default, app icons are displayed for each window. When "Capture Window Screenshots" is enabled, **ScreenCaptureKit** captures live thumbnails asynchronously on a background queue, with graceful fallback to app icons on failure. Window activation uses `AXUIElement` to raise the specific window and unminimize if needed.
+When the switcher opens, window enumeration combines `CGWindowListCopyWindowInfo` (windows on the current Space) with `AXUIElement` queries (minimized windows). Titles come from `kAXTitleAttribute`, which needs only Accessibility. MRU order is kept by `NSWorkspace` activation notifications and per-app `AXObserver` callbacks, so intra-app switches (for example Cmd-\`) are tracked.
+
+The switcher is a **non-activating NSPanel** that floats above other windows without taking focus. It first shows app icons, then ScreenCaptureKit thumbnails replace them as they are captured in the background. Switching uses `AXUIElement` to unminimize and raise the specific window.
 
 ## Architecture
 
+Lightweight MVVM with constructor-injected services behind protocols. `AppDelegate` is the composition root; `SwitcherViewModel` owns the switcher state; `SwitcherPanel` is bound to it by a closure.
+
 ```
 AltTab/AltTab/
-├── main.swift              # App entry point — wires NSApp delegate manually
-├── AppDelegate.swift       # Lifecycle, menu bar status item, orchestration
-├── HotkeyManager.swift     # CGEvent tap + idle/active state machine
-├── WindowModel.swift       # CGWindowList + AXUIElement enumeration, MRU tracking
-├── WindowCapture.swift     # ScreenCaptureKit thumbnail capture with graceful fallback
-├── SwitcherPanel.swift     # NSPanel overlay with NSVisualEffectView backdrop
-├── ThumbnailView.swift     # Individual window cell (thumbnail + title + app name)
-├── WindowActivator.swift   # AXUIElement window raise / unminimize / focus
-├── PermissionManager.swift # Accessibility & Screen Recording permission checks
-└── PreferencesMenu.swift   # Status bar menu (Launch at Login, Quit)
+├── main.swift                     # Entry point
+├── AppDelegate.swift              # Composition root, hotkey delegate, VM <-> view binding
+├── Protocols.swift                # Seams: AccessibilityProviding, WindowEnumerating, ThumbnailCaching,
+│                                  #   ThumbnailCapturing, MRUTracking, WindowTrackingService
+├── HotkeyManager.swift            # CGEvent tap + idle/active state machine
+├── SwitcherViewModel.swift        # Switcher state: windows, selection, activate/cycle/confirm/cancel
+├── SwitcherPanel.swift            # NSPanel overlay
+├── ThumbnailView.swift            # One window cell
+├── WindowModel.swift              # WindowInfo value type
+├── AccessibilityService.swift     # AX API wrapper
+├── WindowEnumerationService.swift # CGWindowList + AX window listing
+├── MRUTracker.swift               # MRU order
+├── WindowTracker.swift            # NSWorkspace + AXObserver feeding the MRU
+├── WindowActivator.swift          # Unminimize / activate / raise
+├── WindowCapture.swift            # ScreenCaptureKit thumbnails
+├── ThumbnailRepository.swift      # NSCache of thumbnails
+├── PermissionManager.swift        # Accessibility prompt + poll
+├── PreferencesMenu.swift          # Status bar menu
+└── SettingsWindow.swift           # Permissions + login item window
 ```
+
+C4 diagrams (system context, containers, components) are in Structurizr DSL at [`.planning/architecture/workspace.dsl`](.planning/architecture/workspace.dsl); see [`.planning/architecture/README.md`](.planning/architecture/README.md) for the views and how to validate or browse them. Prose: [`.planning/codebase/ARCHITECTURE.md`](.planning/codebase/ARCHITECTURE.md).
+
+## Development
+
+Xcode runs natively on the host; there is no Docker build for a macOS AppKit app.
+
+| Command | Description |
+|---------|-------------|
+| `make build` | Release build. Fails if the build fails |
+| `make build-debug` | Debug build |
+| `make run-debug` | Debug build, relaunch, logs to `/tmp/alttab-debug.log` (`make logs` to tail) |
+| `make test` | Unit tests. Fails if a test fails |
+| `make test-coverage` | Tests with coverage into a result bundle |
+| `make coverage-check` | Print app-target line coverage and fail below 60 %. Currently **fails: 41.48 %** |
+| `make lint` | SwiftLint, strict |
+| `make analyze` | Xcode static analyzer (Release) |
+| `make ci` | Everything CI runs: lint, analyze, test-coverage, coverage-check, build |
+| `make reset-perms` | Reset Accessibility and Screen Recording grants for `com.alttab.app` |
+| `make help` | List all targets |
+
+`make test` and `make build` used to hide failures; they now exit non-zero when something is wrong. `make ci` therefore fails today on the coverage gate until more tests land.
+
+### Build script
+
+| Command | Description |
+|---------|-------------|
+| `./build.sh build` | Build only (Release) |
+| `./build.sh install` | Build and install to `~/Applications` |
+| `./build.sh install --system` | Build and install to `/Applications` (sudo) |
+| `./build.sh run` | Build and launch from the build directory |
+| `./build.sh clean` | Remove build artifacts |
+| `./build.sh uninstall` | Remove from `~/Applications` |
+| `./build.sh uninstall --system` | Remove from `/Applications` (sudo) |
 
 ## Uninstall
 
@@ -153,7 +208,7 @@ Or manually delete `AltTab.app` and remove from Login Items in System Settings.
 1. Fork the repo
 2. Create a feature branch (`git checkout -b feature/my-feature`)
 3. Make your changes
-4. Test: `./build.sh run`
+4. Test: `make test` and `make lint` (or `make ci` for everything CI runs)
 5. Commit and push
 6. Open a Pull Request
 

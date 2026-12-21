@@ -1,197 +1,77 @@
-# Testing Strategy
+# Testing
 
-## Current State: Zero Test Coverage
+**As-built date:** 2026-12-21 · **Branch:** `evolve` @ `fa58334` (test-fix) and `fe78c3a` (CI) · Inputs: `QA-TRIAGE.md`, `FACTCHECK-2026-12-21.md`, test-fix and CI lane reports.
 
-**Critical Finding**: This codebase has **no automated tests**.
+## Current State
 
-### What's Missing
-- ❌ No test files in the project
-- ❌ No test framework configured (no XCTest, Quick, Nimble)
-- ❌ No test targets in Xcode project
-- ❌ No unit tests
-- ❌ No integration tests
-- ❌ No UI tests (XCUITest)
-- ❌ No performance tests
-- ❌ No snapshot tests
-- ❌ No CI/CD test runs
+- **XCTest target `AltTabTests`** (bundle `com.alttab.app.tests`), shared scheme `AltTab`.
+- **60 tests, 0 failures** (was 50 before `fa58334`). All 8 test files are in the target; the orphan root `WindowEnumerationServiceTests.swift` is deleted and its PID test now lives in the Services file.
+- **Coverage:** app-target line coverage is **41.48 % (711/1714 lines)**, below the 60 % gate, so `make coverage-check` and therefore `make ci` fail by design. The earlier "60-80 %" claim for Phase 2 was never backed by a number. Closing the gap is Phase 6 success criterion 7.
+- **No tests exist for:** `HotkeyManager` (state machine welded to `CGEvent`), `SwitcherPanel`, `ThumbnailView`, `PreferencesMenu`, `SettingsWindowController`, `PermissionManager`, `WindowCapture`, `AppDelegate`.
 
-### Project Structure
+## Layout
+
 ```
-AltTab/
-  AltTab/                 # Main app
-    *.swift              # 11 source files
-  AltTab.xcodeproj       # Xcode project (single target)
-  build.sh               # Build script (no test invocation)
-  Makefile              # No 'test' target
-```
-
-**No `AltTabTests/` directory exists.**
-
-## Why This Is Problematic
-
-### High-Risk Areas Without Tests
-
-1. **Hotkey State Machine** (`HotkeyManager.swift`)
-   - 3-state logic: idle → capturing → releasing
-   - Event tap callback bridge (C ↔ Swift)
-   - No tests for state transitions or race conditions
-
-2. **Window Enumeration** (`WindowModel.swift`)
-   - Complex filtering logic (17 of 25 windows filtered out)
-   - AX observer callbacks with `Unmanaged` pointers
-   - MRU (Most Recently Used) ordering bugs (minimized windows prioritized incorrectly)
-
-3. **Permission Management** (`PermissionManager.swift`)
-   - Unreliable permission checks (false negatives)
-   - Expensive polling (`SCShareableContent.current` = 60% CPU)
-   - TCC cache issues with ad-hoc signing
-
-4. **Thumbnail Caching** (`WindowCapture.swift`)
-   - Async capture → cache → UI update flow
-   - Cache hit/miss logic (NSCache eviction)
-   - ScreenCaptureKit async/await error handling
-
-5. **C/Objective-C Bridging**
-   - Event tap callbacks: `@convention(c)` + `Unmanaged` pointers
-   - AX observer callbacks: Manual memory management
-   - Private SPI: `_AXUIElementGetWindow` (undocumented, could break)
-
-### Known Bugs (Untested)
-From `Lessons learnt.md`:
-- Window enumeration filters too aggressive
-- Minimized windows take precedence in MRU ordering
-- Current window sometimes missing from list
-- TCC permission false negatives
-- Screen Recording check causes high CPU usage
-
-**None of these have regression tests.**
-
-## Manual Testing Only
-
-### Current Validation Approach
-1. **Rebuild and run** in Xcode
-2. **Press hotkey** (Cmd+Tab) to invoke switcher
-3. **Visual inspection** of UI
-4. **Check logs** in `/tmp/alttab-debug.log`
-5. **Reset TCC** and rebuild to test permission flow
-
-### Manual Test Checklist (Informal)
-- [ ] Hotkey triggers switcher
-- [ ] Thumbnails load (or degrade to icons)
-- [ ] Switching between windows works
-- [ ] Settings window opens
-- [ ] Permissions show correct state
-- [ ] App quits cleanly
-
-**Problem**: No automation, no regression protection, no CI
-
-## Testing Challenges
-
-### macOS System Integration
-Testing this app is inherently difficult:
-
-1. **Accessibility API**: Requires system permissions
-   - Can't easily mock `AXUIElement` interactions
-   - Tests would need full Accessibility access
-
-2. **ScreenCaptureKit**: Requires Screen Recording permission
-   - `SCScreenshotManager` can't be mocked easily
-   - Tests need real windows to capture
-
-3. **CGEvent Taps**: Require Accessibility permission
-   - Global event monitoring can't run in sandboxed tests
-   - Simulating system-wide hotkeys is complex
-
-4. **TCC Permissions**: Non-deterministic
-   - Permission state varies by environment
-   - Ad-hoc signing makes tests unreliable
-
-5. **WindowServer Integration**: Can't be mocked
-   - `CGWindowListCopyWindowInfo` returns real system state
-   - Tests would see actual running apps
-
-### Potential Testing Strategy (Not Implemented)
-
-**Unit Tests** (Testable without permissions):
-- ✅ Window filtering logic (pure functions)
-- ✅ MRU ordering algorithm
-- ✅ Cache key generation
-- ✅ Hotkey state machine transitions (with mocked callbacks)
-
-**Integration Tests** (Require real system):
-- ⚠️ Accessibility API calls (requires permission)
-- ⚠️ Window enumeration (sees real apps)
-- ⚠️ Thumbnail capture (requires Screen Recording)
-
-**UI Tests** (XCUITest):
-- ⚠️ Switcher panel appearance
-- ⚠️ Settings window interaction
-- ⚠️ Keyboard navigation
-
-**Mock Strategy**:
-- Protocol-based dependency injection for testability
-- Separate business logic from system API calls
-- Stub ScreenCaptureKit/Accessibility responses
-
-**CI Considerations**:
-- GitHub Actions macOS runners have no UI session
-- Can't grant Accessibility/Screen Recording in CI
-- Would need headless test subset (unit tests only)
-
-## Recommendations
-
-### Immediate Priorities
-1. **Add XCTest target** to Xcode project
-2. **Unit test hotkey state machine** (highest risk, pure logic)
-3. **Unit test window filtering** (known bugs here)
-4. **Mock Accessibility API** via protocol abstraction
-5. **Test thumbnail cache logic** (hit/miss/eviction)
-
-### Test Infrastructure
-```
-AltTab/
-  AltTab/              # Existing app code
-  AltTabTests/         # NEW: Unit tests
-    WindowModelTests.swift
-    HotkeyManagerTests.swift
-    WindowCaptureTests.swift
-  AltTabUITests/       # NEW: UI tests (optional)
+AltTab/AltTabTests/
+├── SanityTests.swift                                 1
+├── Helpers/WindowInfoFactory.swift                   builders for WindowInfo
+├── Mocks/                                            MockAccessibilityService (raiseWindowCalls, setMainWindowCalls,
+│                                                       ordered callLog), MockThumbnailCapture (deferCompletion + fireCompletion),
+│                                                       MockMRUTracker, MockThumbnailCache, MockWindowEnumerator, MockWindowTracker
+├── Services/
+│   ├── MRUTrackerTests.swift                         7
+│   ├── WindowEnumerationServiceTests.swift           10  (pure removingWindows / sortedByMRU tests + host-independent invariants)
+│   ├── WindowActivatorTests.swift                    6   (call order, element identity, title fallback, first-window last resort)
+│   └── ThumbnailRepositoryTests.swift                4
+├── ViewModels/SwitcherViewModelTests.swift           22
+└── Integration/
+    ├── EnumerationPipelineTests.swift                3   (mock enumerator, deterministic)
+    └── WindowTrackingIntegrationTests.swift          7   (activation via NSWorkspace.shared.notificationCenter, MRU asserted)
 ```
 
-### Makefile Addition
-```makefile
-test:
-	xcodebuild test -scheme AltTab -destination 'platform=macOS'
-```
+Production seam added by test-fix: `WindowEnumerationService.removingWindows(ownedBy:from:)` and `sortedByMRU(_:mruOrder:)` are static pure functions, so the self-PID filter and "visible before minimized" sort are tested without the real WindowServer.
 
-### CI/CD
-- Run unit tests on every PR (GitHub Actions)
-- Skip integration tests requiring permissions
-- Manual QA for system permission flows
+## Running
 
-## Test Coverage Goals
+All commands run on the host (Xcode is native; this project is exempt from the Docker-first rule, see `CLAUDE.md`).
 
-**Phase 1** (Foundation):
-- [ ] Hotkey state machine: 80%+ coverage
-- [ ] Window filtering: 80%+ coverage
-- [ ] MRU ordering: 100% coverage
-- [ ] Cache logic: 80%+ coverage
+| Command | Does |
+|---------|------|
+| `make test` | `xcodebuild test` (Debug, macOS). Fails on a failing test; it no longer swallows errors. |
+| `make test-coverage` | Same with `-enableCodeCoverage` and a result bundle (`RESULT_BUNDLE`, default `build/coverage.xcresult`). |
+| `make coverage-check` | Prints app-target line coverage from the bundle and fails below `COVERAGE_MIN` (60). `REPORT_ONLY=1` prints without failing. |
+| `make ci` | `lint`, `analyze`, `test-coverage`, `coverage-check`, `build`, in CI order. |
 
-**Phase 2** (Integration):
-- [ ] Mock Accessibility API via protocols
-- [ ] Test window enumeration (mocked)
-- [ ] Test permission checks (mocked TCC responses)
+## QA triage outcome
 
-**Phase 3** (UI):
-- [ ] XCUITest for switcher panel
-- [ ] Settings window interaction tests
-- [ ] Keyboard navigation tests
+`QA-TRIAGE.md` found 10 weak or wrong tests in the old `qa_report.md`; `fa58334` addressed them: tautology and silent-return assertions replaced, the pipeline tests use `MockWindowEnumerator`, the tracking tests post to the right notification center and assert `promoteToFront`, activator tests check order and element identity, the overwrite test asserts the new image, and `SwitcherViewModelTests` covers thumbnail completion and cancel-before-completion. The MRU "non-deterministic" claim was invalid and left as is.
 
-## Current Reality
+Remaining limits:
 
-**Testing Status**: ❌ None
-**Risk Level**: 🔴 High
-**Regression Protection**: ❌ None
-**CI/CD**: ❌ Not configured
+- `testEnumerateWindows_excludesSelfPID` and the bounds / no-duplicate-ID tests still call the real CGWindowList. They assert invariants true on any host (an empty list passes), not host content. Hermetic coverage of the filter and sort is in the pure-function tests.
+- **Open production bug found while testing (Q5):** `WindowTracker.stopTracking()` calls `removeObserver(self)`, but the three workspace observers are block-based and must be removed by token, so they are never removed; after stop, activation still promotes the MRU and the closures leak. A "no promote after stopTracking" test would fail today, so it was not added. Planned in Phase 6 (criterion 6).
 
-**All changes validated manually. No safety net for refactoring.**
+## What can and cannot be tested
+
+| Area | Approach |
+|------|----------|
+| ViewModel, MRU, repository, activator, enumeration logic | Unit tests with protocol mocks (works today). |
+| CGWindowList, `NSRunningApplication`, ScreenCaptureKit calls | No provider protocol yet (ARCH-REVIEW A4): tests either hit the real system or skip those paths. Provider seams are planned (R13). |
+| `HotkeyManager` state machine | Needs a pure `HotkeyStateMachine` extraction (A3, R13). |
+| AXObserver callbacks | Real callbacks need Accessibility; `handleFocusedWindowChanged` is `fileprivate`. The `didActivateApplication` path is testable through `NSWorkspace.shared.notificationCenter`. |
+| UI (panel, settings) | No XCUITest target; verified by hand (see `03-HUMAN-UAT.md`). |
+| TCC-dependent behaviour | Not automatable on CI (no UI session, no grants). Manual only. |
+
+## Manual checks still pending
+
+`.planning/phases/03-quality-assurance/03-HUMAN-UAT.md`: no CPU spike with Settings open, **Refresh Status** works, Option+Tab lists the expected windows (minimized included, own window excluded). Status `partial`, three items pending.
+
+## Next steps
+
+1. Raise app-target coverage from 41.48 % to 60 % (largest untested logic: `HotkeyManager`, `WindowCapture`, `PermissionManager`). Phase 6.
+2. Extract `HotkeyStateMachine` and test every transition (R13). Phase 6.
+3. Fix Q5 (`stopTracking` token removal) and add the "no promote after stop" test. Phase 6.
+
+---
+
+*Testing analysis: 2026-12-21 (as built)*

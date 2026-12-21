@@ -2,16 +2,16 @@
 gsd_state_version: 1.0
 milestone: v1.0
 milestone_name: milestone
-status: ready_to_plan
-stopped_at: Phase 3 complete (human UAT pending); Phase 4 not started
-last_updated: "2026-12-21T00:00:00.000Z"
-last_activity: 2026-04-18
+status: executing
+stopped_at: Phase 6 in progress (core-fix lane); 04-02 and 05-02 blocked
+last_updated: "2026-12-21T16:00:00.000Z"
+last_activity: 2026-12-21
 progress:
-  total_phases: 5
+  total_phases: 6
   completed_phases: 3
-  total_plans: 11
-  completed_plans: 11
-  percent: 60
+  total_plans: 15
+  completed_plans: 13
+  percent: 50
 ---
 
 # Project State
@@ -25,14 +25,14 @@ See: .planning/PROJECT.md (updated 2026-04-16)
 
 ## Current Position
 
-Phase: 4 (Documentation)
-Plan: Not started (no phase directory yet)
-Status: Ready to plan. Phases 1-3 complete (11/11 plans). Phase 3 verification is `human_needed`: 3 manual checks in 03-HUMAN-UAT.md are still pending.
-Last activity: 2026-04-18 (ad hoc commits outside GSD: Makefile fix 43bc633, xcodeproj fix 5543e7e, app icon abd05f7 — the icon work covers part of Phase 5 ASSET-*)
+Phase: 6 (Core Switcher Correctness) — in progress
+Plan: 06-xx being planned/executed by foreman lane core-fix
+Status: Phases 1-3 complete (Phase 3 human UAT pending, 03-HUMAN-UAT.md). Phase 4: 04-01 done, 04-02 (docstrings) waits for Phase 6. Phase 5: 05-01 done (CI, coverage gate red at 41.48% < 60%), 05-02 signing blocked on founder's Apple account.
+Last activity: 2026-12-21 (session pickup after lost history: planning reconciled 8a06af0, CI fe78c3a, hermetic tests fa58334)
 
-Progress: [██████░░░░] 60% (3 of 5 phases)
+Progress: [██████░░░░] 3 of 6 phases complete, 3 in progress
 
-**Next step:** `/gsd-discuss-phase 4` (or `/gsd-plan-phase 4`). Optionally run the 3 UAT checks in `.planning/phases/03-quality-assurance/03-HUMAN-UAT.md` first (`/gsd-verify-work 3`).
+**Next step:** finish Phase 6 (closes coverage gate), then 04-02 docstrings, then 05-02 signing once the founder provides the Developer ID team. Foreman ledger: .planning/foreman/alttab-pickup.md.
 
 ## Performance Metrics
 

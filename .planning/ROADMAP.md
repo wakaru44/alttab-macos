@@ -17,6 +17,7 @@ Decimal phases appear between their surrounding integers in numeric order.
 - [x] **Phase 3: Quality Assurance** - Fix bugs, eliminate violations, achieve zero defects
 - [ ] **Phase 4: Documentation** - Complete architecture diagrams, docstrings, and developer docs
 - [ ] **Phase 5: Build & Assets** - Professional CI/CD pipeline and app icon design
+- [ ] **Phase 6: Core Switcher Correctness** - Fix what is broken in the core loop (ARCH-REVIEW P0: R1-R4, R13) and reach 60% coverage
 
 ## Phase Details
 
@@ -86,10 +87,11 @@ Plans:
   3. Complex logic sections have rationale comments explaining WHY decisions were made
   4. README.md exists with project overview, build instructions, permissions setup, and architecture summary
   5. .planning/architecture/ directory contains up-to-date architecture documentation
-**Plans**: TBD
+**Plans**: 2 plans
 
 Plans:
-- [ ] 04-01: TBD during planning
+- [x] 04-01: C4 workspace, as-built codebase docs, honest README, requirements traceability
+- [ ] 04-02: Docstrings + rationale comments (blocked: runs after Phase 6)
 
 ### Phase 5: Build & Assets
 **Goal**: Production-ready build configurations, CI pipeline, and professional app icon
@@ -101,20 +103,36 @@ Plans:
   3. CI pipeline runs SwiftLint and static analysis automatically
   4. Professional app icon (512x512 base with all sizes) integrated into Assets.xcassets
   5. App builds and runs correctly with new icon visible in Finder and Applications folder
-**Plans**: TBD
+**Plans**: 2 plans
 
 Plans:
-- [ ] 05-01: TBD during planning
+- [x] 05-01: Build configs, GitHub Actions CI, coverage gate, icon Contents.json
+- [ ] 05-02: Developer ID signing + notarization (blocked: founder's Apple account)
+
+### Phase 6: Core Switcher Correctness
+**Goal**: The core loop works as users expect: click to switch, fresh thumbnails, no stale sessions, no main-thread stalls from hung apps
+**Depends on**: Phase 5 (CI gate)
+**Source**: .planning/codebase/ARCH-REVIEW.md §4 (Q1-Q5, Q9, Q10, P1) and §6 (R1-R4, R13)
+**Success Criteria** (what must be TRUE):
+  1. Clicking a thumbnail activates that window (R1)
+  2. A completion from an older switcher session never changes the current one (R2)
+  3. Thumbnails refresh on every open; closed windows are evicted (R3)
+  4. A hung app cannot block the switcher: AX messaging timeout set, enumeration off the tap path (R4)
+  5. Hotkey state machine extracted and every transition unit-tested (R13)
+  6. WindowTracker observers removed by token; AX observers re-armed after the Accessibility grant (Q4, Q5)
+  7. make ci green, including app line coverage >= 60%
+**Plans**: TBD
 
 ## Progress
 
 **Execution Order:**
-Phases execute in numeric order: 1 → 2 → 3 → 4 → 5
+Phases execute in numeric order: 1 → 2 → 3 → 4 → 5 → 6 (04-02 docstrings run after 6, since 6 rewrites the code they document)
 
 | Phase | Plans Complete | Status | Completed |
 |-------|----------------|--------|-----------|
 | 1. Architecture Foundation | 4/4 | Complete | 2026-04-07 |
 | 2. Testing Infrastructure | 4/4 | Complete | 2026-04-07 |
 | 3. Quality Assurance | 3/3 | Complete (3 manual UAT checks pending) | 2026-04-16 |
-| 4. Documentation | 0/TBD | Not started | - |
-| 5. Build & Assets | 0/TBD | Not started (icon ASSET-01/03/04 done ad hoc in abd05f7) | - |
+| 4. Documentation | 1/2 | 04-01 done; 04-02 docstrings after Phase 6 | - |
+| 5. Build & Assets | 1/2 | 05-01 done (fe78c3a); 05-02 signing blocked on founder | - |
+| 6. Core Switcher Correctness | 0/TBD | In progress | - |
