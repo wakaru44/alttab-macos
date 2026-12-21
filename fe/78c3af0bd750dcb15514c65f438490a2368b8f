@@ -1,0 +1,34 @@
+.planning/phases/05-build-assets/05-02-PLAN.md
+  s_1a82289503638e::t_7056aac1e80b2d 1-51
+.github/scripts/coverage_check.py
+  s_1a82289503638e::t_dfb958c3726a13 1-47
+.github/workflows/ci.yml
+  s_1a82289503638e::t_78c73fde6cff8d 1-47
+AltTab/AltTab/Assets.xcassets/AppIcon.appiconset/Contents.json
+  s_1a82289503638e::t_dfb958c3726a13 1-15
+.planning/phases/05-build-assets/05-01-PLAN.md
+  s_1a82289503638e::t_7056aac1e80b2d 1-96
+.planning/phases/05-build-assets/05-01-SUMMARY.md
+  s_1a82289503638e::t_7056aac1e80b2d 1-42
+AltTab/AltTab.xcodeproj/project.pbxproj
+  s_1a82289503638e::t_5c13cf511c0bc2 517,551
+Makefile
+  s_1a82289503638e::t_1e1c9b83960e25 1-17,41-43,48-50,52,54,56-60,62-67,73-74,102-103
+  s_1a82289503638e::t_b4352d1b55255f 44,55,61
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "fe78c3af0bd750dcb15514c65f438490a2368b8f",
+  "prompts": {},
+  "sessions": {
+    "s_1a82289503638e": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "c9adf635-b50d-418c-8044-163985675887",
+        "model": "claude-sonnet-5-5"
+      },
+      "human_author": "Wakaru Himura <wakaru44@gmail.com>"
+    }
+  }
+}
