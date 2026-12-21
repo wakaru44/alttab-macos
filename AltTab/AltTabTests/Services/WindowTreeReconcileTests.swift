@@ -63,10 +63,74 @@ final class WindowTreeReconcileTests: XCTestCase {
         XCTAssertEqual(tree.recency, [2], "a closed window is groomed out")
     }
 
-    func testKnownWindow_onScreenButNotInAX_isRemoved() {
-        apply(TreeFacts.scan([appScan(10, [TreeFacts.ax(1, pid: 10)])], cg: [TreeFacts.cg(1, pid: 10)]))
+    func testKnownCandidate_onScreenButNotInAX_isRemoved() {
+        apply(TreeFacts.scan([appScan(10, nil)], cg: [TreeFacts.cg(1, pid: 10)]))   // admitted while AX failed
+        XCTAssertEqual(tree.recency, [1])
         apply(TreeFacts.scan([appScan(10, [])], cg: [TreeFacts.cg(1, pid: 10, onScreen: true)]))
-        XCTAssertTrue(tree.windows.isEmpty, "on the current Space and not an AX window: not a window")
+        XCTAssertTrue(tree.windows.isEmpty, "never confirmed, on the current Space and not an AX window: not a window")
+    }
+
+    // MARK: 07-05 founder UAT H1: other-Space windows vanished after a Space switch
+
+    func testSpaceSwitch_windowsOfTheSpaceJustLeft_stayListed() {
+        // Space 1: T1 (TextEdit) and S1 (Safari) confirmed by AX, on screen.
+        apply(TreeFacts.scan([appScan(10, [TreeFacts.ax(1, pid: 10)]), appScan(20, [TreeFacts.ax(2, pid: 20)])],
+                             cg: [TreeFacts.cg(1, pid: 10), TreeFacts.cg(2, pid: 20)]))
+        // Switch to Space 2 (T2 of TextEdit there). The activeSpaceDidChange scan sees AX already on Space 2,
+        // while CG still reports T1 and S1 on screen (transition not settled).
+        apply(TreeFacts.scan([appScan(10, [TreeFacts.ax(3, pid: 10)]), appScan(20, [])],
+                             cg: [TreeFacts.cg(3, pid: 10), TreeFacts.cg(1, pid: 10, onScreen: true),
+                                  TreeFacts.cg(2, pid: 20, onScreen: true)]))
+        XCTAssertEqual(Set(tree.recency), [1, 2, 3], "confirmed windows die only when CG no longer has them")
+        // Transition settled: T1 and S1 are off screen now.
+        apply(TreeFacts.scan([appScan(10, [TreeFacts.ax(3, pid: 10)]), appScan(20, [])],
+                             cg: [TreeFacts.cg(3, pid: 10), TreeFacts.cg(1, pid: 10, onScreen: false),
+                                  TreeFacts.cg(2, pid: 20, onScreen: false)]))
+        XCTAssertEqual(Set(tree.recency), [1, 2, 3])
+        XCTAssertEqual(tree.placement(of: 1), .elsewhere)
+        XCTAssertEqual(tree.placement(of: 2), .elsewhere)
+    }
+
+    func testConfirmedWindow_closed_isRemovedWhenCGDropsIt() {
+        apply(TreeFacts.scan([appScan(10, [TreeFacts.ax(1, pid: 10)])], cg: [TreeFacts.cg(1, pid: 10)]))
+        apply(TreeFacts.scan([appScan(10, [])], cg: [TreeFacts.cg(50, pid: 99)]))
+        XCTAssertTrue(tree.windows.isEmpty)
+    }
+
+    // MARK: 07-05 noise: untitled helper surfaces
+
+    func testUntitledCandidate_isRejected_whenNamesAreAvailable() {
+        // Screen Recording granted: CG names real windows. Many apps also keep an untitled 500x500 off-screen
+        // surface; it is not a user window.
+        apply(TreeFacts.scan([appScan(10, [])], cg: [
+            TreeFacts.cg(1, pid: 10, onScreen: false, size: 500, title: ""),
+            TreeFacts.cg(2, pid: 10, onScreen: false, title: "Project Manager")
+        ]))
+        XCTAssertEqual(tree.recency, [2])
+    }
+
+    func testUntitledCandidate_isAdmitted_withoutScreenRecording() {
+        // No names anywhere (Screen Recording not granted): a title says nothing, keep the size rule only.
+        apply(TreeFacts.scan([appScan(10, [])], cg: [TreeFacts.cg(1, pid: 10, onScreen: false)]))
+        XCTAssertEqual(tree.recency, [1])
+    }
+
+    func testUntitledConfirmedWindow_isNotFilteredByTitle() {
+        apply(TreeFacts.scan([appScan(10, [TreeFacts.ax(1, pid: 10, title: "")])],
+                             cg: [TreeFacts.cg(1, pid: 10), TreeFacts.cg(9, pid: 20, title: "named")]))
+        XCTAssertEqual(tree.recency, [1], "the title rule is for CG-only candidates")
+    }
+
+    func testCandidateRejection_reasons() {
+        let reject = { (row: CGWindowFact) in
+            WindowTree.candidateRejection(row, axAnswered: true, namesAvailable: true)
+        }
+        XCTAssertEqual(reject(TreeFacts.cg(1, pid: 10, onScreen: false, layer: 3, title: "x")), "layer 3")
+        XCTAssertEqual(reject(TreeFacts.cg(1, pid: 10, onScreen: false, size: 50, title: "x")), "small")
+        XCTAssertEqual(reject(TreeFacts.cg(1, pid: 10, onScreen: false, alpha: 0, title: "x")), "transparent")
+        XCTAssertEqual(reject(TreeFacts.cg(1, pid: 10, onScreen: true, title: "x")), "on screen but not an AX window")
+        XCTAssertEqual(reject(TreeFacts.cg(1, pid: 10, onScreen: false)), "untitled while names are available")
+        XCTAssertNil(reject(TreeFacts.cg(1, pid: 10, onScreen: false, title: "x")))
     }
 
     func testAXListedWindow_isKeptEvenWithoutCGRow() {

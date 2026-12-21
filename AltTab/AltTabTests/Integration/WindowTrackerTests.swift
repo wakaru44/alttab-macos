@@ -38,11 +38,12 @@ final class WindowTrackerTests: XCTestCase {
 
     private func make(worker: @escaping WorkExecutor = Executors.immediate,
                       liveness: @escaping WorkExecutor = Executors.immediate,
+                      settle: @escaping WorkExecutor = Executors.immediate,
                       center: NotificationCenter? = nil) -> WindowTracker {
         WindowTracker(accessibilityService: MockAccessibilityService(), store: store, registrar: registrar,
                       facts: facts, runningAppPIDs: { [unowned self] in self.pids },
                       notificationCenter: center ?? self.center,
-                      worker: worker, liveness: liveness, main: Executors.immediate)
+                      worker: worker, liveness: liveness, settle: settle, main: Executors.immediate)
     }
 
     private var order: [CGWindowID] { store.snapshot.recency }
@@ -81,6 +82,36 @@ final class WindowTrackerTests: XCTestCase {
         tracker.accessibilityGranted()
         XCTAssertEqual(tracker.observedPIDs, [4001, 4002])
         XCTAssertEqual(Set(order), [1, 2, 3])
+    }
+
+    func testStartThenGrant_listsOtherSpaceWindowOfRegularApp() {
+        // Founder H1 sequence: AltTab starts untrusted (AX fails), then Accessibility is granted.
+        // Window 8 of the editor sits on another Space: never on screen, never listed by AX.
+        facts.failing = [4001, 4002]
+        facts.cg = [TreeFacts.cg(1, pid: 4001), TreeFacts.cg(8, pid: 4001, onScreen: false)]
+        tracker.startTracking()
+        XCTAssertTrue(order.contains(8), "admitted as a candidate before the grant")
+
+        facts.failing = []
+        facts.ax = [4001: [TreeFacts.ax(1, pid: 4001)], 4002: []]
+        tracker.accessibilityGranted()
+        XCTAssertEqual(Set(order), [1, 8])
+        XCTAssertEqual(store.orderedWindows().first { $0.windowID == 8 }?.placement, .elsewhere)
+    }
+
+    func testSpaceChange_rescansOnceMoreAfterTheTransitionSettles() {
+        let settle = ManualExecutor()
+        tracker = make(settle: settle.executor)
+        tracker.startTracking()
+        // Candidate 8 (never confirmed) is still reported on screen during the transition: not admitted yet.
+        facts.cg = [TreeFacts.cg(1, pid: 4001), TreeFacts.cg(2, pid: 4001), TreeFacts.cg(3, pid: 4002),
+                    TreeFacts.cg(8, pid: 4001, onScreen: true)]
+        post(NSWorkspace.activeSpaceDidChangeNotification, app: nil)
+        XCTAssertFalse(order.contains(8))
+        facts.cg = [TreeFacts.cg(1, pid: 4001), TreeFacts.cg(2, pid: 4001), TreeFacts.cg(3, pid: 4002),
+                    TreeFacts.cg(8, pid: 4001, onScreen: false)]
+        settle.runAll()
+        XCTAssertTrue(order.contains(8), "the settle scan admits it")
     }
 
     func testGrant_beforeStart_doesNothing() {

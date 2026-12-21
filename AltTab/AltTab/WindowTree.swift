@@ -225,20 +225,25 @@ struct WindowTree {
 
     // MARK: Reconciliation
 
-    /// Grooms the tree against a scan (07-CONTEXT §6). For each scanned app:
-    /// 1. AX-listed windows are upserted (AX proves membership and liveness);
-    /// 2. known windows AX does not list are kept iff CG still has them and they are not on screen while AX
-    ///    answered (on screen and not in AX = not a window);
-    /// 3. CG-only windows never seen are added as candidates iff they pass the candidate filter;
-    /// 4. when AX failed, known windows alive in CG are kept and candidates need not be off screen.
-    /// A full scan also removes apps that are no longer running. Survivors keep their relative order; new
-    /// windows are appended in CG z-order (front to back).
     /// Liveness pass. An empty set is a failed call, never "everything died": ignored.
     private mutating func keepOnly(alive ids: Set<CGWindowID>) {
         guard !ids.isEmpty else { return }
         for id in windows.keys where !ids.contains(id) { removeWindow(id: id) }
     }
 
+    /// Grooms the tree against a scan (07-CONTEXT §6). For each scanned app:
+    /// 1. AX-listed windows are upserted (AX proves membership and liveness);
+    /// 2. known windows AX does not list are kept while CG still has them. A confirmed window (AX vouched for it
+    ///    once) dies only when CG no longer has it. A candidate that is on screen while AX answered without it is
+    ///    not a window and is dropped;
+    /// 3. CG-only windows never seen are added as candidates iff they pass the candidate filter;
+    /// 4. when AX failed, known windows alive in CG are kept and candidates need not be off screen.
+    /// A full scan also removes apps that are no longer running. Survivors keep their relative order; new
+    /// windows are appended in CG z-order (front to back).
+    ///
+    /// Why confirmed windows ignore the on-screen flag (07-05): right after a Space switch, AX already lists only
+    /// the new Space while CG can still report the windows of the Space just left as on screen. Dropping them
+    /// then lost every window of the previous Space until the next scan.
     private mutating func reconcile(_ scan: SystemScan) {
         // An empty CG list means the window-server call failed (there are always windows): ignore the scan,
         // or it would drop every window AX cannot see right now (other Spaces, hidden apps).
@@ -254,7 +259,8 @@ struct WindowTree {
         }
         for appScan in scan.apps where appScan.app.pid != excludedPID {
             addApp(appScan.app)
-            added += reconcile(appScan, cgByID: cgByID, cgWindows: scan.cgWindows)
+            added += reconcile(appScan, cgByID: cgByID, cgWindows: scan.cgWindows,
+                               namesAvailable: Self.namesAvailable(in: scan.cgWindows))
         }
 
         // Newly seen windows were appended in scan order; reorder just that tail by CG z-order.
@@ -267,7 +273,7 @@ struct WindowTree {
 
     /// Reconciles one app; returns the IDs it added.
     private mutating func reconcile(_ scan: AppScan, cgByID: [CGWindowID: CGWindowFact],
-                                    cgWindows: [CGWindowFact]) -> [CGWindowID] {
+                                    cgWindows: [CGWindowFact], namesAvailable: Bool) -> [CGWindowID] {
         let pid = scan.app.pid
         let axAnswered = scan.axWindows != nil
         // AX also lists panels and palettes; a window the window server puts on another layer is not switchable.
@@ -283,13 +289,11 @@ struct WindowTree {
             if isNew, windows[fact.id] != nil { added.append(fact.id) }
         }
 
-        for id in children(of: pid) where !axIDs.contains(id) {
-            let alive = cgByID[id].map { !(axAnswered && $0.isOnScreen) } ?? false
-            if !alive { removeWindow(id: id) }
-        }
+        dropUnlisted(of: pid, axIDs: axIDs, axAnswered: axAnswered, cgByID: cgByID)
 
         for row in cgWindows where row.pid == pid && windows[row.id] == nil && !axIDs.contains(row.id) {
-            guard Self.isCandidate(row, axAnswered: axAnswered) else { continue }
+            guard Self.candidateRejection(row, axAnswered: axAnswered, namesAvailable: namesAvailable) == nil
+            else { continue }
             windows[row.id] = WindowNode(id: row.id, pid: pid, title: row.title, membership: .candidate,
                                          state: row.isOnScreen ? .onCurrentSpace : .elsewhere, bounds: row.bounds)
             recency.append(row.id)
@@ -307,11 +311,31 @@ struct WindowTree {
         return added
     }
 
-    /// Whether a CG row AltTab has never seen in AX looks like a real window (07-CONTEXT §4).
-    static func isCandidate(_ row: CGWindowFact, axAnswered: Bool) -> Bool {
-        row.layer == 0
-            && row.bounds.width >= minimumCandidateSide && row.bounds.height >= minimumCandidateSide
-            && row.alpha > 0
-            && !(axAnswered && row.isOnScreen)
+    /// Rule 2 of `reconcile`: known windows AX does not list die when CG no longer has them; a never-confirmed
+    /// candidate also dies when it is on screen while AX answered without it.
+    private mutating func dropUnlisted(of pid: pid_t, axIDs: Set<CGWindowID>, axAnswered: Bool,
+                                       cgByID: [CGWindowID: CGWindowFact]) {
+        for id in children(of: pid) where !axIDs.contains(id) {
+            guard let row = cgByID[id] else { removeWindow(id: id); continue }
+            let isCandidate = windows[id]?.membership.element == nil
+            if isCandidate && axAnswered && row.isOnScreen { removeWindow(id: id) }
+        }
+    }
+
+    /// Why a CG row AltTab has never seen in AX is not taken for a real window, or nil when it is admitted
+    /// (07-CONTEXT §4). `namesAvailable`: the scan carries window names (Screen Recording granted), so an untitled
+    /// row is an app's helper surface (e.g. the 500×500 off-screen windows many apps keep), not a user window.
+    static func candidateRejection(_ row: CGWindowFact, axAnswered: Bool, namesAvailable: Bool) -> String? {
+        if row.layer != 0 { return "layer \(row.layer)" }
+        if row.bounds.width < minimumCandidateSide || row.bounds.height < minimumCandidateSide { return "small" }
+        if row.alpha <= 0 { return "transparent" }
+        if axAnswered && row.isOnScreen { return "on screen but not an AX window" }
+        if namesAvailable && row.title.isEmpty { return "untitled while names are available" }
+        return nil
+    }
+
+    /// Whether CG returned window names at all (it strips them without Screen Recording).
+    static func namesAvailable(in rows: [CGWindowFact]) -> Bool {
+        rows.contains { !$0.title.isEmpty }
     }
 }

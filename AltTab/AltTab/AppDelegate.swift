@@ -26,6 +26,7 @@ class AppDelegate: NSObject, NSApplicationDelegate {
     private var windowCapture: WindowCapture!
     private var windowSwitcher: WindowSwitcher!
     private var windowStore: WindowStore!
+    private var windowFacts: SystemWindowFacts!
     private var windowTracker: WindowTracker!
     private var switcherViewModel: SwitcherViewModel!
     private var switcherController: SwitcherController!
@@ -60,9 +61,11 @@ class AppDelegate: NSObject, NSApplicationDelegate {
         windowStore = WindowStore()
         // The store, not each switcher open, tells the thumbnail module which windows died.
         windowStore.onWindowsRemoved = { [weak self] ids in self?.windowCapture.forget(windowIDs: ids) }
+        windowFacts = SystemWindowFacts(accessibilityService: accessibilityService)
         windowTracker = WindowTracker(
             accessibilityService: accessibilityService,
-            store: windowStore
+            store: windowStore,
+            facts: windowFacts
         )
         windowTracker.startTracking()
 
@@ -71,7 +74,7 @@ class AppDelegate: NSObject, NSApplicationDelegate {
             store: windowStore,
             thumbnailCapture: windowCapture,
             switcher: windowSwitcher,
-            onOpen: { [weak self] in self?.windowTracker.refreshLiveness() }
+            onOpen: { [weak self] in self?.switcherOpened() }
         )
 
         hotkeyManager = HotkeyManager()
@@ -101,6 +104,14 @@ class AppDelegate: NSObject, NSApplicationDelegate {
     private func accessibilityDidBecomeAvailable() {
         hotkeyManager.start()
         windowTracker.accessibilityGranted()
+    }
+
+    /// Every switcher open: liveness pass; in Debug builds also the store dump (`/tmp/alttab-store.json`).
+    private func switcherOpened() {
+        windowTracker.refreshLiveness()
+        #if DEBUG
+        WindowDiagnostics.dump(store: windowStore, facts: windowFacts)
+        #endif
     }
 
     // MARK: - Status Bar

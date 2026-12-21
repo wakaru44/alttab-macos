@@ -25,6 +25,7 @@ Desktop & Dock → "When switching to an application, switch to a Space with ope
 | H12 | Quick taps | Tap Option+Tab and release twice, quickly | A→B→A: you end on the window you started on | — | C2 regression |
 | H13 | App launched after AltTab | Launch a new app, open two windows, switch between them with Cmd+\`, press Option+Tab | The last-focused window of that app is first after the current one | — | Criterion 2 |
 | H14 | Thumbnails per placement | Open the switcher on Desktop 1 | Current-Space windows get fresh thumbnails. Windows on other Spaces or of hidden apps keep their last image, or show the app icon. Nothing flickers or captures blank images | — | Q8 |
+| H16 | Store dump (Debug build) | After H1, read `/tmp/alttab-store.json` | Every real window on any Space has `"inStore": true`; rows with `"inStore": false` are helper surfaces, each with a `candidateRejection` reason | Send the file to the lane | 07-05 |
 | H15 | Hung app | `kill -STOP <pid>` a test app, switch apps with Cmd+Tab a few times, press Option+Tab, then `kill -CONT <pid>` | The switcher opens at once (memory read). The hung app's windows may have stale titles | — | 06 regression |
 
 Phase 6 rows still open (`06-HUMAN-UAT.md`) are partly superseded. Rows 2, 13 and 14 there (pending, quick and

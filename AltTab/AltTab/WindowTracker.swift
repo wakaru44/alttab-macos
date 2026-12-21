@@ -21,6 +21,7 @@ final class WindowTracker: WindowTrackingService {
     private let notificationCenter: NotificationCenter
     private let worker: WorkExecutor
     private let liveness: WorkExecutor
+    private let settle: WorkExecutor
     private let main: WorkExecutor
 
     private var workspaceTokens: [NSObjectProtocol] = []
@@ -37,6 +38,8 @@ final class WindowTracker: WindowTrackingService {
     ///   - notificationCenter: Where workspace notifications are observed (injectable for tests).
     ///   - worker: Runs AX IPC off main (serial `axQueue` by default).
     ///   - liveness: Runs the CG liveness pass (a utility queue by default: never queued behind AX IPC).
+    ///   - settle: Runs the follow-up scan after a Space change or wake, once the transition has settled
+    ///     (main, 1 s later by default). One shot per event, not a timer.
     ///   - main: Runs store sends on main.
     init(accessibilityService: AccessibilityProviding,
          store: WindowStoring,
@@ -46,6 +49,7 @@ final class WindowTracker: WindowTrackingService {
          notificationCenter: NotificationCenter = NSWorkspace.shared.notificationCenter,
          worker: @escaping WorkExecutor = { WindowTracker.axQueue.async(execute: $0) },
          liveness: @escaping WorkExecutor = { DispatchQueue.global(qos: .utility).async(execute: $0) },
+         settle: @escaping WorkExecutor = { DispatchQueue.main.asyncAfter(deadline: .now() + 1, execute: $0) },
          main: @escaping WorkExecutor = { DispatchQueue.main.async(execute: $0) }) {
         self.store = store
         self.facts = facts ?? SystemWindowFacts(accessibilityService: accessibilityService)
@@ -56,6 +60,7 @@ final class WindowTracker: WindowTrackingService {
         self.notificationCenter = notificationCenter
         self.worker = worker
         self.liveness = liveness
+        self.settle = settle
         self.main = main
         observers.onNotification = { [weak self] kind, element, pid in
             self?.handle(kind, element: element, pid: pid)
@@ -138,9 +143,11 @@ final class WindowTracker: WindowTrackingService {
         observe(NSWorkspace.didUnhideApplicationNotification) { tracker, app in
             tracker.appHidden(pid: app.processIdentifier, false)
         }
-        // Space changes and wake have no app: AX now sees a different set of windows, so groom everything.
+        // Space changes and wake have no app: AX now sees a different set of windows, so groom everything, and
+        // once more after the transition settles (CG can report the windows of the Space just left as on screen
+        // for a moment, which keeps never-confirmed candidates out of the first scan).
         for name in [NSWorkspace.activeSpaceDidChangeNotification, NSWorkspace.didWakeNotification] {
-            let rescan: (Notification) -> Void = { [weak self] _ in self?.scan(pids: nil) }
+            let rescan: (Notification) -> Void = { [weak self] _ in self?.spaceOrWakeChanged() }
             workspaceTokens.append(notificationCenter.addObserver(forName: name, object: nil, queue: .main,
                                                                   using: rescan))
         }
@@ -159,6 +166,12 @@ final class WindowTracker: WindowTrackingService {
     }
 
     // MARK: - Events (internal for tests)
+
+    /// Active Space changed or the system woke: scan now and again after the transition settles.
+    func spaceOrWakeChanged() {
+        scan(pids: nil)
+        settle { [weak self] in self?.scan(pids: nil) }
+    }
 
     /// Fronts the app's focused window; also arms its AX observer if an earlier attempt failed
     /// (apps that just launched often reject AX registration until they finish launching).

@@ -62,6 +62,8 @@
 		62003E6FB6E9F03E028BEF4E /* WindowSwitcher.swift in Sources */ = {isa = PBXBuildFile; fileRef = B92CAB850C6C164CD453E5BD /* WindowSwitcher.swift */; };
 		E9E72F433DF3010744692AFC /* WindowSwitchDoubles.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1DCE8DC2C99E442CF3E14857 /* WindowSwitchDoubles.swift */; };
 		AD3DF3253BB6832F158D57B8 /* WindowSwitcherTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = C1091E724F00F4C3820802C4 /* WindowSwitcherTests.swift */; };
+		A0F451135E4445AE9101B390 /* WindowDiagnostics.swift in Sources */ = {isa = PBXBuildFile; fileRef = E3F86935D9B2014076D1DAD1 /* WindowDiagnostics.swift */; };
+		B571CAF8073C0389B6B4D98D /* WindowDiagnosticsTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 00E7273BF37900954C32EA01 /* WindowDiagnosticsTests.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -135,6 +137,8 @@
 		B92CAB850C6C164CD453E5BD /* WindowSwitcher.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WindowSwitcher.swift; sourceTree = "<group>"; };
 		1DCE8DC2C99E442CF3E14857 /* WindowSwitchDoubles.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WindowSwitchDoubles.swift; sourceTree = "<group>"; };
 		C1091E724F00F4C3820802C4 /* WindowSwitcherTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WindowSwitcherTests.swift; sourceTree = "<group>"; };
+		E3F86935D9B2014076D1DAD1 /* WindowDiagnostics.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WindowDiagnostics.swift; sourceTree = "<group>"; };
+		00E7273BF37900954C32EA01 /* WindowDiagnosticsTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WindowDiagnosticsTests.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -191,6 +195,7 @@
 		A50000020000000000000002 /* AltTab */ = {
 			isa = PBXGroup;
 			children = (
+				E3F86935D9B2014076D1DAD1 /* WindowDiagnostics.swift */,
 				B92CAB850C6C164CD453E5BD /* WindowSwitcher.swift */,
 				55797CDA8A96323E29FBB3E4 /* WindowStore.swift */,
 				5C1FEF27CD2C1020933BF885 /* AppObservers.swift */,
@@ -270,6 +275,7 @@
 		SERVICESGROUP0001 /* Services */ = {
 			isa = PBXGroup;
 			children = (
+				00E7273BF37900954C32EA01 /* WindowDiagnosticsTests.swift */,
 				C1091E724F00F4C3820802C4 /* WindowSwitcherTests.swift */,
 				30FC063E60178522613C2DFC /* WindowStoreTests.swift */,
 				DC21F01804F50DCB2D949724 /* WindowFactsTests.swift */,
@@ -405,6 +411,7 @@
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				A0F451135E4445AE9101B390 /* WindowDiagnostics.swift in Sources */,
 				62003E6FB6E9F03E028BEF4E /* WindowSwitcher.swift in Sources */,
 				332536922642C926527153EF /* WindowStore.swift in Sources */,
 				0D8BA0A3626AB77FAA09744E /* AppObservers.swift in Sources */,
@@ -436,6 +443,7 @@
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				B571CAF8073C0389B6B4D98D /* WindowDiagnosticsTests.swift in Sources */,
 				AD3DF3253BB6832F158D57B8 /* WindowSwitcherTests.swift in Sources */,
 				E9E72F433DF3010744692AFC /* WindowSwitchDoubles.swift in Sources */,
 				18C86035BA94B3E35BE3A0E6 /* WindowStoreTests.swift in Sources */,

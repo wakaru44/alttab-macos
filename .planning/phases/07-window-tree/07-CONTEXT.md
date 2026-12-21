@@ -180,9 +180,12 @@ fire on the window element (destroyed, on some apps) are covered by reconciliati
 `WindowTree.apply(.scanned(scan))` is a pure function of (tree, scan). For each scanned app:
 
 1. An AX-listed window whose ID resolves is upserted (confirmed). Membership and liveness proven by AX.
-2. A window already in the tree but not AX-listed now is kept iff its ID is in the CG `.optionAll` list
-   **and** it is not on screen while the app's AX scan succeeded. Otherwise removed.
-3. A CG-only window never seen is added as `.candidate` iff it passes the candidate filter (§4).
+2. A window already in the tree but not AX-listed now is kept while its ID is in the CG `.optionAll` list.
+   A confirmed window dies only when CG drops it. A `.candidate` is also dropped when it is on screen while AX
+   answered without it. (07-05: the on-screen rule used to apply to confirmed windows too, which deleted the
+   windows of the Space just left on every Space switch; founder UAT H1.)
+3. A CG-only window never seen is added as `.candidate` iff it passes the candidate filter (§4); when CG returns
+   window names (Screen Recording granted), it also needs a title (07-05: drops untitled helper surfaces).
 4. If the app's AX scan failed (`axWindows == nil`), its known windows are kept iff alive in CG, and
    candidates are admitted without the on-screen rule (AX cannot vote).
 
