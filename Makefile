@@ -9,6 +9,13 @@ COVERAGE_MIN ?= 60
 RESULT_PATH = $(if $(filter /%,$(RESULT_BUNDLE)),,AltTab/)$(RESULT_BUNDLE)
 COVERAGE_TARGET ?= AltTab.app
 XCODEBUILD := xcodebuild -project AltTab.xcodeproj -scheme AltTab -derivedDataPath $(DERIVED_DATA)
+# App builds are signed with the local self-signed identity when it is in the keychain, so TCC grants
+# (Accessibility, Screen Recording) survive rebuilds. Without it (CI, other machines) builds stay ad hoc.
+# Tests stay ad hoc. See docs/dev-signing.md.
+SIGN_IDENTITY ?= AltTab Local Dev
+HAS_SIGN_IDENTITY := $(shell security find-certificate -c "$(SIGN_IDENTITY)" >/dev/null 2>&1 && echo yes)
+SIGN_ARGS := $(if $(HAS_SIGN_IDENTITY),CODE_SIGN_IDENTITY="$(SIGN_IDENTITY)" CODE_SIGN_STYLE=Manual DEVELOPMENT_TEAM= OTHER_CODE_SIGN_FLAGS=--timestamp=none)
+export SIGN_ARGS
 # Full xcodebuild output goes to one log per operation (xcodebuild-<target>.log); the console gets
 # the filtered lines. Exit code is preserved.
 LOG_DIR ?= $(CURDIR)/AltTab/build
@@ -45,7 +52,7 @@ build-release: build ##@App Build the app (Release - alias)
 build-debug: ##@App Build the app (Debug)
 	@echo "Building AltTab (Debug)..."
 	@mkdir -p $(dir $(XC_LOG))
-	@cd AltTab && rc=0; $(XCODEBUILD) -configuration Debug build > $(XC_LOG) 2>&1 || rc=$$?; \
+	@cd AltTab && rc=0; $(XCODEBUILD) -configuration Debug $(SIGN_ARGS) build > $(XC_LOG) 2>&1 || rc=$$?; \
 		grep -E $(XC_FILTER) $(XC_LOG) || true; exit $$rc
 	@echo "Debug build complete: $(DERIVED_DATA)/Build/Products/Debug/AltTab.app (relative to AltTab/)"
 

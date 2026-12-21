@@ -68,6 +68,7 @@ do_build() {
         -scheme "$SCHEME" \
         -configuration "$CONFIG" \
         -derivedDataPath "$BUILD_DIR" \
+        ${SIGN_ARGS:-} \
         build 2>&1 | tail -5
 
     echo ""
