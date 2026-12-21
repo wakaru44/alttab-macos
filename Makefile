@@ -1,3 +1,20 @@
+SHELL := /bin/bash
+.SHELLFLAGS := -eu -o pipefail -c
+
+# Paths are relative to ./AltTab (xcodebuild runs there). Override for isolated runs, e.g.
+#   make test-coverage DERIVED_DATA=/abs/path/dd RESULT_BUNDLE=/abs/path/cov.xcresult
+DERIVED_DATA ?= build
+RESULT_BUNDLE ?= build/coverage.xcresult
+COVERAGE_MIN ?= 60
+RESULT_PATH = $(if $(filter /%,$(RESULT_BUNDLE)),,AltTab/)$(RESULT_BUNDLE)
+COVERAGE_TARGET ?= AltTab.app
+XCODEBUILD := xcodebuild -project AltTab.xcodeproj -scheme AltTab -derivedDataPath $(DERIVED_DATA)
+# Full xcodebuild output goes to this log; the console gets the filtered lines. Exit code is preserved.
+XC_LOG ?= $(CURDIR)/AltTab/build/xcodebuild.log
+XC_FILTER := 'error:|warning:|Test Suite .* (passed|failed)|\*\* .* (SUCCEEDED|FAILED)|Executed [0-9]+ tests'
+
+.PHONY: help build build-release build-debug test test-coverage coverage-check analyze lint ci install run run-release run-debug logs clean icon
+
 help: ##@Helper Display all commands and descriptions
 	@printf "\n"
 	@awk 'BEGIN {FS = ":.*##@"} \
@@ -21,24 +38,39 @@ build-release: build ##@App Build the app (Release - alias)
 
 build-debug: ##@App Build the app (Debug)
 	@echo "Building AltTab (Debug)..."
-	cd AltTab && xcodebuild -project AltTab.xcodeproj -scheme AltTab -configuration Debug -derivedDataPath build clean build 2>&1 | grep -E 'error:|SUCCEEDED' || true
-	@echo "Debug build complete: AltTab/build/Build/Products/Debug/AltTab.app"
+	@mkdir -p $(dir $(XC_LOG))
+	@cd AltTab && rc=0; $(XCODEBUILD) -configuration Debug build > $(XC_LOG) 2>&1 || rc=$$?; \
+		grep -E $(XC_FILTER) $(XC_LOG) || true; exit $$rc
+	@echo "Debug build complete: $(DERIVED_DATA)/Build/Products/Debug/AltTab.app (relative to AltTab/)"
 
 test: ##@Testing Run unit tests
 	@echo "Running unit tests..."
-	cd AltTab && xcodebuild test -project AltTab.xcodeproj -scheme AltTab -configuration Debug -destination 'platform=macOS' -enableCodeCoverage YES 2>&1 | grep -E 'Test Suite|Test Case|error:|FAILED|SUCCEEDED' || true
+	@mkdir -p $(dir $(XC_LOG))
+	@cd AltTab && rc=0; $(XCODEBUILD) test -configuration Debug -destination 'platform=macOS' > $(XC_LOG) 2>&1 || rc=$$?; \
+		grep -E $(XC_FILTER) $(XC_LOG) || true; exit $$rc
 
-test-coverage: ##@Testing Run tests with code coverage report
+test-coverage: ##@Testing Run tests with code coverage (writes RESULT_BUNDLE)
 	@echo "Running tests with coverage..."
-	@rm -rf AltTab/build/coverage.xcresult
-	cd AltTab && xcodebuild test -project AltTab.xcodeproj -scheme AltTab -configuration Debug -destination 'platform=macOS' -enableCodeCoverage YES -resultBundlePath build/coverage.xcresult 2>&1 | grep -E 'Test Suite|Test Case|error:|FAILED|SUCCEEDED' || true
-	@echo ""
-	@echo "Coverage report:"
-	@xcrun xccov view --report AltTab/build/coverage.xcresult 2>/dev/null || echo "No coverage data found"
+	@mkdir -p $(dir $(XC_LOG))
+	@rm -rf $(RESULT_PATH)
+	@cd AltTab && rc=0; $(XCODEBUILD) test -configuration Debug -destination 'platform=macOS' \
+		-enableCodeCoverage YES -resultBundlePath $(RESULT_BUNDLE) > $(XC_LOG) 2>&1 || rc=$$?; \
+		grep -E $(XC_FILTER) $(XC_LOG) || true; exit $$rc
+
+coverage-check: ##@Testing Print line coverage of the app target from RESULT_BUNDLE; fail below COVERAGE_MIN
+	@python3 .github/scripts/coverage_check.py $(RESULT_PATH) --target $(COVERAGE_TARGET) --min $(COVERAGE_MIN) $(if $(REPORT_ONLY),--report-only)
+
+analyze: ##@Quality Run the Xcode static analyzer (Release)
+	@echo "Running static analysis..."
+	@mkdir -p $(dir $(XC_LOG))
+	@cd AltTab && rc=0; $(XCODEBUILD) -configuration Release analyze > $(XC_LOG) 2>&1 || rc=$$?; \
+		grep -E $(XC_FILTER) $(XC_LOG) || true; exit $$rc
 
 lint: ##@Quality Run SwiftLint
 	@echo "Running SwiftLint..."
 	swiftlint lint --config .swiftlint.yml --strict 2>&1
+
+ci: lint analyze test-coverage coverage-check build ##@Quality Everything CI runs, in CI order
 
 install: ##@App Install the app
 	./build.sh install
@@ -67,25 +99,14 @@ logs: ##@Debug Show debug logs
 clean: ##@App Clean build artifacts
 	./build.sh clean
 
-icon: ##@App Generate app icon from icon_base.svg
+icon: ##@App Regenerate icon PNGs from icon_base.svg (needs rsvg-convert; Contents.json is checked in)
+	@command -v rsvg-convert >/dev/null || { echo "rsvg-convert not found (brew install librsvg); the checked-in PNGs are unchanged."; exit 1; }
 	@echo "Generating macOS app icon..."
 	@ICONDIR=AltTab/AltTab/Assets.xcassets/AppIcon.appiconset; \
 	for size in 16 32 64 128 256 512 1024; do \
 		rsvg-convert -w $$size -h $$size icon_base.svg -o $$ICONDIR/icon_$${size}x$${size}.png; \
 		echo "  Generated $${size}x$${size}"; \
 	done
-	@echo '{ "images": [' > AltTab/AltTab/Assets.xcassets/AppIcon.appiconset/Contents.json
-	@echo '  {"idiom":"mac","scale":"1x","size":"16x16","filename":"icon_16x16.png"},' >> AltTab/AltTab/Assets.xcassets/AppIcon.appiconset/Contents.json
-	@echo '  {"idiom":"mac","scale":"2x","size":"16x16","filename":"icon_32x32.png"},' >> AltTab/AltTab/Assets.xcassets/AppIcon.appiconset/Contents.json
-	@echo '  {"idiom":"mac","scale":"1x","size":"32x32","filename":"icon_32x32.png"},' >> AltTab/AltTab/Assets.xcassets/AppIcon.appiconset/Contents.json
-	@echo '  {"idiom":"mac","scale":"2x","size":"32x32","filename":"icon_64x64.png"},' >> AltTab/AltTab/Assets.xcassets/AppIcon.appiconset/Contents.json
-	@echo '  {"idiom":"mac","scale":"1x","size":"128x128","filename":"icon_128x128.png"},' >> AltTab/AltTab/Assets.xcassets/AppIcon.appiconset/Contents.json
-	@echo '  {"idiom":"mac","scale":"2x","size":"128x128","filename":"icon_256x256.png"},' >> AltTab/AltTab/Assets.xcassets/AppIcon.appiconset/Contents.json
-	@echo '  {"idiom":"mac","scale":"1x","size":"256x256","filename":"icon_256x256.png"},' >> AltTab/AltTab/Assets.xcassets/AppIcon.appiconset/Contents.json
-	@echo '  {"idiom":"mac","scale":"2x","size":"256x256","filename":"icon_512x512.png"},' >> AltTab/AltTab/Assets.xcassets/AppIcon.appiconset/Contents.json
-	@echo '  {"idiom":"mac","scale":"1x","size":"512x512","filename":"icon_512x512.png"},' >> AltTab/AltTab/Assets.xcassets/AppIcon.appiconset/Contents.json
-	@echo '  {"idiom":"mac","scale":"2x","size":"512x512","filename":"icon_1024x1024.png"}' >> AltTab/AltTab/Assets.xcassets/AppIcon.appiconset/Contents.json
-	@echo '], "info": {"author":"xcode","version":1}}' >> AltTab/AltTab/Assets.xcassets/AppIcon.appiconset/Contents.json
 	@echo "App icon generated."
 
 reset-perms: ##@Debug Deep clean TCC cache and build artifacts

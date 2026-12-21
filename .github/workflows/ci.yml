@@ -1,0 +1,47 @@
+name: CI
+
+on:
+  push:
+  pull_request:
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  lint:
+    name: SwiftLint
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install SwiftLint if missing
+        run: command -v swiftlint >/dev/null || brew install swiftlint
+      - name: Lint
+        run: make lint
+
+  build-test:
+    name: Build, analyze, test, coverage
+    runs-on: macos-15
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - name: Xcode version
+        run: xcodebuild -version
+      - name: Static analysis
+        run: make analyze
+      - name: Tests with coverage
+        run: make test-coverage
+      - name: Coverage gate (60% line coverage on AltTab.app)
+        run: make coverage-check
+      - name: Release build
+        run: make build
+      - name: Upload logs and result bundle
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: xcode-results
+          path: |
+            AltTab/build/xcodebuild.log
+            AltTab/build/coverage.xcresult
+          if-no-files-found: ignore
+          retention-days: 7
