@@ -12,7 +12,7 @@ final class WindowEnumerationService: WindowEnumerating {
         self.mruTracker = mruTracker
     }
 
-    func enumerateWindows() -> [WindowInfo] {
+    func collectWindows() -> [WindowInfo] {
         var windows: [WindowInfo] = []
         var seenIDs = Set<CGWindowID>()
 
@@ -55,9 +55,11 @@ final class WindowEnumerationService: WindowEnumerating {
         }
 
         // 3. Remove own windows (PID-only check, no fragile string matching)
-        windows = Self.removingWindows(ownedBy: selfPID, from: windows)
+        return Self.removingWindows(ownedBy: selfPID, from: windows)
+    }
 
-        // 4. Sort by MRU (visible before minimized)
+    /// 4. Sort by MRU (visible before minimized), pruning MRU to the windows that still exist.
+    func orderedByMRU(_ windows: [WindowInfo]) -> [WindowInfo] {
         mruTracker.prune(validIDs: Set(windows.map { $0.windowID }))
         return Self.sortedByMRU(windows, mruOrder: mruTracker.orderedIDs())
     }

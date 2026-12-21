@@ -8,6 +8,12 @@ final class MockWindowTracker: WindowTrackingService {
         startTrackingCalled = true
     }
 
+    var accessibilityGrantedCount = 0
+
+    func accessibilityGranted() {
+        accessibilityGrantedCount += 1
+    }
+
     func stopTracking() {
         stopTrackingCalled = true
     }

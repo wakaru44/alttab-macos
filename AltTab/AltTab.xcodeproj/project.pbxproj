@@ -7,6 +7,21 @@
 	objects = {
 
 /* Begin PBXBuildFile section */
+		9DD872155093A0636F514EA8 /* MockAXObserverRegistrar.swift in Sources */ = {isa = PBXBuildFile; fileRef = 40E1831A3CEE9F140E91330D /* MockAXObserverRegistrar.swift */; };
+		789114850A802442B333EEF9 /* WindowTrackerLifecycleTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2A3200391AE1CE8912A28FC8 /* WindowTrackerLifecycleTests.swift */; };
+		CD000DB977A917B9D59E4C4F /* AccessibilityServiceTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = C16B52368D99E063E1CF0E93 /* AccessibilityServiceTests.swift */; };
+		0D0F55001AA9759D63722AE9 /* Executors.swift in Sources */ = {isa = PBXBuildFile; fileRef = 990D65AB5CE042867D1291E6 /* Executors.swift */; };
+		37CD7D50275D34CE58A3F6DE /* MockWindowSnapshotter.swift in Sources */ = {isa = PBXBuildFile; fileRef = 55B81C8366242ED191C8CF24 /* MockWindowSnapshotter.swift */; };
+		6BF261008B44FE2934298E99 /* WindowSnapshotterTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = FC1FDE52C72BE87B962B83CA /* WindowSnapshotterTests.swift */; };
+		8101FC0120BA8412A87BF983 /* WindowCaptureTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = B3125BAF85303006C41B4658 /* WindowCaptureTests.swift */; };
+		481C98166DFFAB35C4DB470E /* WindowSnapshotter.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1E284BC79D75BD965BC9812A /* WindowSnapshotter.swift */; };
+		C92098AD4CB033A81F8A24E1 /* ThumbnailViewTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = D31FBD8AB55A9BD208EFD54F /* ThumbnailViewTests.swift */; };
+		D0E0D280CD1689DD0B40B3F5 /* SwitcherPanelTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 12F0CCDB9DC2BD23FC3F6BBC /* SwitcherPanelTests.swift */; };
+		B42CF1E20CA8997E0694440C /* MockSwitcherView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9F696F30F44986AB11F13BC9 /* MockSwitcherView.swift */; };
+		4052009E6590D52A8191F3DA /* SwitcherControllerTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = CC63F7FFDCD5D0717F30ABBF /* SwitcherControllerTests.swift */; };
+		12ABA71C1FEB5FFCCFB7A9C6 /* HotkeyStateMachineTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA53369E1905C949145703C0 /* HotkeyStateMachineTests.swift */; };
+		C2F38718845A6D706930F1F8 /* SwitcherController.swift in Sources */ = {isa = PBXBuildFile; fileRef = A8FB9EC1B9525AD16ECA378D /* SwitcherController.swift */; };
+		E776D3792D451E597891ED04 /* HotkeyStateMachine.swift in Sources */ = {isa = PBXBuildFile; fileRef = CE79A541F65113CA1EC1314B /* HotkeyStateMachine.swift */; };
 		20901F49D669C16E4B6DF3F7 /* SwitcherViewModelTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 05C17047CEAC240CED272490 /* SwitcherViewModelTests.swift */; };
 		A10000010000000000000001 /* AppDelegate.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20000010000000000000001 /* AppDelegate.swift */; };
 		A10000020000000000000002 /* HotkeyManager.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20000020000000000000002 /* HotkeyManager.swift */; };
@@ -54,6 +69,21 @@
 /* End PBXContainerItemProxy section */
 
 /* Begin PBXFileReference section */
+		40E1831A3CEE9F140E91330D /* MockAXObserverRegistrar.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MockAXObserverRegistrar.swift; sourceTree = "<group>"; };
+		2A3200391AE1CE8912A28FC8 /* WindowTrackerLifecycleTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WindowTrackerLifecycleTests.swift; sourceTree = "<group>"; };
+		C16B52368D99E063E1CF0E93 /* AccessibilityServiceTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AccessibilityServiceTests.swift; sourceTree = "<group>"; };
+		990D65AB5CE042867D1291E6 /* Executors.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Executors.swift; sourceTree = "<group>"; };
+		55B81C8366242ED191C8CF24 /* MockWindowSnapshotter.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MockWindowSnapshotter.swift; sourceTree = "<group>"; };
+		FC1FDE52C72BE87B962B83CA /* WindowSnapshotterTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WindowSnapshotterTests.swift; sourceTree = "<group>"; };
+		B3125BAF85303006C41B4658 /* WindowCaptureTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WindowCaptureTests.swift; sourceTree = "<group>"; };
+		1E284BC79D75BD965BC9812A /* WindowSnapshotter.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WindowSnapshotter.swift; sourceTree = "<group>"; };
+		D31FBD8AB55A9BD208EFD54F /* ThumbnailViewTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ThumbnailViewTests.swift; sourceTree = "<group>"; };
+		12F0CCDB9DC2BD23FC3F6BBC /* SwitcherPanelTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SwitcherPanelTests.swift; sourceTree = "<group>"; };
+		9F696F30F44986AB11F13BC9 /* MockSwitcherView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MockSwitcherView.swift; sourceTree = "<group>"; };
+		CC63F7FFDCD5D0717F30ABBF /* SwitcherControllerTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SwitcherControllerTests.swift; sourceTree = "<group>"; };
+		AA53369E1905C949145703C0 /* HotkeyStateMachineTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HotkeyStateMachineTests.swift; sourceTree = "<group>"; };
+		A8FB9EC1B9525AD16ECA378D /* SwitcherController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SwitcherController.swift; sourceTree = "<group>"; };
+		CE79A541F65113CA1EC1314B /* HotkeyStateMachine.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HotkeyStateMachine.swift; sourceTree = "<group>"; };
 		05C17047CEAC240CED272490 /* SwitcherViewModelTests.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = SwitcherViewModelTests.swift; sourceTree = "<group>"; };
 		4B01C4DE25146C4EA2C03CBE /* WindowActivatorTests.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = WindowActivatorTests.swift; sourceTree = "<group>"; };
 		6DFA125F7874BD7BE436D6A1 /* ThumbnailRepositoryTests.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = ThumbnailRepositoryTests.swift; sourceTree = "<group>"; };
@@ -113,6 +143,15 @@
 /* End PBXFrameworksBuildPhase section */
 
 /* Begin PBXGroup section */
+		785A62F6730D915597ED2079 /* Views */ = {
+			isa = PBXGroup;
+			children = (
+				D31FBD8AB55A9BD208EFD54F /* ThumbnailViewTests.swift */,
+				12F0CCDB9DC2BD23FC3F6BBC /* SwitcherPanelTests.swift */,
+			);
+			path = Views;
+			sourceTree = "<group>";
+		};
 		16B8B9EED885373E474CC07C /* ViewModels */ = {
 			isa = PBXGroup;
 			children = (
@@ -140,6 +179,9 @@
 		A50000020000000000000002 /* AltTab */ = {
 			isa = PBXGroup;
 			children = (
+				1E284BC79D75BD965BC9812A /* WindowSnapshotter.swift */,
+				A8FB9EC1B9525AD16ECA378D /* SwitcherController.swift */,
+				CE79A541F65113CA1EC1314B /* HotkeyStateMachine.swift */,
 				BF2BA1C02F83D59D005B9BE3 /* SettingsWindow.swift */,
 				A20000010000000000000001 /* AppDelegate.swift */,
 				A1010101 /* Protocols.swift */,
@@ -179,6 +221,7 @@
 			isa = PBXGroup;
 			children = (
 				05C17047CEAC240CED272490 /* SwitcherViewModelTests.swift */,
+				CC63F7FFDCD5D0717F30ABBF /* SwitcherControllerTests.swift */,
 			);
 			name = ViewModels;
 			path = ViewModels;
@@ -187,6 +230,7 @@
 		HELPERGROUP0001 /* Helpers */ = {
 			isa = PBXGroup;
 			children = (
+				990D65AB5CE042867D1291E6 /* Executors.swift */,
 				HELPERFILE0001 /* WindowInfoFactory.swift */,
 			);
 			path = Helpers;
@@ -195,6 +239,9 @@
 		MOCKGROUP0001 /* Mocks */ = {
 			isa = PBXGroup;
 			children = (
+				40E1831A3CEE9F140E91330D /* MockAXObserverRegistrar.swift */,
+				55B81C8366242ED191C8CF24 /* MockWindowSnapshotter.swift */,
+				9F696F30F44986AB11F13BC9 /* MockSwitcherView.swift */,
 				MOCKFILE0001 /* MockAccessibilityService.swift */,
 				MOCKFILE0002 /* MockWindowEnumerator.swift */,
 				MOCKFILE0003 /* MockThumbnailCache.swift */,
@@ -208,6 +255,10 @@
 		SERVICESGROUP0001 /* Services */ = {
 			isa = PBXGroup;
 			children = (
+				C16B52368D99E063E1CF0E93 /* AccessibilityServiceTests.swift */,
+				FC1FDE52C72BE87B962B83CA /* WindowSnapshotterTests.swift */,
+				B3125BAF85303006C41B4658 /* WindowCaptureTests.swift */,
+				AA53369E1905C949145703C0 /* HotkeyStateMachineTests.swift */,
 				TESTFILE0002 /* MRUTrackerTests.swift */,
 				TESTFILE0003 /* WindowEnumerationServiceTests.swift */,
 				6DFA125F7874BD7BE436D6A1 /* ThumbnailRepositoryTests.swift */,
@@ -219,6 +270,7 @@
 		TESTGROUP0001 /* AltTabTests */ = {
 			isa = PBXGroup;
 			children = (
+				785A62F6730D915597ED2079 /* Views */,
 				TESTFILE0001 /* SanityTests.swift */,
 				SERVICESGROUP0001 /* Services */,
 				INTEGRATIONGROUP0001 /* Integration */,
@@ -233,6 +285,7 @@
 		INTEGRATIONGROUP0001 /* Integration */ = {
 			isa = PBXGroup;
 			children = (
+				2A3200391AE1CE8912A28FC8 /* WindowTrackerLifecycleTests.swift */,
 				TESTFILE0004 /* WindowTrackingIntegrationTests.swift */,
 				TESTFILE0005 /* EnumerationPipelineTests.swift */,
 			);
@@ -341,6 +394,9 @@
 				BA1010103 /* WindowEnumerationService.swift in Sources */,
 				BA1010104 /* ThumbnailRepository.swift in Sources */,
 				A10000020000000000000002 /* HotkeyManager.swift in Sources */,
+				481C98166DFFAB35C4DB470E /* WindowSnapshotter.swift in Sources */,
+				C2F38718845A6D706930F1F8 /* SwitcherController.swift in Sources */,
+				E776D3792D451E597891ED04 /* HotkeyStateMachine.swift in Sources */,
 				D6D4F592F5514633 /* MRUTracker.swift in Sources */,
 				A10000030000000000000003 /* WindowModel.swift in Sources */,
 				A10000040000000000000004 /* WindowCapture.swift in Sources */,
@@ -374,6 +430,18 @@
 				20901F49D669C16E4B6DF3F7 /* SwitcherViewModelTests.swift in Sources */,
 				A2C9B0786BADBFA90E04D26C /* ThumbnailRepositoryTests.swift in Sources */,
 				A530815F6A213E923884DFA0 /* WindowActivatorTests.swift in Sources */,
+				9DD872155093A0636F514EA8 /* MockAXObserverRegistrar.swift in Sources */,
+				789114850A802442B333EEF9 /* WindowTrackerLifecycleTests.swift in Sources */,
+				CD000DB977A917B9D59E4C4F /* AccessibilityServiceTests.swift in Sources */,
+				0D0F55001AA9759D63722AE9 /* Executors.swift in Sources */,
+				37CD7D50275D34CE58A3F6DE /* MockWindowSnapshotter.swift in Sources */,
+				6BF261008B44FE2934298E99 /* WindowSnapshotterTests.swift in Sources */,
+				8101FC0120BA8412A87BF983 /* WindowCaptureTests.swift in Sources */,
+				C92098AD4CB033A81F8A24E1 /* ThumbnailViewTests.swift in Sources */,
+				D0E0D280CD1689DD0B40B3F5 /* SwitcherPanelTests.swift in Sources */,
+				B42CF1E20CA8997E0694440C /* MockSwitcherView.swift in Sources */,
+				4052009E6590D52A8191F3DA /* SwitcherControllerTests.swift in Sources */,
+				12ABA71C1FEB5FFCCFB7A9C6 /* HotkeyStateMachineTests.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};

@@ -13,6 +13,13 @@ final class MockThumbnailCache: ThumbnailCaching {
         cache[windowID] = thumbnail
     }
 
+    var removeAllExceptCalls: [Set<CGWindowID>] = []
+
+    func removeAll(except windowIDs: Set<CGWindowID>) {
+        removeAllExceptCalls.append(windowIDs)
+        cache = cache.filter { windowIDs.contains($0.key) }
+    }
+
     func clearAll() {
         cache.removeAll()
         clearAllCalled = true

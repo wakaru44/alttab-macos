@@ -18,7 +18,17 @@ protocol AccessibilityProviding: AnyObject {
 // MARK: - Window Enumeration
 
 protocol WindowEnumerating: AnyObject {
-    func enumerateWindows() -> [WindowInfo]
+    /// Collects switchable windows (CGWindowList + AX). Safe to call off main; no MRU access.
+    func collectWindows() -> [WindowInfo]
+    /// Prunes MRU state and sorts by it. Main thread (MRUTracker is main-thread state).
+    func orderedByMRU(_ windows: [WindowInfo]) -> [WindowInfo]
+}
+
+extension WindowEnumerating {
+    /// Collect and order in one call (main thread).
+    func enumerateWindows() -> [WindowInfo] {
+        orderedByMRU(collectWindows())
+    }
 }
 
 // MARK: - Thumbnail Caching
@@ -27,9 +37,17 @@ protocol ThumbnailCaching: AnyObject {
     func thumbnail(for windowID: CGWindowID) -> NSImage?
     func store(thumbnail: NSImage, for windowID: CGWindowID)
     func clearAll()
+    /// Evicts every entry whose window ID is not in `windowIDs` (closed windows).
+    func removeAll(except windowIDs: Set<CGWindowID>)
 }
 
 // MARK: - Thumbnail Capturing
+
+/// Captures window images (ScreenCaptureKit in the app, a stub in tests).
+protocol WindowSnapshotting: AnyObject {
+    /// Images for the given windows; windows that cannot be captured are absent.
+    func snapshots(of windowIDs: [CGWindowID]) async -> [CGWindowID: NSImage]
+}
 
 protocol ThumbnailCapturing: AnyObject {
     func captureThumbnails(for windows: [WindowInfo], completion: @escaping ([WindowInfo]) -> Void)
@@ -48,4 +66,6 @@ protocol MRUTracking: AnyObject {
 protocol WindowTrackingService: AnyObject {
     func startTracking()
     func stopTracking()
+    /// Re-arms AX observers that could not register before the Accessibility grant.
+    func accessibilityGranted()
 }

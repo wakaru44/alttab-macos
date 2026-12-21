@@ -40,4 +40,21 @@ final class ThumbnailRepositoryTests: XCTestCase {
         XCTAssertTrue(retrieved === img2, "second store should replace the first")
         XCTAssertEqual(retrieved?.size.width, 20)
     }
+
+    func testRemoveAllExcept_evictsOthers() {
+        let repo = ThumbnailRepository()
+        let image = NSImage(size: NSSize(width: 1, height: 1))
+        repo.store(thumbnail: image, for: 1)
+        repo.store(thumbnail: image, for: 2)
+        repo.store(thumbnail: image, for: 3)
+
+        repo.removeAll(except: [2, 7])
+
+        XCTAssertNil(repo.thumbnail(for: 1))
+        XCTAssertNotNil(repo.thumbnail(for: 2))
+        XCTAssertNil(repo.thumbnail(for: 3))
+
+        repo.removeAll(except: [])
+        XCTAssertNil(repo.thumbnail(for: 2))
+    }
 }

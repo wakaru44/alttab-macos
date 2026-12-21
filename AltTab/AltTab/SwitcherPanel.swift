@@ -17,7 +17,10 @@
 
 import Cocoa
 
-final class SwitcherPanel: NSPanel {
+final class SwitcherPanel: NSPanel, SwitcherViewing {
+
+    /// Called with the index of a clicked thumbnail.
+    var onSelect: ((Int) -> Void)?
 
     private let itemWidth: CGFloat = 180
     private let itemHeight: CGFloat = 160
@@ -154,18 +157,12 @@ final class SwitcherPanel: NSPanel {
         scrollView.contentView.scrollToVisible(view.frame)
     }
 
-    private func handleClick(index: Int) {
+    func handleClick(index: Int) {
         updateSelection(index: index)
-        // Notify delegate through responder chain — AppDelegate handles it
-        NotificationCenter.default.post(name: .switcherClickedWindow, object: nil,
-                                        userInfo: ["index": index])
+        onSelect?(index)
     }
 
     // Allow mouse interaction even though we're non-activating
     override var canBecomeKey: Bool { true }
     override var canBecomeMain: Bool { false }
-}
-
-extension Notification.Name {
-    static let switcherClickedWindow = Notification.Name("com.alttab.switcherClickedWindow")
 }

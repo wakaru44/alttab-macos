@@ -1,9 +1,39 @@
 import Cocoa
 import ApplicationServices
 
+/// Thin wrapper over the AX C API. Sets a short global AX messaging timeout so a hung
+/// app answers "cannot complete" quickly instead of blocking the caller for ~6 s.
 final class AccessibilityService: AccessibilityProviding {
 
+    typealias TimeoutSetter = (AXUIElement, Float) -> AXError
+
+    /// Seconds an AX message may wait for the target app before failing.
+    static let defaultMessagingTimeout: Float = 0.5
+
+    private let messagingTimeout: Float
+    private let setMessagingTimeout: TimeoutSetter
+    private var timeoutApplied = false
+    private let timeoutLock = NSLock()
+
+    init(messagingTimeout: Float = AccessibilityService.defaultMessagingTimeout,
+         setMessagingTimeout: @escaping TimeoutSetter = AXUIElementSetMessagingTimeout) {
+        self.messagingTimeout = messagingTimeout
+        self.setMessagingTimeout = setMessagingTimeout
+        applyMessagingTimeoutIfNeeded()
+    }
+
+    /// Sets the global AX timeout (system-wide element = every element of this process).
+    /// Fails with kAXErrorAPIDisabled until Accessibility is granted, so it is retried
+    /// before each app query until it succeeds. Thread-safe (enumeration runs off main).
+    func applyMessagingTimeoutIfNeeded() {
+        timeoutLock.lock()
+        defer { timeoutLock.unlock() }
+        guard !timeoutApplied else { return }
+        timeoutApplied = setMessagingTimeout(AXUIElementCreateSystemWide(), messagingTimeout) == .success
+    }
+
     func axWindows(for pid: pid_t) -> [AXUIElement] {
+        applyMessagingTimeoutIfNeeded()
         let axApp = AXUIElementCreateApplication(pid)
         var windowsRef: CFTypeRef?
         guard AXUIElementCopyAttributeValue(axApp, kAXWindowsAttribute as CFString, &windowsRef) == .success,
@@ -12,6 +42,7 @@ final class AccessibilityService: AccessibilityProviding {
     }
 
     func focusedWindow(for pid: pid_t) -> AXUIElement? {
+        applyMessagingTimeoutIfNeeded()
         let axApp = AXUIElementCreateApplication(pid)
         var focusedRef: CFTypeRef?
         guard AXUIElementCopyAttributeValue(

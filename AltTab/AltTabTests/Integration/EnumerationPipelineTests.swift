@@ -18,7 +18,9 @@ final class EnumerationPipelineTests: XCTestCase {
             windowEnumerator: mockEnumerator,
             thumbnailCapture: mockCapture,
             windowActivator: WindowActivator(accessibilityService: mockAccessibility),
-            mruTracker: mockMRU
+            mruTracker: mockMRU,
+            background: Executors.immediate,
+            main: Executors.immediate
         )
     }
 

@@ -1,109 +1,62 @@
 import Cocoa
-import ScreenCaptureKit
 
+/// Thumbnail pipeline for one switcher open:
+/// 1. evict cache entries of windows that no longer exist,
+/// 2. deliver cached thumbnails synchronously (no flash on repeat opens),
+/// 3. re-capture every visible window in the background and deliver the fresh set on main.
+/// Capturing itself is delegated to a `WindowSnapshotting` (ScreenCaptureKit by default).
 final class WindowCapture: ThumbnailCapturing {
 
-    private let thumbnailMaxWidth: CGFloat = 320
-    private let thumbnailMaxHeight: CGFloat = 200
-    private let thumbnailCache: ThumbnailCaching
+    typealias Deliver = (@escaping () -> Void) -> Void
 
-    init(thumbnailCache: ThumbnailCaching) {
+    private let thumbnailCache: ThumbnailCaching
+    private let snapshotter: WindowSnapshotting
+    private let deliver: Deliver
+
+    init(thumbnailCache: ThumbnailCaching,
+         snapshotter: WindowSnapshotting = ScreenCaptureSnapshotter(),
+         deliver: @escaping Deliver = { DispatchQueue.main.async(execute: $0) }) {
         self.thumbnailCache = thumbnailCache
+        self.snapshotter = snapshotter
+        self.deliver = deliver
     }
 
     func captureThumbnails(for windows: [WindowInfo], completion: @escaping ([WindowInfo]) -> Void) {
-        NSLog("WindowCapture: captureThumbnails called - windowCount=\(windows.count)")
+        thumbnailCache.removeAll(except: Set(windows.map { $0.windowID }))
 
-        // Apply cached thumbnails synchronously first
         var windowsWithCache = windows
         for (index, window) in windows.enumerated() where !window.isMinimized {
-            if let cachedThumbnail = thumbnailCache.thumbnail(for: window.windowID) {
-                windowsWithCache[index].thumbnail = cachedThumbnail
+            if let cached = thumbnailCache.thumbnail(for: window.windowID) {
+                windowsWithCache[index].thumbnail = cached
             }
         }
-
-        // Return immediately with cached thumbnails (if any)
         completion(windowsWithCache)
 
-        // Then capture fresh thumbnails in background for cache misses
-        DispatchQueue.global(qos: .userInitiated).async { [weak self] in
-            self?.captureWithScreenCaptureKit(windows: windowsWithCache, completion: completion)
+        // Always re-capture visible windows: a cache hit only avoids the icon flash.
+        let visibleIDs = windows.filter { !$0.isMinimized }.map { $0.windowID }
+        guard !visibleIDs.isEmpty else { return }
+
+        let cache = thumbnailCache
+        let snapshotter = self.snapshotter
+        let deliver = self.deliver
+        Task.detached(priority: .userInitiated) {
+            let fresh = await snapshotter.snapshots(of: visibleIDs)
+            for (windowID, image) in fresh {
+                cache.store(thumbnail: image, for: windowID)
+            }
+            let updated = Self.applying(fresh, to: windowsWithCache)
+            deliver { completion(updated) }
         }
     }
 
-    // MARK: - Thumbnail Capture via ScreenCaptureKit
-
-    private func captureWithScreenCaptureKit(
-        windows: [WindowInfo],
-        completion: @escaping ([WindowInfo]) -> Void
-    ) {
-        NSLog("WindowCapture: captureWithScreenCaptureKit starting...")
-        Task {
-            var updatedWindows = windows
-
-            do {
-                NSLog("WindowCapture: Requesting SCShareableContent...")
-                let content = try await SCShareableContent.current
-                NSLog("WindowCapture: Got \(content.windows.count) shareable windows")
-                let scWindowMap = Dictionary(uniqueKeysWithValues:
-                    content.windows.map { ($0.windowID, $0) }
-                )
-
-                // Capture fresh thumbnails only for windows not already in cache
-                for (index, window) in windows.enumerated() where !window.isMinimized {
-                    // Skip if already have cached thumbnail
-                    if thumbnailCache.thumbnail(for: window.windowID) != nil {
-                        NSLog("WindowCapture: Window \(window.windowID) already cached, skipping")
-                        continue
-                    }
-
-                    guard let scWindow = scWindowMap[window.windowID] else {
-                        NSLog("WindowCapture: Window \(window.windowID) not found in shareable content")
-                        continue
-                    }
-
-                    do {
-                        NSLog("WindowCapture: Capturing window \(window.windowID)...")
-                        let thumbnail = try await captureWindow(scWindow)
-                        thumbnailCache.store(thumbnail: thumbnail, for: window.windowID)
-                        updatedWindows[index].thumbnail = thumbnail
-                        NSLog("WindowCapture: Successfully captured window \(window.windowID)")
-                    } catch {
-                        NSLog("WindowCapture: Failed to capture window %d: %@",
-                              window.windowID, error.localizedDescription)
-                    }
-                }
-            } catch {
-                NSLog("WindowCapture: ERROR - Failed to get shareable content: \(error.localizedDescription)")
+    /// Replaces thumbnails with fresh images; windows without a fresh image keep what they had.
+    static func applying(_ fresh: [CGWindowID: NSImage], to windows: [WindowInfo]) -> [WindowInfo] {
+        windows.map { window in
+            var window = window
+            if let image = fresh[window.windowID] {
+                window.thumbnail = image
             }
-
-            NSLog("WindowCapture: Capture complete, calling completion handler")
-            DispatchQueue.main.async {
-                completion(updatedWindows)
-            }
+            return window
         }
-    }
-
-    private func captureWindow(_ scWindow: SCWindow) async throws -> NSImage {
-        let filter = SCContentFilter(desktopIndependentWindow: scWindow)
-
-        let config = SCStreamConfiguration()
-        config.width = Int(thumbnailMaxWidth * 2)
-        config.height = Int(thumbnailMaxHeight * 2)
-        config.scalesToFit = true
-        config.showsCursor = false
-
-        let cgImage = try await SCScreenshotManager.captureImage(
-            contentFilter: filter,
-            configuration: config
-        )
-
-        return NSImage(
-            cgImage: cgImage,
-            size: NSSize(
-                width: min(thumbnailMaxWidth, CGFloat(cgImage.width)),
-                height: min(thumbnailMaxHeight, CGFloat(cgImage.height))
-            )
-        )
     }
 }

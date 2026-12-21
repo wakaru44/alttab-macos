@@ -3,8 +3,8 @@
 //  AltTab — Windows-style Window Switcher for macOS
 //
 //  Application lifecycle and DI composition root. Creates all services via
-//  constructor injection and wires them together. Delegates hotkey events to
-//  SwitcherViewModel which coordinates business logic. No business logic here.
+//  constructor injection and wires them together. SwitcherController binds the
+//  panel to SwitcherViewModel and receives hotkey events. No business logic here.
 //
 //  Author:  Sergio Farfan <sergio.farfan@gmail.com>
 //  Version: 2.0.0
@@ -15,7 +15,7 @@
 import Cocoa
 import ServiceManagement
 
-class AppDelegate: NSObject, NSApplicationDelegate, HotkeyDelegate {
+class AppDelegate: NSObject, NSApplicationDelegate {
 
     // MARK: - Services (created once, injected via constructors)
 
@@ -27,6 +27,7 @@ class AppDelegate: NSObject, NSApplicationDelegate, HotkeyDelegate {
     private var windowActivator: WindowActivator!
     private var windowTracker: WindowTracker!
     private var switcherViewModel: SwitcherViewModel!
+    private var switcherController: SwitcherController!
 
     // MARK: - UI
 
@@ -70,21 +71,15 @@ class AppDelegate: NSObject, NSApplicationDelegate, HotkeyDelegate {
             mruTracker: mruTracker
         )
 
-        // Bind ViewModel to View
-        switcherViewModel.onUpdate = { [weak self] in
-            guard let self = self else { return }
-            if self.switcherViewModel.isActive {
-                self.switcherPanel.show(
-                    windows: self.switcherViewModel.windows,
-                    selectedIndex: self.switcherViewModel.selectedIndex
-                )
-            } else {
-                self.switcherPanel.dismiss()
-            }
-        }
-
         hotkeyManager = HotkeyManager()
-        hotkeyManager.delegate = self
+
+        // Bind ViewModel <-> View and route hotkey events (HotkeyManager holds its delegate weakly)
+        switcherController = SwitcherController(
+            viewModel: switcherViewModel,
+            view: switcherPanel,
+            endHotkeySession: { [weak self] in self?.hotkeyManager.endSession() }
+        )
+        hotkeyManager.delegate = switcherController
 
         if AXIsProcessTrusted() {
             hotkeyManager.start()
@@ -95,7 +90,7 @@ class AppDelegate: NSObject, NSApplicationDelegate, HotkeyDelegate {
                 guard let self = self else { return }
                 if AXIsProcessTrusted() {
                     NSLog("AltTab: Accessibility granted after brief wait, hotkey active")
-                    self.hotkeyManager.start()
+                    self.accessibilityDidBecomeAvailable()
                 } else {
                     NSLog("AltTab: Accessibility still not trusted, prompting user")
                     self.permissionManager.ensureAccessibility()
@@ -103,11 +98,17 @@ class AppDelegate: NSObject, NSApplicationDelegate, HotkeyDelegate {
                         forName: .accessibilityGranted, object: nil, queue: .main
                     ) { [weak self] _ in
                         NSLog("AltTab: Accessibility granted, starting hotkey manager")
-                        self?.hotkeyManager.start()
+                        self?.accessibilityDidBecomeAvailable()
                     }
                 }
             }
         }
+    }
+
+    /// Everything that needs Accessibility and could not start before the grant.
+    private func accessibilityDidBecomeAvailable() {
+        hotkeyManager.start()
+        windowTracker.accessibilityGranted()
     }
 
     // MARK: - Status Bar
@@ -126,27 +127,5 @@ class AppDelegate: NSObject, NSApplicationDelegate, HotkeyDelegate {
         preferencesMenu = PreferencesMenu()
         statusItem.menu = preferencesMenu.menu
         NSLog("AltTab: Status item installed")
-    }
-
-    // MARK: - HotkeyDelegate (delegates to ViewModel)
-
-    func hotkeyDidActivate() {
-        switcherViewModel.activate()
-    }
-
-    func hotkeyDidCycleNext() {
-        switcherViewModel.cycleNext()
-    }
-
-    func hotkeyDidCyclePrevious() {
-        switcherViewModel.cyclePrevious()
-    }
-
-    func hotkeyDidConfirm() {
-        switcherViewModel.confirm()
-    }
-
-    func hotkeyDidCancel() {
-        switcherViewModel.cancel()
     }
 }

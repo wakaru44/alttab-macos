@@ -6,24 +6,28 @@ final class MockThumbnailCapture: ThumbnailCapturing {
     var captureCallCount = 0
     var lastCapturedWindows: [WindowInfo]?
 
-    /// When true, the completion is held until `fireCompletion()` is called.
+    /// When true, completions are held until `fireCompletion(at:)` is called.
     var deferCompletion = false
-    private var pendingCompletion: (() -> Void)?
+    private var pendingCompletions: [(() -> Void)?] = []
 
     func captureThumbnails(for windows: [WindowInfo], completion: @escaping ([WindowInfo]) -> Void) {
         captureCallCount += 1
         lastCapturedWindows = windows
         let result = stubbedResult.isEmpty ? windows : stubbedResult
         if deferCompletion {
-            pendingCompletion = { completion(result) }
+            pendingCompletions.append { completion(result) }
         } else {
             completion(result)
         }
     }
 
-    func fireCompletion() {
-        let pending = pendingCompletion
-        pendingCompletion = nil
-        pending?()
+    /// Fires the held completion of capture call `index` (0-based); nil fires every pending one in order.
+    func fireCompletion(at index: Int? = nil) {
+        let indices = index.map { [$0] } ?? Array(pendingCompletions.indices)
+        for i in indices {
+            let pending = pendingCompletions[i]
+            pendingCompletions[i] = nil
+            pending?()
+        }
     }
 }
