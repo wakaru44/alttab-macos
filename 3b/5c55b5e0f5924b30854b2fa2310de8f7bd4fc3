@@ -1,0 +1,21 @@
+.planning/ROADMAP.md
+  s_4bf40c9182f78b::t_3513fb6966b4a6 19,21,111,134-146,150,158,160
+.planning/STATE.md
+  s_4bf40c9182f78b::t_3513fb6966b4a6 6,10-12,14,28-30,32,34
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "3b5c55b5e0f5924b30854b2fa2310de8f7bd4fc3",
+  "prompts": {},
+  "sessions": {
+    "s_4bf40c9182f78b": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "d3a074f7-436e-446f-88ef-92e956e95a15",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Wakaru Himura <wakaru44@gmail.com>"
+    }
+  }
+}
