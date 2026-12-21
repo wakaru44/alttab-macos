@@ -1,0 +1,48 @@
+.planning/architecture/README.md
+  s_dac7c1c40413df::t_238aa801c2321d 3,17-18,20,32-38,43-48,89,95,102,109-126
+.planning/REQUIREMENTS.md
+  s_dac7c1c40413df::t_f579d44cee9766 78,135,159,180
+.planning/architecture/workspace.dsl
+  s_dac7c1c40413df::t_ebf6a16a21a319 12-15,26,28,32-33,43-45,49-50,52,54-55,61,90-91,93-104,107,120-121,136,156,161,171
+.planning/codebase/STRUCTURE.md
+  s_dac7c1c40413df::t_e1acffe7219a15 3,11,13-20,23-24,26,28-29,37,41,43,56-59,63,65,71,73,79-80
+.planning/PROJECT.md
+  s_dac7c1c40413df::t_c1df42a73c8307 53
+  s_dac7c1c40413df::t_f579d44cee9766 38,58,77,87-88,95,133,137
+.planning/codebase/TESTING.md
+  s_dac7c1c40413df::t_ae44621b911bd6 3,8-11,17-22,24-37,39-41,44-46,61,66,72-77,82-83,87-89,93
+.planning/codebase/ARCHITECTURE.md
+  s_dac7c1c40413df::t_45c9d9de6702dd 3,5,9,12-14,16,23-26,31,33-45,51-64,66,70-72,74,76,78,80,82,86-90,97-98,102,106-108,110,112,114,118
+README.md
+  s_dac7c1c40413df::t_2f79426ed54d5e 4-5,24-25,29,34,45,47,126-127,135,137,139,143,148,150-154,159,163-164,184,191
+.planning/codebase/CONCERNS.md
+  s_dac7c1c40413df::t_0fc5ebba716fdf 3,12,15,17-18,24,28,31,33,35-54,58-62,66,70
+.planning/phases/06-core-switcher-correctness/06-CODEX-REVIEW.md
+  s_4bf40c9182f78b::t_759f00a3a8cd80 1-123
+.planning/codebase/ARCH-REVIEW.md
+  s_dac7c1c40413df::t_0fc5ebba716fdf 244-266
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "ecd7cf20c172b3160f85582b26b32e50372da96d",
+  "prompts": {},
+  "sessions": {
+    "s_4bf40c9182f78b": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "d3a074f7-436e-446f-88ef-92e956e95a15",
+        "model": "unknown"
+      },
+      "human_author": "Wakaru Himura <wakaru44@gmail.com>"
+    },
+    "s_dac7c1c40413df": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "4bdf6587-b70e-4545-8c18-a6b6d29edc99",
+        "model": "claude-sonnet-5-5"
+      },
+      "human_author": "Wakaru Himura <wakaru44@gmail.com>"
+    }
+  }
+}
