@@ -16,8 +16,9 @@ Decimal phases appear between their surrounding integers in numeric order.
 - [x] **Phase 2: Testing Infrastructure** - Build comprehensive test coverage with unit and integration tests
 - [x] **Phase 3: Quality Assurance** - Fix bugs, eliminate violations, achieve zero defects
 - [x] **Phase 4: Documentation** - Complete architecture diagrams, docstrings, and developer docs
-- [ ] **Phase 5: Build & Assets** - Professional CI/CD pipeline and app icon design
+- [x] **Phase 5: Build & Assets** - Professional CI/CD pipeline and app icon design
 - [x] **Phase 6: Core Switcher Correctness** - Fix what is broken in the core loop (ARCH-REVIEW P0: R1-R4, R13) and reach 60% coverage
+- [ ] **Phase 7: Window Tree** - Own, maintain and groom the window model: app→windows tree + window recency order, all windows (every Space, hidden, minimized, fullscreen), activation across Spaces
 
 ## Phase Details
 
@@ -107,7 +108,7 @@ Plans:
 
 Plans:
 - [x] 05-01: Build configs, GitHub Actions CI, coverage gate, icon Contents.json
-- [ ] 05-02: Developer ID signing + notarization (blocked: founder's Apple account)
+- [~] 05-02: DESCOPED 2026-12-21 (founder): personal app, never distributed; no Developer ID / notarization. Only open question: stable local signing so TCC grants survive rebuilds
 
 ### Phase 6: Core Switcher Correctness
 **Goal**: The core loop works as users expect: click to switch, fresh thumbnails, no stale sessions, no main-thread stalls from hung apps
@@ -130,10 +131,23 @@ Plans:
 - [x] 06-04: tracker lifecycle
 - [x] 06-05: Codex review fixes + test-host hygiene
 
+### Phase 7: Window Tree
+**Goal**: AltTab works as a proper WINDOW switcher. Because macOS does not keep a usable window list, AltTab keeps its own model and keeps it correct.
+**Depends on**: Phase 6
+**Direction (founder, 2026-12-21)**: keep two structures in sync: (1) the tree app → windows, (2) the order of windows (recency across all apps). Maintain and groom them from every event; this is the core feature. Not in scope: distribution, signing, Q/W/M/H actions.
+**Success Criteria** (what must be TRUE):
+  1. A single WindowStore owns app→windows and the window recency order; every consumer reads from it (no ad hoc CGWindowList scans on the hotkey path)
+  2. The store is updated from events (app launch/terminate/hide/unhide/activate, AX window created/destroyed/minimized/deminimized/focused/title changed, Space changes) and groomed by reconciliation, so it never keeps dead windows or misses live ones
+  3. Windows on other Spaces, hidden (Cmd-H) apps, minimized windows and fullscreen windows are listed
+  4. Order is per-window recency across apps (Alt+Tab goes to the previously focused WINDOW, even within the same app)
+  5. Activating a window brings exactly that window forward, switching Space if needed
+  6. Store invariants are unit-tested with event sequences; make ci green, coverage >= 60%
+**Plans**: TBD
+
 ## Progress
 
 **Execution Order:**
-Phases execute in numeric order: 1 → 2 → 3 → 4 → 5 → 6 (04-02 docstrings run after 6, since 6 rewrites the code they document)
+Phases execute in numeric order: 1 → 2 → 3 → 4 → 5 → 6 → 7 (04-02 docstrings run after 6, since 6 rewrites the code they document)
 
 | Phase | Plans Complete | Status | Completed |
 |-------|----------------|--------|-----------|
@@ -141,5 +155,6 @@ Phases execute in numeric order: 1 → 2 → 3 → 4 → 5 → 6 (04-02 docstrin
 | 2. Testing Infrastructure | 4/4 | Complete | 2026-04-07 |
 | 3. Quality Assurance | 3/3 | Complete (3 manual UAT checks pending) | 2026-04-16 |
 | 4. Documentation | 2/2 | Complete | 2026-12-21 |
-| 5. Build & Assets | 1/2 | 05-01 done (fe78c3a); 05-02 signing blocked on founder | - |
+| 5. Build & Assets | 1/1 | Complete (05-02 descoped: no distribution) | 2026-12-21 |
 | 6. Core Switcher Correctness | 5/5 | Complete (human UAT pending, 06-HUMAN-UAT.md) | 2026-12-21 |
+| 7. Window Tree | 0/TBD | In progress | - |

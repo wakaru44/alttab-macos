@@ -3,15 +3,15 @@ gsd_state_version: 1.0
 milestone: v1.0
 milestone_name: milestone
 status: executing
-stopped_at: Phases 1-4 and 6 complete; 05-02 signing blocked on founder
+stopped_at: Phases 1-6 complete; Phase 7 Window Tree in progress
 last_updated: "2026-12-21T16:00:00.000Z"
 last_activity: 2026-12-21
 progress:
-  total_phases: 6
-  completed_phases: 5
-  total_plans: 20
+  total_phases: 7
+  completed_phases: 6
+  total_plans: 19
   completed_plans: 19
-  percent: 83
+  percent: 86
 ---
 
 # Project State
@@ -25,13 +25,13 @@ See: .planning/PROJECT.md (updated 2026-04-16)
 
 ## Current Position
 
-Phase: 5 (Build & Assets) — 05-02 signing blocked on founder
-Status: Phases 1-3 and 6 complete (human UAT pending for 3 and 6: 03-HUMAN-UAT.md, 06-HUMAN-UAT.md). Phase 4 complete (04-01, 04-02). Phase 5: 05-01 done, 05-02 signing blocked on founder's Apple Developer ID.
-Last activity: 2026-12-21 (Phase 6 1467df8 + Codex review fixes 6951391; make ci green: 200 tests, coverage 68.32%)
+Phase: 7 (Window Tree) — design + execution in progress (foreman lane window-tree)
+Status: Phases 1-6 complete (human UAT pending for 3 and 6). 05-02 signing descoped: personal app, never distributed.
+Last activity: 2026-12-21
 
-Progress: [████████▎░] 5 of 6 phases complete
+Progress: [████████▌░] 6 of 7 phases complete
 
-**Next step:** founder runs the UAT checks and provides signing identity for 05-02. Then next milestone: ARCH-REVIEW §6 phase B (trust & distribution) and C (switcher parity: Spaces, in-switcher actions, preferences). Foreman ledger: .planning/foreman/alttab-pickup.md.
+**Next step:** Phase 7 plans (07-CONTEXT design first). Founder runs the app (Debug build) and the UAT checklists.
 
 ## Performance Metrics
 
