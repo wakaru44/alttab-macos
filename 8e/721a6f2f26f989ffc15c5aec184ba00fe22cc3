@@ -1,0 +1,27 @@
+.planning/phases/07-window-tree/07-06-SUMMARY.md
+  s_566c41219d3f47::t_95117ead7ff520 1-57
+AltTab/AltTabTests/Services/WindowTreeReconcileTests.swift
+  s_566c41219d3f47::t_d22a2888aba072 66,70-136,360-371
+  s_566c41219d3f47::t_9ef5f8ac3392c0 372
+AltTab/AltTab/WindowTree.swift
+  s_566c41219d3f47::t_d1d839004768a3 236-238,244-246,262-273
+  s_566c41219d3f47::t_588989e985328b 274-275
+.planning/phases/07-window-tree/07-CONTEXT.md
+  s_566c41219d3f47::t_95117ead7ff520 183-190,196-197,263
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "8e721a6f2f26f989ffc15c5aec184ba00fe22cc3",
+  "prompts": {},
+  "sessions": {
+    "s_566c41219d3f47": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "6181efeb-0d43-4bfd-a669-0f6e84522911",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Wakaru Himura <wakaru44@gmail.com>"
+    }
+  }
+}
