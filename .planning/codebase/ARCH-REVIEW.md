@@ -241,3 +241,26 @@ Re-read after writing; all matched:
 4. `WindowEnumerationService.swift:21`: `[.optionOnScreenOnly, .excludeDesktopElements],` ✔
 5. `SettingsWindow.swift:212`: `return !(windowList?.isEmpty ?? true)` ✔
 6. `SwitcherPanel.swift:120`: `guard let screen = NSScreen.main ?? NSScreen.screens.first else { return }` ✔
+
+---
+
+## 8. Status after Phase 6 (2026-12-21)
+
+Added by the docs lane from the core-fix report; sections 1-7 above are the review as written at `abd05f7` and are not rewritten. Phase 6 landed as `1467df8` (`make ci` green, 157 tests, app line coverage 69.25 %).
+
+| Finding | Status | How |
+|---------|--------|-----|
+| Q1 click-to-switch | **Resolved** | `SwitcherPanel.onSelect`, `SwitcherController.didClick` ends the hotkey session then `confirmSelection(at:)`; `.switcherClickedWindow` removed (R1) |
+| Q2 thumbnails never refresh | **Resolved** | every visible window re-captured per open; closed windows evicted (`removeAll(except:)`) (R3) |
+| Q3 stale capture overwrites session | **Resolved** | `sessionID` in `SwitcherViewModel`; late results dropped (R2) |
+| Q4 observers not armed after late grant | **Resolved** | `WindowTrackingService.accessibilityGranted()`, called from `AppDelegate.accessibilityDidBecomeAvailable()`; activation also re-arms missing observers |
+| Q5 `stopTracking` leaks observers | **Resolved** | workspace tokens stored and removed; `startTracking` idempotent |
+| Q9 duplicate-ID trap | **Resolved** | tolerant index in `ScreenCaptureSnapshotter` |
+| Q10 modifiers not checked | **Resolved** | Option+Shift+Tab opens reversed; Cmd/Ctrl+Option+Tab pass through |
+| P1 main-thread AX fan-out | **Resolved** | global AX timeout 0.5 s (not 0.25 s; retried until trusted); `collectWindows()` off main, `orderedByMRU` on main, keys pressed while loading are replayed |
+| P3 serial capture | **Resolved** | up to 4 concurrent captures, one `SCShareableContent` fetch per call |
+| A2 binding in `AppDelegate` | **Resolved** | `SwitcherController` + `SwitcherViewing` |
+| A3 no hotkey seam | **Resolved** | pure `HotkeyStateMachine`, 29 tests |
+| **A1 concrete `WindowActivator`** | **Open** | tests use it with the mock AX, so no seam was added |
+
+Still open from the review: Q6, Q7, Q8, P2, A4 (partly: SCK, AX observer registration and AX timeout are behind seams; CGWindowList and `NSRunningApplication` are not), A5-A8, P4-P6, and everything in §5 marked missing (Spaces, preferences, in-switcher actions). Real-session confirmation is in `.planning/phases/06-core-switcher-correctness/06-HUMAN-UAT.md` (not yet run).

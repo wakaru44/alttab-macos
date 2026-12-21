@@ -75,7 +75,7 @@
 - [x] **BUILD-04**: CI runs tests on every push
 - [x] **BUILD-05**: CI runs SwiftLint on every push
 - [x] **BUILD-06**: CI runs static analysis
-- [ ] **BUILD-07**: CI fails if tests fail or coverage drops below 60%
+- [x] **BUILD-07**: CI fails if tests fail or coverage drops below 60%
 
 ### Assets
 
@@ -132,7 +132,7 @@
 | TEST-06 | Phase 2 | Complete |
 | TEST-07 | Phase 2 | Complete |
 | TEST-08 | Phase 2 | Complete |
-| TEST-09 | Phase 2 | Complete as implemented; measured app-target line coverage is 41.48 %, below the 60 % target (see BUILD-07) |
+| TEST-09 | Phase 2 | Complete: measured app-target line coverage 69.25 % (was 41.48 % before Phase 6), within the 60-80 % target |
 | TEST-10 | Phase 2 | Complete |
 | DOCS-01 | Phase 4 | Complete (04-01): `.planning/architecture/workspace.dsl`, validated with the Structurizr CLI |
 | DOCS-02 | Phase 4 | Complete (04-01): view `C1-SystemContext` |
@@ -156,7 +156,7 @@
 | BUILD-04 | Phase 5 | Complete |
 | BUILD-05 | Phase 5 | Complete |
 | BUILD-06 | Phase 5 | Complete |
-| BUILD-07 | Phase 5 | Mechanism done (`make coverage-check`, CI); gate currently failing at 41.48 % < 60 % |
+| BUILD-07 | Phase 5 | Complete: `make coverage-check` and CI enforce 60 %; gate passing at 69.25 % (`make ci` green at `1467df8`) |
 | ASSET-01 | Phase 5 | Complete |
 | ASSET-02 | Phase 5 | Satisfied by alternative: icon is a hand-written SVG (`icon_base.svg`), not Gemini-generated |
 | ASSET-03 | Phase 5 | Complete |
@@ -177,4 +177,4 @@
 
 ---
 *Requirements defined: 2026-04-06*
-*Last updated: 2026-12-21: traceability reconciled with phases 1-3, Phase 5 work to date and Phase 4 plan 04-01*
+*Last updated: 2026-12-21: traceability reconciled with phases 1-3, Phase 4 plan 04-01, Phase 5 work and Phase 6 (coverage gate now passing)*

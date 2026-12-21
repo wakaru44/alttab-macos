@@ -35,7 +35,7 @@ Quality improvements and infrastructure to achieve production grade:
 - [x] Repository pattern for thumbnail caching (`ThumbnailRepository`) — Validated in Phase 1
 
 **Testing:**
-- [ ] 60% test coverage (unit + integration) — 60 tests pass, but measured app line coverage is 41.48%; gate enforced by `make coverage-check`, target in Phase 6
+- [x] 60% test coverage (unit + integration) — Validated in Phase 6: 157 tests, app line coverage 69.25%, gate enforced by `make coverage-check` and CI
 - [x] Unit tests for all ViewModels and business logic — Validated in Phase 2: Testing Infrastructure
 - [x] Integration tests with mocked system APIs — Validated in Phase 2: Testing Infrastructure
 - [x] Test infrastructure and test targets in Xcode — Validated in Phase 2: Testing Infrastructure
@@ -50,12 +50,12 @@ Quality improvements and infrastructure to achieve production grade:
 - [x] SwiftLint configuration and all violations fixed — Validated in Phase 3: Quality Assurance
 - [x] Static analysis integrated — Validated in Phase 3: Quality Assurance
 - [ ] Vulnerability scanning configured (deferred to Phase 5 per D-24)
-- [x] Phase 3 P1/P2 bugs fixed — Validated in Phase 3. Not zero defects: the architecture review (2026-12-21) found more, e.g. dead click-to-switch, stale thumbnails; see `.planning/codebase/CONCERNS.md` and Phase 6
+- [x] Phase 3 P1/P2 bugs fixed — Validated in Phase 3. Not zero defects: the architecture review (2026-12-21) found more (dead click-to-switch, stale thumbnails), mostly fixed in Phase 6; see `.planning/codebase/CONCERNS.md`
 
 **Build & CI/CD:**
 - [x] Separate Debug and Release build configurations — Phase 5 (05-01)
 - [x] GitHub Actions CI pipeline — Phase 5 (05-01, `fe78c3a`)
-- [x] Automated tests on every commit — Phase 5 (05-01); the 60% coverage gate currently fails
+- [x] Automated tests on every commit — Phase 5 (05-01); the 60% coverage gate passes (69.25%)
 - [x] Linting and static analysis in CI — Phase 5 (05-01)
 
 **Assets:**
@@ -74,7 +74,7 @@ Quality improvements and infrastructure to achieve production grade:
 ## Context
 
 **Existing Codebase:**
-- 18 Swift source files in `AltTab/AltTab/`, plus an XCTest target with 60 tests
+- 21 Swift source files in `AltTab/AltTab/`, plus an XCTest target with 157 tests
 - Pure AppKit (no SwiftUI)
 - macOS 14.0+ target (Sonoma/Sequoia)
 - Zero external dependencies (only native frameworks)
@@ -84,14 +84,15 @@ Quality improvements and infrastructure to achieve production grade:
 - Lightweight MVVM with constructor injection; `AppDelegate` is the composition root
 - 6 protocols isolate AX, enumeration, MRU, thumbnail capture and cache, and tracking
 - `WindowModel.swift` now holds only the `WindowInfo` struct; the old god object was split into `WindowEnumerationService`, `MRUTracker`, `WindowTracker`, `AccessibilityService`
-- Remaining seams missing: concrete `WindowActivator`, no `HotkeyManager` seam, services call CGWindowList and ScreenCaptureKit directly (ARCH-REVIEW A1-A4)
+- Phase 6 added `HotkeyStateMachine`, `SwitcherController` (view/hotkey binding, click-to-switch) and a ScreenCaptureKit snapshotter behind `WindowSnapshotting`
+- Remaining seams missing: concrete `WindowActivator`, services call CGWindowList and `NSRunningApplication` directly (ARCH-REVIEW A1, A4)
 - No user preferences (no `UserDefaults`)
 
 **Known Technical Debt:**
 - Zero test coverage (resolved in Phase 2)
 - No static analysis or linting (resolved in Phase 3)
 - Documentation: C4 workspace and as-built docs done (Phase 4 plan 04-01); docstrings and rationale comments pending (04-02)
-- Core-loop defects found by the architecture review (click-to-switch, thumbnail freshness, stale sessions, main-thread AX stalls): Phase 6
+- Core-loop defects found by the architecture review (click-to-switch, thumbnail freshness, stale sessions, main-thread AX stalls): fixed in Phase 6, real-session UAT pending
 - Window filtering too aggressive (resolved in Phase 3 — debug logging added, PID-only self-filter)
 - Permission polling expensive (resolved in Phase 3 — timer removed, manual refresh button)
 - Uses private SPI `_AXUIElementGetWindow` (risky but necessary)
@@ -129,11 +130,11 @@ Quality improvements and infrastructure to achieve production grade:
 | Lightweight MVVM + Protocol Abstractions | Small app (~18 files) needs structure without overkill. MVVM enables testability. Protocol abstractions mock system APIs. | ✓ Implemented in Phase 1 |
 | Skip Coordinator pattern | Only 2 windows (switcher + settings), navigation too simple to justify pattern | ✓ Held |
 | Constructor-based DI | App size doesn't warrant DI framework. Constructor injection sufficient. | ✓ Implemented in Phase 1 |
-| Repository pattern for caching | Abstracts NSCache, enables testing, allows future storage changes | ✓ Implemented (`ThumbnailRepository`); entries are never invalidated, fix in Phase 6 |
+| Repository pattern for caching | Abstracts NSCache, enables testing, allows future storage changes | ✓ Implemented (`ThumbnailRepository`); entries are refreshed on every open and evicted for closed windows (Phase 6) |
 | Stay with AppKit | SwiftUI migration out of scope, AppKit works fine for utility app | ✓ Held |
 | Keep private SPI `_AXUIElementGetWindow` | No public API alternative exists for mapping AXUIElement → CGWindowID | ✓ Held, accepted risk |
 | Structurizr DSL in workspace.dsl | Compatible with Docker self-hosted option, C1-C3 diagrams only | ✓ Done (`.planning/architecture/workspace.dsl`, validated in Docker) |
-| GitHub Actions for CI | Standard choice, native macOS runner support | ✓ Done in Phase 5; coverage gate failing at 41.48% |
+| GitHub Actions for CI | Standard choice, native macOS runner support | ✓ Done in Phase 5; coverage gate passing at 69.25% |
 
 ---
 *Last updated: 2026-12-21 after Phase 4 plan 04-01, test-fix (`fa58334`) and CI (`fe78c3a`): stale architecture claims corrected per ARCH-REVIEW §3*

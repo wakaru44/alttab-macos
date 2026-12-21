@@ -1,35 +1,49 @@
 # Testing
 
-**As-built date:** 2026-12-21 · **Branch:** `evolve` @ `fa58334` (test-fix) and `fe78c3a` (CI) · Inputs: `QA-TRIAGE.md`, `FACTCHECK-2026-12-21.md`, test-fix and CI lane reports.
+**As-built date:** 2026-12-21 · **Branch:** `evolve` @ `1467df8` (Phase 6) · Inputs: `QA-TRIAGE.md`, core-fix lane report, per-file `grep -c 'func test'`.
 
 ## Current State
 
 - **XCTest target `AltTabTests`** (bundle `com.alttab.app.tests`), shared scheme `AltTab`.
-- **60 tests, 0 failures** (was 50 before `fa58334`). All 8 test files are in the target; the orphan root `WindowEnumerationServiceTests.swift` is deleted and its PID test now lives in the Services file.
-- **Coverage:** app-target line coverage is **41.48 % (711/1714 lines)**, below the 60 % gate, so `make coverage-check` and therefore `make ci` fail by design. The earlier "60-80 %" claim for Phase 2 was never backed by a number. Closing the gap is Phase 6 success criterion 7.
-- **No tests exist for:** `HotkeyManager` (state machine welded to `CGEvent`), `SwitcherPanel`, `ThumbnailView`, `PreferencesMenu`, `SettingsWindowController`, `PermissionManager`, `WindowCapture`, `AppDelegate`.
+- **157 tests, 0 failures**, stable over four consecutive runs (50 at `8a06af0`, 60 at `fa58334`). Every test file is in the target.
+- **Coverage:** app-target line coverage **69.25 % (1171/1691 lines)** against a 60 % gate; `make ci` exits 0 (lint 0 violations, analyze, tests, coverage, Release build). It was 41.48 % before Phase 6.
+- **Test host:** `AltTab.app` hosts the tests, so `AppDelegate.applicationDidFinishLaunching` runs during `make test`: on an untrusted machine the Accessibility prompt can appear after 1.5 s, on a trusted one a live event tap starts, and `SwitcherPanelTests` may briefly show the panel. Core-fix suggested skipping launch when `XCTestConfigurationFilePath` is set (coverage would drop to about 66 %); not done, the foreman decides.
+- **Still without direct tests:** `SettingsWindowController`, `PreferencesMenu`, `PermissionManager`, `AppDelegate` (only incidental coverage), the event tap glue inside `HotkeyManager` (its logic is in the tested `HotkeyStateMachine`).
 
 ## Layout
 
 ```
 AltTab/AltTabTests/
-├── SanityTests.swift                                 1
-├── Helpers/WindowInfoFactory.swift                   builders for WindowInfo
-├── Mocks/                                            MockAccessibilityService (raiseWindowCalls, setMainWindowCalls,
-│                                                       ordered callLog), MockThumbnailCapture (deferCompletion + fireCompletion),
-│                                                       MockMRUTracker, MockThumbnailCache, MockWindowEnumerator, MockWindowTracker
+├── SanityTests.swift                                  1
+├── Helpers/                                           WindowInfoFactory, Executors (immediate, ManualExecutor)
+├── Mocks/                                             MockAccessibilityService (callLog, raise/setMain calls), MockAXObserverRegistrar,
+│                                                        MockMRUTracker, MockSwitcherView, MockThumbnailCache, MockThumbnailCapture
+│                                                        (deferCompletion + fireCompletion), MockWindowEnumerator, MockWindowSnapshotter,
+│                                                        MockWindowTracker
 ├── Services/
-│   ├── MRUTrackerTests.swift                         7
-│   ├── WindowEnumerationServiceTests.swift           10  (pure removingWindows / sortedByMRU tests + host-independent invariants)
-│   ├── WindowActivatorTests.swift                    6   (call order, element identity, title fallback, first-window last resort)
-│   └── ThumbnailRepositoryTests.swift                4
-├── ViewModels/SwitcherViewModelTests.swift           22
+│   ├── HotkeyStateMachineTests.swift                  29  every idle/active transition, CGEvent mapping, endSession
+│   ├── AccessibilityServiceTests.swift                4   global AX timeout set and retried until trusted
+│   ├── MRUTrackerTests.swift                          7
+│   ├── WindowEnumerationServiceTests.swift            10  pure removingWindows / sortedByMRU + host-independent invariants
+│   ├── WindowActivatorTests.swift                     6   call order, element identity, title fallback, first-window last resort
+│   ├── WindowCaptureTests.swift                       8   cached first then fresh, eviction, minimized skipped, failed capture keeps cache
+│   ├── WindowSnapshotterTests.swift                   3   bounded concurrency, duplicate IDs
+│   └── ThumbnailRepositoryTests.swift                 5   incl. removeAll(except:)
+├── ViewModels/
+│   ├── SwitcherViewModelTests.swift                   37  sessions, stale results, off-main load, replay of input while loading
+│   └── SwitcherControllerTests.swift                  9   click switches, click ends the hotkey session, no double activation
+├── Views/
+│   ├── SwitcherPanelTests.swift                       6
+│   └── ThumbnailViewTests.swift                       6
 └── Integration/
-    ├── EnumerationPipelineTests.swift                3   (mock enumerator, deterministic)
-    └── WindowTrackingIntegrationTests.swift          7   (activation via NSWorkspace.shared.notificationCenter, MRU asserted)
+    ├── EnumerationPipelineTests.swift                 3   mock enumerator, deterministic
+    ├── WindowTrackingIntegrationTests.swift           7   activation via NSWorkspace notification center, MRU asserted
+    └── WindowTrackerLifecycleTests.swift              16  observers removed by token, idempotent start, re-arm after grant, private NotificationCenter
 ```
 
-Production seam added by test-fix: `WindowEnumerationService.removingWindows(ownedBy:from:)` and `sortedByMRU(_:mruOrder:)` are static pure functions, so the self-PID filter and "visible before minimized" sort are tested without the real WindowServer.
+Total 157 (sums per file; the core-fix report quotes 31 for the state machine, the grep says 29, the total matches).
+
+Production seams the tests use: `WindowEnumerationService.removingWindows(ownedBy:from:)` and `sortedByMRU(_:mruOrder:)` (pure), injected executors in `SwitcherViewModel`, `WindowSnapshotting` behind `WindowCapture`, `AXObserverRegistering`, PID source and `NotificationCenter` in `WindowTracker`, the timeout setter in `AccessibilityService`.
 
 ## Running
 
@@ -44,34 +58,36 @@ All commands run on the host (Xcode is native; this project is exempt from the D
 
 ## QA triage outcome
 
-`QA-TRIAGE.md` found 10 weak or wrong tests in the old `qa_report.md`; `fa58334` addressed them: tautology and silent-return assertions replaced, the pipeline tests use `MockWindowEnumerator`, the tracking tests post to the right notification center and assert `promoteToFront`, activator tests check order and element identity, the overwrite test asserts the new image, and `SwitcherViewModelTests` covers thumbnail completion and cancel-before-completion. The MRU "non-deterministic" claim was invalid and left as is.
+`QA-TRIAGE.md` found 10 weak or wrong tests in the old `qa_report.md`; `fa58334` addressed them (no tautologies or silent returns, mock enumerator in the pipeline tests, right notification center in the tracking tests, order and element identity in the activator tests). The MRU "non-deterministic" claim was invalid.
 
 Remaining limits:
 
 - `testEnumerateWindows_excludesSelfPID` and the bounds / no-duplicate-ID tests still call the real CGWindowList. They assert invariants true on any host (an empty list passes), not host content. Hermetic coverage of the filter and sort is in the pure-function tests.
-- **Open production bug found while testing (Q5):** `WindowTracker.stopTracking()` calls `removeObserver(self)`, but the three workspace observers are block-based and must be removed by token, so they are never removed; after stop, activation still promotes the MRU and the closures leak. A "no promote after stopTracking" test would fail today, so it was not added. Planned in Phase 6 (criterion 6).
+- Q5 (`stopTracking` never removed block-based observers) was found by the test-fix lane and **fixed in Phase 6** (`WindowTrackerLifecycleTests.testStopTracking_removesWorkspaceObservers`, `testDeinit_removesObservers`).
 
 ## What can and cannot be tested
 
 | Area | Approach |
 |------|----------|
-| ViewModel, MRU, repository, activator, enumeration logic | Unit tests with protocol mocks (works today). |
-| CGWindowList, `NSRunningApplication`, ScreenCaptureKit calls | No provider protocol yet (ARCH-REVIEW A4): tests either hit the real system or skip those paths. Provider seams are planned (R13). |
-| `HotkeyManager` state machine | Needs a pure `HotkeyStateMachine` extraction (A3, R13). |
-| AXObserver callbacks | Real callbacks need Accessibility; `handleFocusedWindowChanged` is `fileprivate`. The `didActivateApplication` path is testable through `NSWorkspace.shared.notificationCenter`. |
-| UI (panel, settings) | No XCUITest target; verified by hand (see `03-HUMAN-UAT.md`). |
+| ViewModel, controller, MRU, repository, activator, enumeration, capture, tracker | Unit and integration tests with protocol mocks and injected executors. |
+| Hotkey logic | `HotkeyStateMachine` is pure and fully covered; the CGEvent tap itself needs Accessibility and is not unit-tested. |
+| CGWindowList, `NSRunningApplication` | No provider protocol yet (A4): tests hit the real system or skip those paths. |
+| ScreenCaptureKit | Behind `WindowSnapshotting`; the real implementation is checked only by the UAT items. |
+| AX observers | Registration is behind `AXObserverRegistering`; real callbacks need Accessibility. |
+| UI (panel, settings) | `SwitcherPanel` and `ThumbnailView` have unit tests; no XCUITest target; Settings is verified by hand. |
 | TCC-dependent behaviour | Not automatable on CI (no UI session, no grants). Manual only. |
 
 ## Manual checks still pending
 
-`.planning/phases/03-quality-assurance/03-HUMAN-UAT.md`: no CPU spike with Settings open, **Refresh Status** works, Option+Tab lists the expected windows (minimized included, own window excluded). Status `partial`, three items pending.
+- `.planning/phases/03-quality-assurance/03-HUMAN-UAT.md`: no CPU spike with Settings open, **Refresh Status** works, Option+Tab lists the expected windows. Status `partial`, three items pending.
+- `.planning/phases/06-core-switcher-correctness/06-HUMAN-UAT.md`: 12 real-session checks (real click, quick switch, reverse open, Cmd/Ctrl combos untouched, fresh thumbnails, evicted closed window, many windows, hung app, grant after launch, app launched after AltTab, no Screen Recording, test host behaviour). Not run by the lane.
 
 ## Next steps
 
-1. Raise app-target coverage from 41.48 % to 60 % (largest untested logic: `HotkeyManager`, `WindowCapture`, `PermissionManager`). Phase 6.
-2. Extract `HotkeyStateMachine` and test every transition (R13). Phase 6.
-3. Fix Q5 (`stopTracking` token removal) and add the "no promote after stop" test. Phase 6.
+1. Run the two UAT files on a real session.
+2. Decide on the test-host guard (skip launch under XCTest).
+3. Add provider seams for CGWindowList and `NSRunningApplication` (A4) and a `WindowActivating` protocol (A1).
 
 ---
 
-*Testing analysis: 2026-12-21 (as built)*
+*Testing analysis: 2026-12-21 (as built, `1467df8`)*

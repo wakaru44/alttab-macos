@@ -1,110 +1,118 @@
 # Architecture
 
-**As-built date:** 2026-12-21 · **Branch:** `evolve` · **Source of truth:** `ARCH-REVIEW.md` §2-3, re-checked against `AltTab/AltTab/*.swift`.
+**As-built date:** 2026-12-21 · **Branch:** `evolve` @ `1467df8` (Phase 6, core switcher correctness) · **Sources:** `ARCH-REVIEW.md` §2-3 (as reviewed at `abd05f7`) updated for Phase 6, checked against `AltTab/AltTab/*.swift`.
 **Diagrams:** `.planning/architecture/workspace.dsl` (C1/C2/C3, see `.planning/architecture/README.md`).
-**Supersedes:** the 2026-04-06 version, which described the pre-refactor code (`WindowModel` god object, static `WindowActivator`, state in `AppDelegate`).
+**History:** the 2026-04-06 version described the pre-refactor code (`WindowModel` god object, static `WindowActivator`, state in `AppDelegate`).
 
 ## Pattern Overview
 
-**Overall:** Menu bar agent app (`LSUIElement`, accessory activation policy) with lightweight MVVM, constructor-injected services behind protocol seams, and one repository (thumbnail cache). `AppDelegate` is the composition root.
+**Overall:** Menu bar agent app (`LSUIElement`, accessory activation policy) with lightweight MVVM, constructor-injected services behind protocol seams and one repository (thumbnail cache). `AppDelegate` is the composition root; `SwitcherController` binds view, ViewModel and hotkeys.
 
 **Key characteristics:**
-- Global Option+Tab via a session-level CGEvent tap, running on the **main run loop**.
-- `SwitcherViewModel` owns switcher state; `SwitcherPanel` is a passive view bound by an `onUpdate` closure set in `AppDelegate`.
-- Six protocols in `Protocols.swift` isolate AX, enumeration, MRU, thumbnail capture/cache and tracking. `WindowActivator` is the one concrete dependency of the ViewModel.
+- Global Option+Tab via a session-level CGEvent tap on the **main run loop**; the tap callback only runs a pure state machine (`HotkeyStateMachine`).
+- `SwitcherViewModel` owns switcher state and a **session token**; `SwitcherPanel` is a passive view behind the `SwitcherViewing` protocol.
+- Protocol seams in `Protocols.swift`: AX, enumeration, MRU, thumbnail cache, thumbnail capture, window snapshotting, tracking. Also `HotkeyDelegate`, `SwitcherViewing`, `AXObserverRegistering`. `WindowActivator` is the one concrete dependency of the ViewModel (A1, open).
 - No `UserDefaults`, no user preferences, no network, no third-party dependencies.
-- No Swift Concurrency isolation (`@MainActor`); `SWIFT_VERSION = 5.0`.
+- No `@MainActor` isolation; `SWIFT_VERSION = 5.0`. Main-thread rules are by convention and documented on the protocols.
 
 ## Layers
-
-Dependencies point downwards. Names are Swift types in `AltTab/AltTab/`.
 
 | Layer | Types | Depends on |
 |-------|-------|------------|
 | Composition root | `main.swift`, `AppDelegate` | everything (builds the graph) |
-| Input | `HotkeyManager` (+ `HotkeyDelegate`) | CoreGraphics event tap; delegate = `AppDelegate` |
-| Views | `SwitcherPanel`, `ThumbnailView`, `PreferencesMenu`, `SettingsWindowController` | AppKit, `WindowInfo`, ServiceManagement |
-| ViewModel | `SwitcherViewModel` | `WindowEnumerating`, `ThumbnailCapturing`, `WindowActivator` (concrete), `MRUTracking` |
-| Services | `AccessibilityService`, `WindowEnumerationService`, `MRUTracker`, `WindowTracker`, `WindowActivator`, `WindowCapture`, `PermissionManager` | `AccessibilityProviding`, `MRUTracking`, `ThumbnailCaching` |
+| Input | `HotkeyManager`, `HotkeyStateMachine` (+ `HotkeyDelegate`) | CoreGraphics event tap; delegate = `SwitcherController` |
+| Views | `SwitcherPanel` (`SwitcherViewing`), `ThumbnailView`, `PreferencesMenu`, `SettingsWindowController` | AppKit, `WindowInfo`, ServiceManagement |
+| ViewModel / controller | `SwitcherViewModel`, `SwitcherController` | `WindowEnumerating`, `ThumbnailCapturing`, `WindowActivator` (concrete), `MRUTracking`, `SwitcherViewing` |
+| Services | `AccessibilityService`, `WindowEnumerationService`, `MRUTracker`, `WindowTracker`, `WindowActivator`, `WindowCapture`, `ScreenCaptureSnapshotter` (in `WindowSnapshotter.swift`), `PermissionManager` | `AccessibilityProviding`, `MRUTracking`, `ThumbnailCaching`, `WindowSnapshotting`, `AXObserverRegistering` |
 | Repository | `ThumbnailRepository` (`NSCache<NSNumber, NSImage>`) | none |
 | Model | `WindowInfo` (struct) and the `_AXUIElementGetWindow` SPI declaration, both in `WindowModel.swift` | none |
 
 ```
-main.swift ──► AppDelegate (composition root, HotkeyDelegate, View<->VM binding)
+main.swift ──► AppDelegate (composition root; accessibilityDidBecomeAvailable)
                  ├─ PermissionManager      (AX prompt + 2 s poll → .accessibilityGranted)
-                 ├─ PreferencesMenu ─► SettingsWindowController (permissions UI, login item)
-                 ├─ HotkeyManager (CGEvent tap, idle/active)  ──delegate──► AppDelegate
-                 ├─ SwitcherPanel (NSPanel + ThumbnailView cells)  ◄── onUpdate closure
-                 ├─ SwitcherViewModel
-                 │     ├─ WindowEnumerating  = WindowEnumerationService ─► AccessibilityProviding, MRUTracking
-                 │     ├─ ThumbnailCapturing = WindowCapture ─► ThumbnailCaching = ThumbnailRepository
-                 │     ├─ WindowActivator    (CONCRETE) ─► AccessibilityProviding
-                 │     └─ MRUTracking        = MRUTracker
-                 └─ WindowTracker (NSWorkspace + per-pid AXObserver) ─► AccessibilityProviding, MRUTracking
-AccessibilityService ─► AX C API + private SPI _AXUIElementGetWindow
+                 ├─ PreferencesMenu ─► SettingsWindowController
+                 ├─ HotkeyManager (CGEvent tap) ─► HotkeyStateMachine (pure)
+                 │        └──delegate──► SwitcherController (HotkeyDelegate)
+                 ├─ SwitcherController ◄─onSelect(click)─ SwitcherPanel (SwitcherViewing, NSPanel + ThumbnailView)
+                 │        │    └─ endSession() ─► HotkeyManager
+                 │        └─► SwitcherViewModel ──onUpdate──► SwitcherController ──show/dismiss──► SwitcherPanel
+                 │               ├─ WindowEnumerating  = WindowEnumerationService ─► AccessibilityProviding, MRUTracking
+                 │               ├─ ThumbnailCapturing = WindowCapture ─► ThumbnailCaching (ThumbnailRepository),
+                 │               │                                         WindowSnapshotting (ScreenCaptureSnapshotter)
+                 │               ├─ WindowActivator    (CONCRETE) ─► AccessibilityProviding
+                 │               └─ MRUTracking        = MRUTracker
+                 └─ WindowTracker (NSWorkspace + AXObserverRegistering) ─► AccessibilityProviding, MRUTracking
+AccessibilityService ─► AX C API (global messaging timeout 0.5 s) + private SPI _AXUIElementGetWindow
 ```
 
 ## Components
 
 - **`main.swift`**: creates `NSApplication.shared`, assigns `AppDelegate`, runs.
-- **`AppDelegate`**: sets the accessory policy, installs the status item, builds all services, starts `WindowTracker`, binds `onUpdate` to `SwitcherPanel.show`/`dismiss`, starts `HotkeyManager` when `AXIsProcessTrusted()` (after a 1.5 s recheck, then `PermissionManager.ensureAccessibility()` and the `.accessibilityGranted` observer). Forwards `HotkeyDelegate` calls to the ViewModel.
-- **`HotkeyManager`**: CGEvent tap (`.cgSessionEventTap`, `.headInsertEventTap`, `.defaultTap`; mask flagsChanged + keyDown). Two states, `idle` and `active`, guarded by a serial queue that is redundant today because every caller is on main. Retries tap creation with backoff and re-enables a disabled tap on a 2 s timer. Option+Tab (the Tab is swallowed) opens; Tab, Shift-Tab, ← and → cycle; Esc cancels; Return or Option release confirms; other keys pass through to the front app.
-- **`SwitcherViewModel`**: `windows`, `selectedIndex`, `isActive`; `activate()`, `cycleNext()`, `cyclePrevious()`, `confirm()`, `cancel()`, `selectWindow(at:)` (test-only caller). `activate()` enumerates synchronously, shows, then asks `WindowCapture` for thumbnails; the completion is guarded only by `isActive`.
-- **`WindowEnumerationService`**: on-screen CGWindowList entries filtered by layer 0, positive bounds and own PID, plus minimized windows through AX; pruned and sorted through `MRUTracking`, visible before minimized. The self-PID filter and the sort are static pure functions (`removingWindows(ownedBy:from:)`, `sortedByMRU(_:mruOrder:)`) so tests need no WindowServer. Window titles fall back to AX when Screen Recording is absent.
-- **`MRUTracker`**: ordered `CGWindowID` list seeded from CGWindowList stacking order; `promoteToFront`, `orderedIDs`, `prune`.
-- **`WindowTracker`**: `NSWorkspace` activation, launch and terminate notifications, plus one `AXObserver` per running app for focused-window changes; promotes the focused window in the MRU. Installs observers once at `startTracking()`.
-- **`WindowActivator`**: unminimize via AX, `NSRunningApplication.activate()`, raise and set main. Window match order: window ID, then title, then first window.
-- **`WindowCapture`**: applies cached thumbnails and fires the completion immediately, then captures cache misses with ScreenCaptureKit on a background queue (serial per window) and fires the completion again. Falls back to app icons on failure.
-- **`ThumbnailRepository`**: `NSCache` keyed by window ID, no invalidation.
-- **`SwitcherPanel` / `ThumbnailView`**: non-activating floating `NSPanel` with a horizontal strip. `show()` rebuilds every cell on each ViewModel change. Size is capped at 85 % of `NSScreen.main`'s width, single row, scrolls.
+- **`AppDelegate`**: sets the accessory policy, installs the status item, builds all services, the `SwitcherController` and the `HotkeyManager`, starts `WindowTracker`. Starts the hotkey when `AXIsProcessTrusted()`; otherwise rechecks after 1.5 s, then `PermissionManager.ensureAccessibility()` and an `.accessibilityGranted` observer. Both paths call `accessibilityDidBecomeAvailable()`: start the hotkey and `windowTracker.accessibilityGranted()` (re-arm AX observers).
+- **`HotkeyManager`**: owns the CGEvent tap (`.cgSessionEventTap`, `.headInsertEventTap`, `.defaultTap`; flagsChanged + keyDown). Maps each `CGEvent` to a `HotkeyInput`, runs it through the machine under a serial queue (redundant today, all callers are on main), swallows or passes the event, then dispatches the resulting `HotkeyAction` to its delegate on main. Retries tap creation with backoff and re-enables a disabled tap on a 2 s timer (a disabled tap feeds `.tapDisabled`). `endSession()` resets the machine after a click.
+- **`HotkeyStateMachine`**: pure value logic, `idle` and `active`. Option+Tab opens (the Tab is swallowed); Option+Shift+Tab opens with the last window selected; Tab, Shift-Tab, ← and → cycle; Esc cancels; Return or Option release confirms. Cmd/Ctrl+Option+Tab are not intercepted. Other keys pass through.
+- **`SwitcherController`**: `HotkeyDelegate`. Sets `viewModel.onUpdate` to render (`show` while active, else `dismiss`) and `view.onSelect` to the click handler. A click while active ends the hotkey session first, then `viewModel.confirmSelection(at:)`, so the later Option release cannot confirm twice.
+- **`SwitcherViewModel`**: `windows`, `selectedIndex`, `isActive`, `sessionID`. `activate(reverse:)` starts a new session: windows are collected on a background queue (`collectWindows()`), then ordered by MRU on main (`orderedByMRU`). Results of an older session are dropped. Keys pressed while loading are recorded and replayed (a quick Option+Tab release still switches). Then it asks `WindowCapture` for thumbnails, guarded by the same session token. `cycleNext/Previous`, `confirm`, `confirmSelection(at:)`, `cancel`, `selectWindow(at:)`.
+- **`WindowEnumerationService`**: `collectWindows()` (safe off main, no MRU access): on-screen CGWindowList entries filtered by layer 0, positive bounds and own PID (`removingWindows(ownedBy:from:)`), plus minimized windows through AX, with AX title fallback. `orderedByMRU(_:)` (main): prunes the MRU and sorts (`sortedByMRU`), visible before minimized.
+- **`MRUTracker`**: ordered `CGWindowID` list seeded from CGWindowList stacking order; `promoteToFront`, `orderedIDs`, `prune`. Main-thread state.
+- **`WindowTracker`**: `NSWorkspace` activation, launch and terminate observers (removed by token on `stopTracking`/`deinit`) and one AX observer per running regular app, registered through `AXObserverRegistering` (`SystemAXObserverRegistrar` in the app). `startTracking()` is idempotent. `accessibilityGranted()` and app activation re-arm observers whose registration failed before the grant.
+- **`WindowActivator`**: unminimize via AX, `NSRunningApplication.activate()`, raise and set main. Match order: window ID, title, first window.
+- **`WindowCapture`**: per open: evicts cache entries of closed windows (`removeAll(except:)`), delivers cached thumbnails synchronously, then re-captures **every visible window** through `WindowSnapshotting` in a detached task and delivers the fresh set on main. Failed captures keep the cached image; minimized windows are not captured.
+- **`ScreenCaptureSnapshotter`** (`WindowSnapshotter.swift`): ScreenCaptureKit implementation of `WindowSnapshotting`: one `SCShareableContent` fetch per call, up to 4 concurrent captures, duplicate window IDs tolerated (Q9).
+- **`ThumbnailRepository`**: `NSCache` keyed by window ID; `removeAll(except:)` for eviction.
+- **`SwitcherPanel` / `ThumbnailView`**: non-activating floating `NSPanel`; `onSelect(index)` reports clicks. `show()` still rebuilds every cell on each update (P2). Width capped at 85 % of `NSScreen.main`; single row, scrolls.
+- **`AccessibilityService`**: AX C API wrapper. Sets a global AX messaging timeout of **0.5 s**; AX answers `kAXErrorAPIDisabled` while the app is untrusted, so the call is retried until it succeeds once.
 - **`PermissionManager`**: prompts for Accessibility and polls `AXIsProcessTrusted()` every 2 s until granted, then posts `.accessibilityGranted`. `hasScreenRecordingPermission` has no caller.
-- **`PreferencesMenu` / `SettingsWindowController`**: status bar menu (Settings, Launch at Login, About, Quit) and a settings window with permission status, a **Refresh Status** button (no polling timer) and a login-item checkbox through `SMAppService.mainApp`.
+- **`PreferencesMenu` / `SettingsWindowController`**: status bar menu (Settings, Launch at Login, About, Quit); settings window with permission status, **Refresh Status** (no polling timer) and a login-item checkbox through `SMAppService.mainApp`.
 
 ## Data Flow
 
-**Open (Option+Tab).** Tap callback → `HotkeyManager` idle→active → `AppDelegate.hotkeyDidActivate()` → `SwitcherViewModel.activate()` → `enumerateWindows()` (main thread, AX per app) → `onUpdate` → `SwitcherPanel.show()` → `WindowCapture.captureThumbnails` (cached images now, fresh ones later) → `onUpdate` again.
+**Open (Option+Tab).** Tap callback → `HotkeyManager` → `HotkeyStateMachine` idle→active → `SwitcherController.hotkeyDidActivate()` → `SwitcherViewModel.activate()`: new session, `collectWindows()` on a background queue, then on main `orderedByMRU` → `onUpdate` → `SwitcherPanel.show()` → `WindowCapture.captureThumbnails` (cached images now, fresh ones when ScreenCaptureKit returns) → `onUpdate` again, both guarded by the session token.
 
-**Cycle.** Tab / Shift-Tab / ← / → → `HotkeyDelegate` → VM `cycleNext`/`cyclePrevious` → `onUpdate` → full `SwitcherPanel.show()` rebuild. `updateSelection(index:)` exists but only the click path reaches it.
+**Cycle.** Tab / Shift-Tab / ← / → → machine → controller → VM `cycleNext`/`cyclePrevious` → `onUpdate` → `SwitcherPanel.show()` (full rebuild, P2).
 
-**Confirm / cancel.** Return or Option release → VM `confirm()` → `cancel()` (clears state, `onUpdate` dismisses) → `WindowActivator.activate(window:)` → `MRUTracking.promoteToFront`. Esc → `cancel()`.
+**Confirm / cancel.** Return or Option release → VM `confirm()` → state cleared, `onUpdate` dismisses → `WindowActivator.activate(window:)` → `MRUTracking.promoteToFront`. Esc → `cancel()`.
 
-**Click (broken).** `ThumbnailView.mouseDown` → `SwitcherPanel.handleClick` → highlight + `NotificationCenter` post of `.switcherClickedWindow`. No observer exists, so a click only moves the highlight; the Option release then confirms whatever is highlighted (Q1).
+**Click.** `ThumbnailView.mouseDown` → `SwitcherPanel` `onSelect(index)` → `SwitcherController.didClick` → `endHotkeySession()` (machine back to idle) → `viewModel.confirmSelection(at:)` (activate that window). The Option release afterwards is ignored by the idle machine. Ignored when the switcher is not active.
 
-**MRU.** Seeded from the on-screen stacking order; promoted on app activation and AX focused-window change (`WindowTracker`) and on confirm; pruned on each enumeration.
+**Permission.** Accessibility granted at launch, or later via `.accessibilityGranted` → `accessibilityDidBecomeAvailable()` → `hotkeyManager.start()` and `windowTracker.accessibilityGranted()`.
 
-## Threading (actual)
+**MRU.** Seeded from the on-screen stacking order; promoted on app activation and AX focused-window change (`WindowTracker`) and on confirm; pruned on each ordering.
+
+## Threading
 
 | Work | Thread |
 |------|--------|
-| Event tap callback and state machine | Main run loop |
-| `serialQueue.sync` around the state machine | Main → serial queue, sync (redundant) |
-| Window enumeration (CGWindowList + AX for every regular app) | **Main, synchronous**, on the hotkey path |
-| Thumbnail cache lookup | Main |
-| ScreenCaptureKit capture | Global queue → `Task`, serial per window → `main.async` completion |
+| Event tap callback and state machine | Main run loop (state machine only; no AX, no enumeration) |
+| `serialQueue.sync` around the machine | Main → serial queue, sync (redundant) |
+| `collectWindows()` (CGWindowList + AX for every regular app) | **Background queue** (`.userInteractive`), AX calls bounded by the 0.5 s timeout |
+| `orderedByMRU`, MRU, view updates, cache lookups | Main |
+| ScreenCaptureKit capture | Detached task, up to 4 captures at once; delivery on main |
 | AXObserver and NSWorkspace callbacks | Main run loop |
 | Timers (tap re-enable, 2 s forever; AX poll, 2 s until granted) | Main |
 
 ## Entry Points
 
 - `main.swift`: process start.
-- `AppDelegate.applicationDidFinishLaunching` (`AppDelegate.swift:42`): composition and permission orchestration.
-- `HotkeyManager.handleEvent` (`HotkeyManager.swift:161`): every intercepted key event.
+- `AppDelegate.applicationDidFinishLaunching`: composition and permission orchestration.
+- `HotkeyManager` event tap callback: every intercepted key event.
 
 ## Error Handling
 
-Permissive: AX failures become empty arrays or `nil`; ScreenCaptureKit errors are logged and the cell shows the app icon; the login-item error shows a modal. Gaps: AX set/perform return codes are ignored, nothing tells the user when the event tap gave up or when Secure Event Input blocks it, and capture is attempted on every open without a Screen Recording check.
+Permissive: AX failures become empty arrays or `nil`; a failed or late capture leaves the cached thumbnail or the app icon; the login-item error shows a modal. Gaps: AX set/perform return codes are ignored, nothing tells the user when the event tap gave up or when Secure Event Input blocks it, and capture is attempted on every open without a Screen Recording check (Q7).
 
 ## Cross-Cutting
 
-- **Logging:** unconditional `NSLog`, including on the hot path; no `os.Logger` categories.
-- **Permissions:** Accessibility (required) and Screen Recording (optional, thumbnails). Never requested for Screen Recording at runtime; the Settings status uses a weak CGWindowList probe (Q6).
-- **Signing:** ad hoc, automatic style, no `DEVELOPMENT_TEAM`; TCC grants break on rebuild (see `docs/Lessons learnt.md`).
+- **Logging:** unconditional `NSLog`, including on the hot path; no `os.Logger` categories (A8).
+- **Permissions:** Accessibility (required) and Screen Recording (optional). Screen Recording is never requested at runtime; the Settings status uses a weak CGWindowList probe (Q6).
+- **Signing:** ad hoc, automatic style, no `DEVELOPMENT_TEAM`; TCC grants break on rebuild (`docs/Lessons learnt.md`).
 - **Private API:** `_AXUIElementGetWindow` SPI maps AX elements to `CGWindowID`.
+- **Testing seams:** executors (`background`, `main`) are injected into `SwitcherViewModel`; `WindowCapture` takes a snapshotter and a deliver closure; `WindowTracker` takes a registrar, a PID source and a `NotificationCenter`; `AccessibilityService` takes the timeout setter.
 
-## Drift fixed in this revision
+## Known open architecture gaps
 
-The 2026-04-06 text said `WindowModel.swift` held enumeration, MRU and observers; that `AppDelegate` held `currentWindows`/`selectedIndex`/`switcherActive`; that `WindowActivator` was an enum of static functions; that cycling called `SwitcherPanel.updateSelection()`; and that the event tap ran on a background thread. None of these is true on `evolve`. Full table: `ARCH-REVIEW.md` §3.
+A1 concrete `WindowActivator` seam; A4 CGWindowList and `NSRunningApplication` called directly; A5 two permission paths; P2 full panel rebuild; single Space only (R8); no preferences (R11). Details in `ARCH-REVIEW.md` ("Status after Phase 6") and `CONCERNS.md`.
 
 ---
 
-*Architecture analysis: 2026-12-21 (as built, branch `evolve`)*
+*Architecture analysis: 2026-12-21 (as built, branch `evolve` @ `1467df8`)*

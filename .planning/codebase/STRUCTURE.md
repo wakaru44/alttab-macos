@@ -1,6 +1,6 @@
 # Codebase Structure
 
-**As-built date:** 2026-12-21 · **Branch:** `evolve` · 18 Swift source files, one asset catalog, one XCTest target.
+**As-built date:** 2026-12-21 · **Branch:** `evolve` @ `1467df8` · 21 Swift source files, one asset catalog, one XCTest target (157 tests).
 Architecture diagrams: `.planning/architecture/workspace.dsl`.
 
 ## Directory Layout
@@ -8,22 +8,25 @@ Architecture diagrams: `.planning/architecture/workspace.dsl`.
 ```
 app.alttab-macos/
 ├── AltTab/                          # Xcode project container
-│   ├── AltTab/                      # App target sources (18 .swift files)
+│   ├── AltTab/                      # App target sources (21 .swift files)
 │   │   ├── main.swift               # Entry: NSApplication + AppDelegate
-│   │   ├── AppDelegate.swift        # Composition root, HotkeyDelegate, View<->VM binding
-│   │   ├── Protocols.swift          # AccessibilityProviding, WindowEnumerating, ThumbnailCaching,
-│   │   │                            #   ThumbnailCapturing, MRUTracking, WindowTrackingService
-│   │   ├── HotkeyManager.swift      # CGEvent tap + idle/active state machine, HotkeyDelegate
-│   │   ├── SwitcherViewModel.swift  # Switcher state and use cases
-│   │   ├── SwitcherPanel.swift      # Non-activating NSPanel overlay
+│   │   ├── AppDelegate.swift        # Composition root, status item, permission orchestration
+│   │   ├── Protocols.swift          # AccessibilityProviding, WindowEnumerating, ThumbnailCaching, ThumbnailCapturing,
+│   │   │                            #   WindowSnapshotting, MRUTracking, WindowTrackingService
+│   │   ├── HotkeyManager.swift      # CGEvent tap -> HotkeyInput, applies actions; HotkeyDelegate
+│   │   ├── HotkeyStateMachine.swift # Pure idle/active machine (HotkeyInput/Action/Output/Modifiers)
+│   │   ├── SwitcherController.swift # HotkeyDelegate + View<->VM binding; SwitcherViewing protocol
+│   │   ├── SwitcherViewModel.swift  # Switcher state, session token, off-main load
+│   │   ├── SwitcherPanel.swift      # Non-activating NSPanel overlay (SwitcherViewing)
 │   │   ├── ThumbnailView.swift      # One window cell
 │   │   ├── WindowModel.swift        # WindowInfo struct + _AXUIElementGetWindow SPI declaration only
-│   │   ├── AccessibilityService.swift      # AX C API wrapper
-│   │   ├── WindowEnumerationService.swift  # CGWindowList + AX window listing, MRU sort
+│   │   ├── AccessibilityService.swift      # AX C API wrapper, global AX timeout
+│   │   ├── WindowEnumerationService.swift  # collectWindows (CGWindowList + AX), orderedByMRU
 │   │   ├── MRUTracker.swift         # MRU order
-│   │   ├── WindowTracker.swift      # NSWorkspace + per-pid AXObserver feeding the MRU
+│   │   ├── WindowTracker.swift      # NSWorkspace + AXObserverRegistering feeding the MRU
 │   │   ├── WindowActivator.swift    # Unminimize, activate, raise
-│   │   ├── WindowCapture.swift      # ScreenCaptureKit thumbnails
+│   │   ├── WindowCapture.swift      # Thumbnail pipeline: evict, cached, re-capture
+│   │   ├── WindowSnapshotter.swift  # ScreenCaptureSnapshotter (ScreenCaptureKit, 4 at a time)
 │   │   ├── ThumbnailRepository.swift # NSCache of thumbnails
 │   │   ├── PermissionManager.swift  # Accessibility prompt + poll, .accessibilityGranted
 │   │   ├── PreferencesMenu.swift    # Status bar menu
@@ -31,13 +34,13 @@ app.alttab-macos/
 │   │   ├── Info.plist, AltTab.entitlements
 │   │   └── Assets.xcassets/         # AppIcon.appiconset
 │   ├── AltTabTests/                 # XCTest target (see TESTING.md)
-│   │   └── Mocks/  Helpers/  Services/  ViewModels/  Integration/  SanityTests.swift   # 60 tests
+│   │   └── Mocks/  Helpers/  Services/  ViewModels/  Views/  Integration/  SanityTests.swift   # 157 tests
 │   ├── AltTab.xcodeproj/            # project.pbxproj, shared scheme
 │   └── build/                       # generated, not committed
 ├── build.sh                         # build / install / run / uninstall
-├── Makefile                         # build, test, lint, analyze, ci, run-debug, reset-perms ...
+├── Makefile                         # build, test, coverage-check, lint, analyze, ci, run-debug, reset-perms ...
 ├── .swiftlint.yml                   # SwiftLint config (QA-01)
-├── .github/workflows/ci.yml         # CI (owned by the CI lane, Phase 5)
+├── .github/workflows/ci.yml         # CI: lint, analyze, test + coverage gate, build
 ├── icon_base.svg                    # icon source; `make icon` renders the PNG set
 ├── README.md  CHANGELOG.md  LICENSE
 ├── docs/Lessons learnt.md           # TCC / ScreenCaptureKit lessons
@@ -50,30 +53,31 @@ app.alttab-macos/
 | Need | File |
 |------|------|
 | Process entry | `main.swift` |
-| Wiring, launch sequence, permission orchestration | `AppDelegate.swift` (`applicationDidFinishLaunching`, line 42) |
-| Hotkey FSM | `HotkeyManager.swift` (`handleEvent`, line 161) |
-| Switcher state | `SwitcherViewModel.swift` |
+| Wiring, launch sequence, permission orchestration | `AppDelegate.swift` (`applicationDidFinishLaunching`, `accessibilityDidBecomeAvailable`) |
+| Hotkey FSM | `HotkeyStateMachine.swift` (pure); event tap in `HotkeyManager.swift` |
+| Hotkey events to ViewModel, click handling | `SwitcherController.swift` |
+| Switcher state, session token | `SwitcherViewModel.swift` |
 | Window list and filtering | `WindowEnumerationService.swift` |
 | MRU | `MRUTracker.swift`, `WindowTracker.swift` |
 | Raise a window | `WindowActivator.swift` |
-| Thumbnails | `WindowCapture.swift`, `ThumbnailRepository.swift` |
+| Thumbnails | `WindowCapture.swift`, `WindowSnapshotter.swift`, `ThumbnailRepository.swift` |
 | Overlay UI | `SwitcherPanel.swift`, `ThumbnailView.swift` |
-| Protocol seams | `Protocols.swift` (`HotkeyDelegate` is in `HotkeyManager.swift`) |
+| Protocol seams | `Protocols.swift`; `HotkeyDelegate` in `HotkeyManager.swift`, `SwitcherViewing` in `SwitcherController.swift`, `AXObserverRegistering` in `WindowTracker.swift` |
 | Permissions | `PermissionManager.swift`, `SettingsWindow.swift` |
 | Bundle ID, signing, SWIFT_VERSION, deployment target | `AltTab.xcodeproj/project.pbxproj` (`com.alttab.app`, macOS 14.0, Swift 5.0) |
 
 ## Naming and conventions
 
-- One primary type per file, file named after the type. Exceptions: `WindowModel.swift` (holds `WindowInfo`), `SettingsWindow.swift` (holds `SettingsWindowController`), `Protocols.swift`.
+- One primary type per file, file named after the type. Exceptions: `WindowModel.swift` (holds `WindowInfo`), `SettingsWindow.swift` (holds `SettingsWindowController`), `WindowSnapshotter.swift` (holds `ScreenCaptureSnapshotter`), `Protocols.swift`.
 - Protocols name a capability (`WindowEnumerating`, `MRUTracking`); the concrete type names the job (`WindowEnumerationService`, `MRUTracker`). Mocks live in `AltTabTests/Mocks/` as `Mock<Protocol-ish name>.swift`.
-- Custom notifications are `Notification.Name` extensions at the bottom of the declaring file (`.accessibilityGranted` in `PermissionManager.swift`, `.switcherClickedWindow` in `SwitcherPanel.swift`).
+- Custom notifications are `Notification.Name` extensions at the bottom of the declaring file (`.accessibilityGranted` in `PermissionManager.swift`). The old `.switcherClickedWindow` is gone; the panel reports clicks through `onSelect`.
 - See `CONVENTIONS.md` for style and SwiftLint rules.
 
 ## Adding code
 
 - **New service:** define the protocol in `Protocols.swift`, implement in its own file, construct it in `AppDelegate.applicationDidFinishLaunching` and inject by constructor. Add a mock under `AltTabTests/Mocks/`. Add the file to **both** the Xcode target (project.pbxproj) and the C3 view in `.planning/architecture/workspace.dsl`.
-- **New view or window:** AppKit subclass, state in a ViewModel, bound by a closure in `AppDelegate`.
-- **New test:** place it under the matching `AltTabTests/` subfolder **and add it to the AltTabTests target**; a file that is only on disk is not compiled (an orphan test file went unnoticed that way until `fa58334` removed it).
+- **New view or window:** AppKit subclass, state in a ViewModel, bound by a controller (see `SwitcherController` and the `SwitcherViewing` protocol).
+- **New test:** place it under the matching `AltTabTests/` subfolder **and add it to the AltTabTests target**; a file that is only on disk is not compiled (an orphan test file went unnoticed that way until `fa58334` removed it); `.planning/foreman/work/core-fix/pbx_add.py` adds files to the pbxproj with deterministic IDs.
 
 ## Special directories
 

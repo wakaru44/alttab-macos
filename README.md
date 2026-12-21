@@ -1,6 +1,8 @@
 <p align="center">
   <img src="https://img.shields.io/badge/platform-macOS_14%2B-000000?style=flat-square&logo=apple&logoColor=white" alt="macOS 14+">
   <img src="https://img.shields.io/badge/swift-5.9%2B-F05138?style=flat-square&logo=swift&logoColor=white" alt="Swift 5.9+">
+  <a href="https://github.com/wakaru44/alttab-macos/actions/workflows/ci.yml"><img src="https://img.shields.io/github/actions/workflow/status/wakaru44/alttab-macos/ci.yml?branch=evolve&style=flat-square&label=CI" alt="CI"></a>
+  <img src="https://img.shields.io/badge/coverage-69%25-brightgreen?style=flat-square" alt="Coverage 69%">
   <img src="https://img.shields.io/github/license/sergio-farfan/alttab-macos?style=flat-square" alt="MIT License">
   <img src="https://img.shields.io/github/v/release/sergio-farfan/alttab-macos?style=flat-square&label=version" alt="Version">
   <img src="https://img.shields.io/github/stars/sergio-farfan/alttab-macos?style=flat-square" alt="Stars">
@@ -19,29 +21,30 @@ macOS Cmd-Tab switches between *applications*. AltTab switches between *windows*
 ## Features
 
 - **Option-Tab** opens the switcher, **Tab** cycles forward, releasing Option switches to the highlighted window
+- **Option-Shift-Tab** opens it with the last window selected
+- **Click a thumbnail** to switch to that window straight away
 - **Shift-Tab** and the **←** / **→** arrow keys move the highlight backward / forward
 - **Return** confirms, **Escape** cancels without switching
 - Window titles through the Accessibility API, so they work without Screen Recording
-- Window thumbnails through ScreenCaptureKit when Screen Recording is granted; app icons otherwise
+- Window thumbnails through ScreenCaptureKit when Screen Recording is granted (refreshed on every open); app icons otherwise
 - Includes minimized windows (listed after visible ones, restored on switch)
 - MRU (most recently used) ordering, including switches between windows of the same app
 - Menu bar utility, no Dock icon
 - Launch at Login (`SMAppService`)
-- Zero dependencies: pure Swift + AppKit, about 2,100 lines in 18 files
+- Zero dependencies: pure Swift + AppKit, 21 source files, 157 unit and integration tests
 
 ## Limitations
 
 AltTab is a work in progress. What does not work today, so you are not surprised:
 
-- **Clicking a thumbnail does not switch.** It only moves the highlight; the switch happens when you release Option. (Tracked as Q1 in `.planning/codebase/ARCH-REVIEW.md`.)
 - **Only windows on the current Space are listed.** Windows on other Spaces, in other fullscreen apps, and in hidden (Cmd-H) apps do not appear.
-- **Thumbnails are captured once per window** and not refreshed afterwards.
 - **No preferences.** The hotkey (Option-Tab), appearance and app exclusions are fixed. There is no setting to turn thumbnails on or off: capture is attempted on every open and falls back to icons when Screen Recording is missing.
 - **Hover does not select**, and there are no in-switcher actions (quit, close, minimize, hide).
 - The switcher uses `NSScreen.main`, which with multiple displays is usually the menu-bar screen rather than the one you are working on (not yet verified at runtime), and it shows a single scrolling row.
 - **Ad hoc signing.** Every rebuild looks like a new app to macOS, so permission grants can stop working (see [Permissions](#permissions)).
+- Click-to-switch, reverse open, fresh thumbnails and the hung-app timeout are covered by unit tests but still need a check in a real session (`.planning/phases/06-core-switcher-correctness/06-HUMAN-UAT.md`).
 
-The full list with code references is in `.planning/codebase/ARCH-REVIEW.md` and `.planning/codebase/CONCERNS.md`.
+The full list with code references is in `.planning/codebase/ARCH-REVIEW.md` (see "Status after Phase 6") and `.planning/codebase/CONCERNS.md`.
 
 ## Quick Start
 
@@ -120,6 +123,8 @@ Then rebuild, relaunch and grant again. If that is not enough, `make reset-perms
 | <kbd>Option</kbd> + <kbd>Tab</kbd> | Open switcher, highlight the next window |
 | <kbd>Tab</kbd> | Highlight next (while holding Option) |
 | <kbd>Shift</kbd> + <kbd>Tab</kbd> | Highlight previous |
+| <kbd>Option</kbd> + <kbd>Shift</kbd> + <kbd>Tab</kbd> | Open switcher with the last window selected |
+| Click a thumbnail | Switch to that window |
 | <kbd>←</kbd> <kbd>→</kbd> | Highlight previous / next |
 | Release <kbd>Option</kbd> | Switch to the highlighted window |
 | <kbd>Return</kbd> | Confirm |
@@ -127,33 +132,36 @@ Then rebuild, relaunch and grant again. If that is not enough, `make reset-perms
 
 ## How It Works
 
-AltTab installs a **CGEvent tap** at the session level to intercept keyboard events globally. A two-state machine (idle, active) tracks the Option hold and Tab presses; tap creation retries with backoff, and a disabled tap is re-enabled. The tap runs on the main run loop.
+AltTab installs a **CGEvent tap** at the session level to intercept keyboard events globally. A pure two-state machine (idle, active) tracks the Option hold and Tab presses; the tap callback only runs that machine. Tap creation retries with backoff, and a disabled tap is re-enabled. Cmd+Option+Tab and Ctrl+Option+Tab are not intercepted.
 
-When the switcher opens, window enumeration combines `CGWindowListCopyWindowInfo` (windows on the current Space) with `AXUIElement` queries (minimized windows). Titles come from `kAXTitleAttribute`, which needs only Accessibility. MRU order is kept by `NSWorkspace` activation notifications and per-app `AXObserver` callbacks, so intra-app switches (for example Cmd-\`) are tracked.
+When the switcher opens, windows are collected on a background queue by combining `CGWindowListCopyWindowInfo` (windows on the current Space) with `AXUIElement` queries (minimized windows; AX calls have a 0.5 s timeout so a hung app cannot freeze the switcher), then ordered by MRU on the main thread. Titles come from `kAXTitleAttribute`, which needs only Accessibility. MRU order is kept by `NSWorkspace` activation notifications and per-app `AXObserver` callbacks, so intra-app switches (for example Cmd-\`) are tracked.
 
-The switcher is a **non-activating NSPanel** that floats above other windows without taking focus. It first shows app icons, then ScreenCaptureKit thumbnails replace them as they are captured in the background. Switching uses `AXUIElement` to unminimize and raise the specific window.
+The switcher is a **non-activating NSPanel** that floats above other windows without taking focus. It first shows cached thumbnails or app icons, then ScreenCaptureKit thumbnails replace them as they are captured in the background (up to four at a time). A session token drops results that arrive after the switcher was closed or reopened. Switching uses `AXUIElement` to unminimize and raise the specific window.
 
 ## Architecture
 
-Lightweight MVVM with constructor-injected services behind protocols. `AppDelegate` is the composition root; `SwitcherViewModel` owns the switcher state; `SwitcherPanel` is bound to it by a closure.
+Lightweight MVVM with constructor-injected services behind protocols. `AppDelegate` is the composition root; `SwitcherViewModel` owns the switcher state; `SwitcherController` binds the panel, the ViewModel and the hotkeys.
 
 ```
 AltTab/AltTab/
 ├── main.swift                     # Entry point
-├── AppDelegate.swift              # Composition root, hotkey delegate, VM <-> view binding
+├── AppDelegate.swift              # Composition root, status item, permission orchestration
 ├── Protocols.swift                # Seams: AccessibilityProviding, WindowEnumerating, ThumbnailCaching,
-│                                  #   ThumbnailCapturing, MRUTracking, WindowTrackingService
-├── HotkeyManager.swift            # CGEvent tap + idle/active state machine
-├── SwitcherViewModel.swift        # Switcher state: windows, selection, activate/cycle/confirm/cancel
+│                                  #   ThumbnailCapturing, WindowSnapshotting, MRUTracking, WindowTrackingService
+├── HotkeyManager.swift            # CGEvent tap glue
+├── HotkeyStateMachine.swift       # Pure idle/active hotkey logic
+├── SwitcherController.swift       # Hotkey delegate + view <-> ViewModel binding (clicks included)
+├── SwitcherViewModel.swift        # Switcher state, session token, off-main window load
 ├── SwitcherPanel.swift            # NSPanel overlay
 ├── ThumbnailView.swift            # One window cell
 ├── WindowModel.swift              # WindowInfo value type
 ├── AccessibilityService.swift     # AX API wrapper
-├── WindowEnumerationService.swift # CGWindowList + AX window listing
+├── WindowEnumerationService.swift # CGWindowList + AX window listing, MRU ordering
 ├── MRUTracker.swift               # MRU order
 ├── WindowTracker.swift            # NSWorkspace + AXObserver feeding the MRU
 ├── WindowActivator.swift          # Unminimize / activate / raise
-├── WindowCapture.swift            # ScreenCaptureKit thumbnails
+├── WindowCapture.swift            # Thumbnail pipeline (evict, cached, re-capture)
+├── WindowSnapshotter.swift        # ScreenCaptureKit snapshots
 ├── ThumbnailRepository.swift      # NSCache of thumbnails
 ├── PermissionManager.swift        # Accessibility prompt + poll
 ├── PreferencesMenu.swift          # Status bar menu
@@ -173,14 +181,14 @@ Xcode runs natively on the host; there is no Docker build for a macOS AppKit app
 | `make run-debug` | Debug build, relaunch, logs to `/tmp/alttab-debug.log` (`make logs` to tail) |
 | `make test` | Unit tests. Fails if a test fails |
 | `make test-coverage` | Tests with coverage into a result bundle |
-| `make coverage-check` | Print app-target line coverage and fail below 60 %. Currently **fails: 41.48 %** |
+| `make coverage-check` | Print app-target line coverage and fail below 60 % (currently 69.25 %) |
 | `make lint` | SwiftLint, strict |
 | `make analyze` | Xcode static analyzer (Release) |
 | `make ci` | Everything CI runs: lint, analyze, test-coverage, coverage-check, build |
 | `make reset-perms` | Reset Accessibility and Screen Recording grants for `com.alttab.app` |
 | `make help` | List all targets |
 
-`make test` and `make build` used to hide failures; they now exit non-zero when something is wrong. `make ci` therefore fails today on the coverage gate until more tests land.
+`make test` and `make build` used to hide failures; they now exit non-zero when something is wrong. `make ci` runs the same steps as GitHub Actions and currently passes.
 
 ### Build script
 
