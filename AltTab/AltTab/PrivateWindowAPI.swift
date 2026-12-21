@@ -121,7 +121,10 @@ final class SkyLightWindowFocus {
             var bytes = record
             return postEvent(&psn, &bytes[0])
         }
-        return "setFront=\(front) makeKey=\(keys)"
+        // Upstream WindowFocusEvent also reads the left-button state; its source is not in our upstream copy, so the
+        // state is logged as evidence while the record layout stays the Hammerspoon one (07-09 summary).
+        let leftButton = CGEventSource.buttonState(.combinedSessionState, button: .left)
+        return "setFront=\(front) makeKey=\(keys) leftButtonDown=\(leftButton)"
     }
 
     /// The two 0xF8-byte event records that make `windowID` key (layout from Hammerspoon issue 370).
@@ -137,5 +140,62 @@ final class SkyLightWindowFocus {
             }
             return bytes
         }
+    }
+}
+
+// MARK: - Spaces: which Spaces are visible, which Spaces hold a window
+
+/// Reads the Space layout through SkyLight (`CGSCopyManagedDisplaySpaces`, `CGSCopySpacesForWindows`), as
+/// alt-tab-macos `Spaces.query` does. Used by the switch to verify that the target's Space became visible and to
+/// log Space IDs before and after (07-09). Thread-safe (CGS IPC only).
+final class SpacesProbe {
+
+    private typealias MainConnectionID = @convention(c) () -> UInt32
+    private typealias CopyManagedDisplaySpaces = @convention(c) (UInt32) -> Unmanaged<CFArray>?
+    private typealias CopySpacesForWindows = @convention(c) (UInt32, Int32, CFArray) -> Unmanaged<CFArray>?
+
+    /// `CGSSpaceMask.all`: every Space that holds the window.
+    private static let allSpacesMask: Int32 = 7
+
+    private let connection: UInt32
+    private let copyDisplaySpaces: CopyManagedDisplaySpaces
+    private let copySpacesForWindows: CopySpacesForWindows
+
+    private init(connection: UInt32, copyDisplaySpaces: @escaping CopyManagedDisplaySpaces,
+                 copySpacesForWindows: @escaping CopySpacesForWindows) {
+        self.connection = connection
+        self.copyDisplaySpaces = copyDisplaySpaces
+        self.copySpacesForWindows = copySpacesForWindows
+    }
+
+    /// nil when a symbol is missing.
+    static func makeIfAvailable() -> SpacesProbe? {
+        _ = dlopen("/System/Library/PrivateFrameworks/SkyLight.framework/SkyLight", RTLD_LAZY)
+        guard let main = dlsym(rtldDefault, "CGSMainConnectionID"),
+              let display = dlsym(rtldDefault, "CGSCopyManagedDisplaySpaces"),
+              let forWindows = dlsym(rtldDefault, "CGSCopySpacesForWindows") else { return nil }
+        let connection = unsafeBitCast(main, to: MainConnectionID.self)()
+        return SpacesProbe(connection: connection,
+                           copyDisplaySpaces: unsafeBitCast(display, to: CopyManagedDisplaySpaces.self),
+                           copySpacesForWindows: unsafeBitCast(forWindows, to: CopySpacesForWindows.self))
+    }
+
+    /// The Space shown on each display ("Current Space" of every managed display).
+    func visibleSpaces() -> [UInt64] {
+        guard let displays = copyDisplaySpaces(connection)?.takeRetainedValue() as? [NSDictionary] else { return [] }
+        return Self.visibleSpaces(in: displays)
+    }
+
+    /// Parses `CGSCopyManagedDisplaySpaces` output. Pure (tests).
+    static func visibleSpaces(in displays: [NSDictionary]) -> [UInt64] {
+        displays.compactMap { ($0["Current Space"] as? NSDictionary)?["id64"] as? UInt64 }
+    }
+
+    /// The Spaces that hold the window; empty when unknown.
+    func spaces(of windowID: CGWindowID) -> [UInt64] {
+        let ids = [NSNumber(value: windowID)] as CFArray
+        guard let spaces = copySpacesForWindows(connection, Self.allSpacesMask, ids)?.takeRetainedValue()
+            as? [NSNumber] else { return [] }
+        return spaces.map { $0.uint64Value }
     }
 }

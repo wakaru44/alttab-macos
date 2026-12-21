@@ -18,13 +18,19 @@ final class SwitcherControllerTests: XCTestCase {
         capture = MockThumbnailCapture()
         capture.deferCompletion = true
         control = RecordingWindowControl()
-        for id: Int32 in 1...3 { control.tag(TreeFacts.element(id), "W\(id)") }
+        for id: Int32 in 1...3 { control.tag(TreeFacts.element(id), "W\(id)", id: CGWindowID(id)) }
         viewModel = SwitcherViewModel(store: store, thumbnailCapture: capture,
-                                      switcher: WindowSwitcher(control: control), main: Executors.immediate)
+                                      switcher: syncSwitcher(), main: Executors.immediate)
         view = MockSwitcherView()
         endSessionCount = 0
         controller = SwitcherController(viewModel: viewModel, view: view,
                                          endHotkeySession: { [unowned self] in self.endSessionCount += 1 })
+    }
+
+    /// The real switch, run inline (no queue hop, no sleeping) so assertions follow the click at once.
+    private func syncSwitcher() -> WindowSwitcher {
+        WindowSwitcher(control: control, log: { _ in }, queue: Executors.immediate,
+                       main: Executors.immediate, sleep: { _ in }, now: Date.init)
     }
 
     private var raised: [String] { control.log.filter { $0.hasPrefix("raise") } }
@@ -36,7 +42,8 @@ final class SwitcherControllerTests: XCTestCase {
 
         view.click(2)
 
-        XCTAssertEqual(raised, ["raise W3", "raise W3"], "clicked window must be raised")
+        XCTAssertEqual(raised, ["raise W3"], "clicked window must be raised")
+        XCTAssertEqual(control.log.first, "focus 3", "exact window fronted first")
         XCTAssertEqual(store.recencyIDs.first, 3)
         XCTAssertFalse(viewModel.isActive)
         XCTAssertEqual(view.dismissCount, 1)
@@ -58,7 +65,7 @@ final class SwitcherControllerTests: XCTestCase {
         controller.hotkeyDidActivate()
         view.click(0)
         controller.hotkeyDidConfirm()   // would only arrive if the session were not ended; must be a no-op
-        XCTAssertEqual(control.log.filter { $0.hasPrefix("activate") }.count, 1)
+        XCTAssertEqual(control.log.filter { $0.hasPrefix("focus") }.count, 1)
     }
 
     // MARK: - Keyboard path
@@ -86,7 +93,7 @@ final class SwitcherControllerTests: XCTestCase {
     func testUpDown_moveByTheViewsColumnCount() {
         store = WindowStore.seeded(count: 7)
         viewModel = SwitcherViewModel(store: store, thumbnailCapture: capture,
-                                      switcher: WindowSwitcher(control: control), main: Executors.immediate)
+                                      switcher: syncSwitcher(), main: Executors.immediate)
         controller = SwitcherController(viewModel: viewModel, view: view, endHotkeySession: {})
         view.columnCount = 3
         controller.hotkeyDidActivate()                 // index 1

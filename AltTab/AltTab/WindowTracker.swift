@@ -207,6 +207,11 @@ final class WindowTracker: WindowTrackingService {
         store.send(.appTerminated(pid))
     }
 
+    /// Deep rescan of one app (after the switch fell back to reopening it, 07-09).
+    func rescan(pid: pid_t) {
+        scan(pids: [pid], reason: "switch fallback \(pid)")
+    }
+
     /// Cmd-H or unhide.
     func appHidden(pid: pid_t, _ hidden: Bool) {
         store.send(.appHidden(pid, hidden))

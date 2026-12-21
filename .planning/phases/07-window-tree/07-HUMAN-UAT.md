@@ -57,3 +57,16 @@ Every switch is now in `/tmp/alttab-events.log` (Debug build). Each entry has tw
 | H24 | Fullscreen ↔ normal | Switch fullscreen → a normal window on Desktop 1 → back to fullscreen, three times | Each switch lands on the chosen window; no stale entry is left after toggling Chrome in and out of fullscreen (`/tmp/alttab-store.json` holds one ID per window) | 07-08 stale ID |
 | H25 | Two fullscreen apps | Make Safari and Chrome fullscreen, then switch between them through AltTab | Each lands in its own fullscreen Space | 07-08 |
 
+## 07-09 additions (verified switching)
+
+Every switch writes one line to `/tmp/alttab-events.log` (Debug build). The line has timestamped steps: live hidden
+and minimized state, the AX PID, the observation before, every write with its raw result, each verification sample
+summary (front PID, focused and main window, on-screen, covered, window Spaces and visible Spaces), and the outcome.
+
+| # | Check | Steps | Expected | Covers |
+|---|---|---|---|---|
+| H26 | Rapid cross-Space sequence | Chrome fullscreen → Herdr → Code (another Space) with AltTab, quickly, 5 times | Every switch lands on the chosen window and moves the display. A failed landing shows `missed` then `round 2` in the log, never a silent `switched` | 07-09 |
+| H27 | Minimized Steam | Minimize Steam's main window, AltTab to Steam | Steam's window is restored and in front (reopen fallback); outcome `appOnly` or `switched`, never a Steam Helper surface left in front with `switched` | 07-09 |
+| H28 | Hidden + minimized | Minimize a TextEdit window, Cmd-H TextEdit, AltTab to that window | Log shows unhide, then unminimize, then SkyLight; the window ends up in front | 07-09 |
+| H29 | Stale element | Open a Chrome window, make it fullscreen and back twice, then AltTab to it | Log may show `cached element stale` / `acquire=true` or `id A->B`; the switch lands | 07-09 |
+

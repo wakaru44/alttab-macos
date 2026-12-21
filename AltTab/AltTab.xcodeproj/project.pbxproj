@@ -68,6 +68,7 @@
 		1BD0AEE74F332DFBDD5AB04D /* PrivateWindowAPI.swift in Sources */ = {isa = PBXBuildFile; fileRef = B83702D954B8280D43B09611 /* PrivateWindowAPI.swift */; };
 		20B267C8B35B1924F19CA31B /* SwitcherGridLayout.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7841F25696AD61D703F39D5B /* SwitcherGridLayout.swift */; };
 		B4461A8DC18BF66382B37C7C /* SwitcherGridLayoutTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = B8CC104517B52D4C5698CA69 /* SwitcherGridLayoutTests.swift */; };
+		73B3CCF93CC866762CB2C8C0 /* SystemWindowControl.swift in Sources */ = {isa = PBXBuildFile; fileRef = 484BB113813F0BB82464BBB0 /* SystemWindowControl.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -147,6 +148,7 @@
 		B83702D954B8280D43B09611 /* PrivateWindowAPI.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PrivateWindowAPI.swift; sourceTree = "<group>"; };
 		7841F25696AD61D703F39D5B /* SwitcherGridLayout.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SwitcherGridLayout.swift; sourceTree = "<group>"; };
 		B8CC104517B52D4C5698CA69 /* SwitcherGridLayoutTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SwitcherGridLayoutTests.swift; sourceTree = "<group>"; };
+		484BB113813F0BB82464BBB0 /* SystemWindowControl.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SystemWindowControl.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -204,6 +206,7 @@
 		A50000020000000000000002 /* AltTab */ = {
 			isa = PBXGroup;
 			children = (
+				484BB113813F0BB82464BBB0 /* SystemWindowControl.swift */,
 				7841F25696AD61D703F39D5B /* SwitcherGridLayout.swift */,
 				B83702D954B8280D43B09611 /* PrivateWindowAPI.swift */,
 				B89EE85B21D37150D8A961FE /* DebugEventLog.swift */,
@@ -423,6 +426,7 @@
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				73B3CCF93CC866762CB2C8C0 /* SystemWindowControl.swift in Sources */,
 				20B267C8B35B1924F19CA31B /* SwitcherGridLayout.swift in Sources */,
 				1BD0AEE74F332DFBDD5AB04D /* PrivateWindowAPI.swift in Sources */,
 				B488F53FE2EC2BD83916A51A /* DebugEventLog.swift in Sources */,

@@ -57,7 +57,9 @@ class AppDelegate: NSObject, NSApplicationDelegate {
         // Compose dependency graph
         accessibilityService = AccessibilityService()
         windowCapture = WindowCapture()
-        windowSwitcher = WindowSwitcher(control: SystemWindowControl(accessibilityService: accessibilityService))
+        windowSwitcher = WindowSwitcher(
+            control: SystemWindowControl(accessibilityService: accessibilityService),
+            onAppFallback: { [weak self] pid in self?.windowTracker.rescan(pid: pid) })
         windowStore = WindowStore()
         // The store, not each switcher open, tells the thumbnail module which windows died.
         windowStore.onWindowsRemoved = { [weak self] ids in self?.windowCapture.forget(windowIDs: ids) }

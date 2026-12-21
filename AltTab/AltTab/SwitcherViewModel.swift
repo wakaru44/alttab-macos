@@ -109,8 +109,10 @@ final class SwitcherViewModel {
         }
         let window = windows[selectedIndex]
         cancel()
-        if switcher.switchTo(window) == .switched {
-            store.send(.switchConfirmed(window.windowID))
+        // Recency records the switch only once the window was verified on screen (07-09).
+        let store = self.store
+        switcher.switchTo(window) { outcome in
+            if outcome == .switched { store.send(.switchConfirmed(window.windowID)) }
         }
     }
 

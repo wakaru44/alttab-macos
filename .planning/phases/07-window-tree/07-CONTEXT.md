@@ -264,6 +264,29 @@ notification then tells the store which window really got focus. The phase-1 tit
 are gone: activating the app fronts its front window, which is what the first-window fallback approximated.
 App gone, unminimize refused or activation refused: `.failed(reason)`, and the store records nothing.
 
+### 9.1 Corrected switch (07-09; replaces the sequence above where they differ)
+
+The order follows alt-tab-macos `Window.focus` and `applyFocus`, with the corrections from 07-CODEX-SWITCH-REVIEW.
+Code: `WindowSwitcher`, with the system side in `SystemWindowControl`, on the serial `WindowSwitcher.queue`. A newer
+switch supersedes a pending one.
+
+1. **Preflight.** Check that the PID is live. A stale cached AX element is re-acquired by ID: AXWindows, then the
+   focused or main window, then remote tokens. Read the hidden and minimized state live; never trust the cached
+   placement. Re-read the current CGWindowID.
+2. **Restore first.** Unhide, then set `kAXMinimized=false`. Wait for each to be observed, up to 1 s. Re-read the ID.
+3. **Focus.** SkyLight: PSN, `_SLPSSetFrontProcessWithOptions(wid, 0x200)`, make-key records. Then AXRaise (no kAXMain
+   write). If the raise fails, re-acquire the element and raise again.
+4. **Verify.** Success means: the exact window is focused by its app, that app is front, the window is on screen, and
+   its Space is visible (SkyLight Spaces, unknown allowed). Samples every 100 ms for up to 1.5 s.
+   - If the window is covered: one re-raise.
+   - If it never comes on screen: one more SkyLight round.
+   - If it is on screen but not focused: no second synthetic click; the outcome is `appOnly`.
+5. **No element** (Steam/CEF, or a candidate AX never listed): one exact SkyLight attempt with a short check (0.6 s).
+   If that misses, reopen the app (`NSWorkspace.openApplication`, else `activate(.activateAllWindows)`), ask the
+   tracker for a deep rescan of the app, and report `appOnly` unless the exact window is verified.
+6. **Outcomes:** `switched`, `appOnly`, `unverified`, `superseded`, `failed(reason)`. Recency records only `switched`.
+7. **Public path** (SkyLight unavailable): raise, activate, raise, then verify.
+
 ## 10. Invariants (each has an event-sequence test)
 
 | # | Invariant |
