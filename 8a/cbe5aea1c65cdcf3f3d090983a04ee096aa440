@@ -1,0 +1,30 @@
+docs/adr/0001-window-store-events-as-data.md
+  s_5b3c6aec3893d9::t_b711ff5ae70257 1-14
+docs/adr/0004-window-recency-order.md
+  s_5b3c6aec3893d9::t_b711ff5ae70257 1-12
+  s_5b3c6aec3893d9::t_5f3955d40a7c35 13
+docs/adr/README.md
+  s_5b3c6aec3893d9::t_b711ff5ae70257 1-10
+docs/adr/0002-public-api-first-for-spaces.md
+  s_5b3c6aec3893d9::t_b711ff5ae70257 1-13
+docs/adr/0003-grooming-never-trims-unseen-windows.md
+  s_5b3c6aec3893d9::t_b711ff5ae70257 1-14
+CONTEXT.md
+  s_5b3c6aec3893d9::t_b711ff5ae70257 1-20
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "8acbe5aea1c65cdcf3f3d090983a04ee096aa440",
+  "prompts": {},
+  "sessions": {
+    "s_5b3c6aec3893d9": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "80d7e130-b39a-4f26-8127-44bd5b2c3dd6",
+        "model": "claude-sonnet-5-5"
+      },
+      "human_author": "Wakaru Himura <wakaru44@gmail.com>"
+    }
+  }
+}
