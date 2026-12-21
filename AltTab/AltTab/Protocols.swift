@@ -13,8 +13,9 @@ typealias WorkExecutor = (@escaping () -> Void) -> Void
 protocol AccessibilityProviding: AnyObject {
     /// Applies the AX messaging timeout if it is not applied yet (fails until Accessibility is granted).
     func applyMessagingTimeoutIfNeeded()
-    /// All AX windows of the app with this PID; `[]` on failure.
-    func axWindows(for pid: pid_t) -> [AXUIElement]
+    /// All AX windows of the app with this PID; nil when AX cannot answer (hung app, not trusted),
+    /// `[]` when the app has no windows. Lets reconciliation tell "no windows" from "no answer".
+    func axWindowsIfAvailable(for pid: pid_t) -> [AXUIElement]?
     /// The app's focused window, nil if none or on failure.
     func focusedWindow(for pid: pid_t) -> AXUIElement?
     /// The CGWindowID of an AX window (private SPI); nil if it cannot be resolved.
@@ -29,6 +30,13 @@ protocol AccessibilityProviding: AnyObject {
     func raiseWindow(_ element: AXUIElement)
     /// Makes the window its app's main window.
     func setMainWindow(_ element: AXUIElement)
+}
+
+extension AccessibilityProviding {
+    /// All AX windows of the app; `[]` on failure.
+    func axWindows(for pid: pid_t) -> [AXUIElement] {
+        axWindowsIfAvailable(for: pid) ?? []
+    }
 }
 
 // MARK: - Window Enumeration

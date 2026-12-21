@@ -1,0 +1,143 @@
+import Cocoa
+import ApplicationServices
+
+// MARK: - Facts
+
+// Facts are what the system says at one moment. They are gathered on the tracker worker (AX IPC, CG calls)
+// and applied to the `WindowTree` on main. Plain values: no behaviour, safe to pass across threads.
+
+/// One running regular app.
+struct AppFact: Equatable {
+    let pid: pid_t
+    let name: String
+    let isHidden: Bool
+}
+
+/// One window as its app lists it through AX (`kAXWindowsAttribute` or a notification element).
+/// AX lists real windows only, but only on the current Space (plus minimized ones).
+struct AXWindowFact {
+    let id: CGWindowID
+    let pid: pid_t
+    let title: String
+    let isMinimized: Bool
+    let element: AXUIElement
+}
+
+/// One row of `CGWindowListCopyWindowInfo([.optionAll, .excludeDesktopElements])`.
+/// Sees every Space, hidden apps, minimized and fullscreen windows, plus non-window surfaces.
+struct CGWindowFact: Equatable {
+    let id: CGWindowID
+    let pid: pid_t
+    let layer: Int
+    let bounds: CGRect
+    let isOnScreen: Bool
+    let alpha: Double
+    /// `kCGWindowName`; empty without Screen Recording.
+    let title: String
+}
+
+/// One app's scan. `axWindows == nil` means AX could not answer (hung app, not trusted): AX gets no vote.
+struct AppScan {
+    let app: AppFact
+    let axWindows: [AXWindowFact]?
+}
+
+/// A reconciliation input: some or all apps, and the whole CG window list (front to back).
+struct SystemScan {
+    let apps: [AppScan]
+    let cgWindows: [CGWindowFact]
+    /// True when `apps` holds every running regular app: apps absent from it have quit.
+    let isFull: Bool
+}
+
+// MARK: - Provider
+
+/// Gathers facts. Every call may do IPC (AX) or a window-server round trip (CG): call on the tracker worker.
+protocol WindowFactsProviding: AnyObject {
+    /// Running regular apps, AltTab excluded.
+    func runningApps() -> [AppFact]
+    /// The app with this PID if it is a running regular app.
+    func app(pid: pid_t) -> AppFact?
+    /// The whole CG window list, front to back.
+    func cgWindows() -> [CGWindowFact]
+    /// The app's AX windows; nil when AX fails.
+    func axWindows(of app: AppFact) -> [AXWindowFact]?
+    /// Facts of one AX window element (from a notification); nil when its ID cannot be resolved.
+    func fact(for element: AXUIElement, pid: pid_t) -> AXWindowFact?
+}
+
+extension WindowFactsProviding {
+    /// Scans the given apps (all running apps when `pids` is nil) and the CG list.
+    func scan(pids: [pid_t]? = nil) -> SystemScan {
+        let apps = pids.map { $0.compactMap { app(pid: $0) } } ?? runningApps()
+        let scans = apps.map { AppScan(app: $0, axWindows: axWindows(of: $0)) }
+        return SystemScan(apps: scans, cgWindows: cgWindows(), isFull: pids == nil)
+    }
+}
+
+/// Real facts: NSWorkspace for apps, CGWindowList without `.optionOnScreenOnly` for liveness and bounds,
+/// AX for membership, titles and minimized state.
+final class SystemWindowFacts: WindowFactsProviding {
+
+    private let accessibilityService: AccessibilityProviding
+    private let selfPID = ProcessInfo.processInfo.processIdentifier
+
+    /// - Parameter accessibilityService: AX access (timeout applied before each app scan).
+    init(accessibilityService: AccessibilityProviding) {
+        self.accessibilityService = accessibilityService
+    }
+
+    func runningApps() -> [AppFact] {
+        NSWorkspace.shared.runningApplications.compactMap(appFact)
+    }
+
+    func app(pid: pid_t) -> AppFact? {
+        NSRunningApplication(processIdentifier: pid).flatMap(appFact)
+    }
+
+    private func appFact(_ app: NSRunningApplication) -> AppFact? {
+        guard app.activationPolicy == .regular, app.processIdentifier != selfPID, !app.isTerminated else {
+            return nil
+        }
+        return AppFact(pid: app.processIdentifier, name: app.localizedName ?? "Unknown", isHidden: app.isHidden)
+    }
+
+    func cgWindows() -> [CGWindowFact] {
+        // No `.optionOnScreenOnly`: that option is what hid other Spaces, hidden apps and fullscreen windows.
+        let rows = CGWindowListCopyWindowInfo([.optionAll, .excludeDesktopElements], kCGNullWindowID)
+            as? [[String: Any]] ?? []
+        return rows.compactMap(Self.parse)
+    }
+
+    func axWindows(of app: AppFact) -> [AXWindowFact]? {
+        accessibilityService.applyMessagingTimeoutIfNeeded()
+        guard let elements = accessibilityService.axWindowsIfAvailable(for: app.pid) else { return nil }
+        return elements.compactMap { fact(for: $0, pid: app.pid) }
+    }
+
+    func fact(for element: AXUIElement, pid: pid_t) -> AXWindowFact? {
+        guard let id = accessibilityService.windowID(for: element) else { return nil }
+        return AXWindowFact(id: id, pid: pid,
+                            title: accessibilityService.windowTitle(for: element) ?? "",
+                            isMinimized: accessibilityService.isMinimized(element),
+                            element: element)
+    }
+
+    /// Parses one CGWindowList row; nil when a required key is missing. Pure (tests).
+    static func parse(_ row: [String: Any]) -> CGWindowFact? {
+        guard let id = row[kCGWindowNumber as String] as? CGWindowID,
+              let pid = row[kCGWindowOwnerPID as String] as? pid_t,
+              let layer = row[kCGWindowLayer as String] as? Int else { return nil }
+        var bounds = CGRect.zero
+        if let dict = row[kCGWindowBounds as String] as? NSDictionary,
+           let rect = CGRect(dictionaryRepresentation: dict as CFDictionary) {
+            bounds = rect
+        }
+        return CGWindowFact(
+            id: id, pid: pid, layer: layer, bounds: bounds,
+            isOnScreen: row[kCGWindowIsOnscreen as String] as? Bool ?? false,
+            alpha: row[kCGWindowAlpha as String] as? Double ?? 1,
+            title: row[kCGWindowName as String] as? String ?? ""
+        )
+    }
+}

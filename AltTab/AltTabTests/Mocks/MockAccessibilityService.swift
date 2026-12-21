@@ -42,8 +42,11 @@ final class MockAccessibilityService: AccessibilityProviding {
         onApplyTimeout?()
     }
 
-    func axWindows(for pid: pid_t) -> [AXUIElement] {
-        stubbedAXWindows[pid] ?? []
+    /// PIDs whose AX window query fails (hung or untrusted app).
+    var failingPIDs = Set<pid_t>()
+
+    func axWindowsIfAvailable(for pid: pid_t) -> [AXUIElement]? {
+        failingPIDs.contains(pid) ? nil : stubbedAXWindows[pid] ?? []
     }
 
     func focusedWindow(for pid: pid_t) -> AXUIElement? {

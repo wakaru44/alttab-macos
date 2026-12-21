@@ -37,14 +37,20 @@ final class AccessibilityService: AccessibilityProviding {
         timeoutApplied = setMessagingTimeout(AXUIElementCreateSystemWide(), messagingTimeout) == .success
     }
 
-    /// All AX windows of the app, or `[]` if AX fails (untrusted, app hung past the timeout, no windows).
-    func axWindows(for pid: pid_t) -> [AXUIElement] {
+    /// All AX windows of the app. `[]` when the app has none (`noValue` / attribute unsupported); nil when AX
+    /// fails (untrusted, app hung past the timeout, app gone).
+    func axWindowsIfAvailable(for pid: pid_t) -> [AXUIElement]? {
         applyMessagingTimeoutIfNeeded()
         let axApp = AXUIElementCreateApplication(pid)
         var windowsRef: CFTypeRef?
-        guard AXUIElementCopyAttributeValue(axApp, kAXWindowsAttribute as CFString, &windowsRef) == .success,
-              let windows = windowsRef as? [AXUIElement] else { return [] }
-        return windows
+        switch AXUIElementCopyAttributeValue(axApp, kAXWindowsAttribute as CFString, &windowsRef) {
+        case .success:
+            return windowsRef as? [AXUIElement] ?? []
+        case .noValue, .attributeUnsupported:
+            return []
+        default:
+            return nil
+        }
     }
 
     /// The app's focused window, or nil if there is none or AX fails.

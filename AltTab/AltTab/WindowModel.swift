@@ -15,10 +15,15 @@ struct WindowInfo {
     let windowTitle: String
     /// Frame in screen coordinates; `.zero` for minimized windows listed through AX.
     let bounds: CGRect
-    /// True for windows found through AX that are minimized (they are not in the on-screen list).
-    let isMinimized: Bool
+    /// Where the window is (current Space, minimized, hidden app, elsewhere). Drives ordering and activation.
+    var placement: Placement = .onCurrentSpace
+    /// AX element cached by the window store (confirmed windows); valid across Spaces. nil for CG-only candidates.
+    var axElement: AXUIElement?
     /// Latest captured image, nil until captured (or for minimized windows); the cell falls back to the app icon.
     var thumbnail: NSImage?
+
+    /// True when the window is in the Dock.
+    var isMinimized: Bool { placement == .minimized }
 
     /// Icon of the owning app, looked up on every access (cheap, but not cached; see ARCH-REVIEW P4).
     var appIcon: NSImage {

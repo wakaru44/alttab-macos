@@ -17,7 +17,7 @@ enum WindowInfoFactory {
             ownerName: ownerName,
             windowTitle: windowTitle,
             bounds: bounds,
-            isMinimized: isMinimized,
+            placement: isMinimized ? .minimized : .onCurrentSpace,
             thumbnail: thumbnail
         )
     }

@@ -1,0 +1,201 @@
+import XCTest
+@testable import AltTab
+
+/// Reconciliation (grooming) of the window tree against system scans: invariants I7 and I8 of 07-CONTEXT §10,
+/// and the listing rules of criterion 3 (other Spaces, hidden apps, minimized, fullscreen).
+final class WindowTreeReconcileTests: XCTestCase {
+    private var tree: WindowTree!
+
+    override func setUp() {
+        super.setUp()
+        tree = WindowTree(excludedPID: 1)
+    }
+
+    private func apply(_ scan: SystemScan, file: StaticString = #filePath, line: UInt = #line) {
+        tree.apply(.scanned(scan))
+        XCTAssertEqual(tree.violations(), [], file: file, line: line)
+    }
+
+    private func appScan(_ pid: pid_t, _ ax: [AXWindowFact]?, hidden: Bool = false) -> AppScan {
+        AppScan(app: TreeFacts.app(pid, hidden: hidden), axWindows: ax)
+    }
+
+    // MARK: Seeding
+
+    func testFirstScan_seedsRecencyFromCGZOrder() {
+        // CG lists front to back: 3, 1, 2. AX lists in its own order.
+        apply(TreeFacts.scan([appScan(10, [TreeFacts.ax(1, pid: 10), TreeFacts.ax(2, pid: 10)]),
+                              appScan(20, [TreeFacts.ax(3, pid: 20)])],
+                             cg: [TreeFacts.cg(3, pid: 20), TreeFacts.cg(1, pid: 10), TreeFacts.cg(2, pid: 10)]))
+        XCTAssertEqual(tree.recency, [3, 1, 2])
+    }
+
+    func testScan_takesBoundsAndOnScreenFromCG_titleFromAX() {
+        apply(TreeFacts.scan([appScan(10, [TreeFacts.ax(1, pid: 10, title: "AX title")])],
+                             cg: [TreeFacts.cg(1, pid: 10, onScreen: false, size: 500, title: "CG name")]))
+        XCTAssertEqual(tree.windows[1]?.title, "AX title")
+        XCTAssertEqual(tree.windows[1]?.bounds.width, 500)
+        XCTAssertEqual(tree.windows[1]?.state, .elsewhere)
+    }
+
+    func testScan_emptyAXTitle_fallsBackToCGName() {
+        apply(TreeFacts.scan([appScan(10, [TreeFacts.ax(1, pid: 10, title: "")])],
+                             cg: [TreeFacts.cg(1, pid: 10, title: "CG name")]))
+        XCTAssertEqual(tree.windows[1]?.title, "CG name")
+    }
+
+    // MARK: I7 membership and liveness
+
+    func testKnownWindow_notInAX_aliveOffScreen_isKept() {
+        // Seen in AX on Space 1, then the user moved to Space 2: AX no longer lists it, CG still has it off screen.
+        apply(TreeFacts.scan([appScan(10, [TreeFacts.ax(1, pid: 10), TreeFacts.ax(2, pid: 10)])],
+                             cg: [TreeFacts.cg(1, pid: 10), TreeFacts.cg(2, pid: 10)]))
+        apply(TreeFacts.scan([appScan(10, [TreeFacts.ax(2, pid: 10)])],
+                             cg: [TreeFacts.cg(2, pid: 10), TreeFacts.cg(1, pid: 10, onScreen: false)]))
+        XCTAssertEqual(Set(tree.recency), [1, 2], "a window on another Space stays listed")
+        XCTAssertNotNil(tree.windows[1]?.membership.element, "and keeps its AX element for activation")
+    }
+
+    func testKnownWindow_goneFromAXAndCG_isRemoved() {
+        apply(TreeFacts.scan([appScan(10, [TreeFacts.ax(1, pid: 10), TreeFacts.ax(2, pid: 10)])],
+                             cg: [TreeFacts.cg(1, pid: 10), TreeFacts.cg(2, pid: 10)]))
+        apply(TreeFacts.scan([appScan(10, [TreeFacts.ax(2, pid: 10)])], cg: [TreeFacts.cg(2, pid: 10)]))
+        XCTAssertEqual(tree.recency, [2], "a closed window is groomed out")
+    }
+
+    func testKnownWindow_onScreenButNotInAX_isRemoved() {
+        apply(TreeFacts.scan([appScan(10, [TreeFacts.ax(1, pid: 10)])], cg: [TreeFacts.cg(1, pid: 10)]))
+        apply(TreeFacts.scan([appScan(10, [])], cg: [TreeFacts.cg(1, pid: 10, onScreen: true)]))
+        XCTAssertTrue(tree.windows.isEmpty, "on the current Space and not an AX window: not a window")
+    }
+
+    func testAXListedWindow_isKeptEvenWithoutCGRow() {
+        apply(TreeFacts.scan([appScan(10, [TreeFacts.ax(1, pid: 10, minimized: true)])], cg: []))
+        XCTAssertEqual(tree.recency, [1], "AX listing proves the window exists")
+    }
+
+    func testAXListedPanel_onNonZeroLayer_isNotListed() {
+        apply(TreeFacts.scan([appScan(10, [TreeFacts.ax(1, pid: 10), TreeFacts.ax(2, pid: 10)])],
+                             cg: [TreeFacts.cg(1, pid: 10), TreeFacts.cg(2, pid: 10, layer: 3)]))
+        XCTAssertEqual(tree.recency, [1])
+    }
+
+    // MARK: Criterion 3: other Spaces, hidden, minimized, fullscreen
+
+    func testCGOnlyWindow_onAnotherSpace_isAddedAsCandidate() {
+        // Window 7 lives on another Space since before AltTab started: AX never listed it.
+        apply(TreeFacts.scan([appScan(10, [TreeFacts.ax(1, pid: 10)])],
+                             cg: [TreeFacts.cg(1, pid: 10), TreeFacts.cg(7, pid: 10, onScreen: false)]))
+        XCTAssertEqual(Set(tree.recency), [1, 7])
+        XCTAssertNil(tree.windows[7]?.membership.element, "CG-only: a candidate")
+        XCTAssertEqual(tree.placement(of: 7), .elsewhere)
+    }
+
+    func testFullscreenWindow_onItsOwnSpace_isListed() {
+        let screen = TreeFacts.cg(8, pid: 10, onScreen: false, size: 1440)
+        apply(TreeFacts.scan([appScan(10, [])], cg: [screen]))
+        XCTAssertEqual(tree.recency, [8])
+    }
+
+    func testHiddenApp_windowsAreListed_whenAXDoesNotListThem() {
+        apply(TreeFacts.scan([appScan(10, [], hidden: true)],
+                             cg: [TreeFacts.cg(1, pid: 10, onScreen: false), TreeFacts.cg(2, pid: 10, onScreen: false)]))
+        XCTAssertEqual(Set(tree.recency), [1, 2])
+        XCTAssertTrue(tree.orderedWindows().allSatisfy { $0.placement == .appHidden })
+    }
+
+    func testMinimizedWindow_listedAfterVisible() {
+        apply(TreeFacts.scan([appScan(10, [TreeFacts.ax(1, pid: 10, minimized: true), TreeFacts.ax(2, pid: 10)])],
+                             cg: [TreeFacts.cg(1, pid: 10, onScreen: false), TreeFacts.cg(2, pid: 10)]))
+        XCTAssertEqual(tree.orderedWindows().map { $0.windowID }, [2, 1])
+    }
+
+    func testCandidateFilter_rejectsJunk() {
+        apply(TreeFacts.scan([appScan(10, [])], cg: [
+            TreeFacts.cg(1, pid: 10, onScreen: false, layer: 25),       // status/overlay layer
+            TreeFacts.cg(2, pid: 10, onScreen: false, size: 40),        // tiny helper
+            TreeFacts.cg(3, pid: 10, onScreen: false, alpha: 0),        // transparent
+            TreeFacts.cg(4, pid: 10, onScreen: true),                   // on screen yet not an AX window
+            TreeFacts.cg(5, pid: 10, onScreen: false)                   // real candidate
+        ]))
+        XCTAssertEqual(tree.recency, [5])
+    }
+
+    func testCGRowsOfUnscannedApps_areIgnored() {
+        apply(TreeFacts.scan([appScan(10, [])], cg: [TreeFacts.cg(5, pid: 99, onScreen: false)]))
+        XCTAssertTrue(tree.windows.isEmpty, "only scanned (regular, running) apps contribute windows")
+    }
+
+    // MARK: AX failure (hung app)
+
+    func testAXFailure_keepsKnownAliveWindows_andAdmitsOnScreenCandidates() {
+        apply(TreeFacts.scan([appScan(10, [TreeFacts.ax(1, pid: 10)])], cg: [TreeFacts.cg(1, pid: 10)]))
+        apply(TreeFacts.scan([appScan(10, nil)],
+                             cg: [TreeFacts.cg(1, pid: 10, onScreen: true), TreeFacts.cg(2, pid: 10, onScreen: true)]))
+        XCTAssertEqual(Set(tree.recency), [1, 2], "AX could not vote: CG liveness decides")
+        XCTAssertNotNil(tree.windows[1]?.membership.element, "known attributes survive a failed AX answer")
+    }
+
+    func testAXFailure_deadWindowStillRemoved() {
+        apply(TreeFacts.scan([appScan(10, [TreeFacts.ax(1, pid: 10)])], cg: [TreeFacts.cg(1, pid: 10)]))
+        apply(TreeFacts.scan([appScan(10, nil)], cg: []))
+        XCTAssertTrue(tree.windows.isEmpty)
+    }
+
+    // MARK: Apps
+
+    func testFullScan_removesAppsNoLongerRunning() {
+        apply(TreeFacts.scan([appScan(10, [TreeFacts.ax(1, pid: 10)]), appScan(20, [TreeFacts.ax(2, pid: 20)])],
+                             cg: [TreeFacts.cg(1, pid: 10), TreeFacts.cg(2, pid: 20)]))
+        apply(TreeFacts.scan([appScan(20, [TreeFacts.ax(2, pid: 20)])], cg: [TreeFacts.cg(2, pid: 20)]))
+        XCTAssertNil(tree.apps[10])
+        XCTAssertEqual(tree.recency, [2])
+    }
+
+    func testPartialScan_leavesOtherAppsAlone() {
+        apply(TreeFacts.scan([appScan(10, [TreeFacts.ax(1, pid: 10)]), appScan(20, [TreeFacts.ax(2, pid: 20)])],
+                             cg: [TreeFacts.cg(1, pid: 10), TreeFacts.cg(2, pid: 20)]))
+        apply(TreeFacts.scan([appScan(20, [TreeFacts.ax(2, pid: 20), TreeFacts.ax(3, pid: 20)])],
+                             cg: [TreeFacts.cg(1, pid: 10), TreeFacts.cg(2, pid: 20), TreeFacts.cg(3, pid: 20)],
+                             full: false))
+        XCTAssertEqual(Set(tree.recency), [1, 2, 3])
+    }
+
+    func testScan_updatesHiddenFlag() {
+        apply(TreeFacts.scan([appScan(10, [TreeFacts.ax(1, pid: 10)])], cg: [TreeFacts.cg(1, pid: 10)]))
+        apply(TreeFacts.scan([appScan(10, [TreeFacts.ax(1, pid: 10)], hidden: true)], cg: [TreeFacts.cg(1, pid: 10)]))
+        XCTAssertEqual(tree.apps[10]?.isHidden, true)
+    }
+
+    // MARK: I8 idempotent, order preserving
+
+    func testReconcile_isIdempotent() {
+        let scan = TreeFacts.scan([appScan(10, [TreeFacts.ax(1, pid: 10), TreeFacts.ax(2, pid: 10)])],
+                                  cg: [TreeFacts.cg(2, pid: 10), TreeFacts.cg(1, pid: 10), TreeFacts.cg(9, pid: 10, onScreen: false)])
+        apply(scan)
+        let first = (tree.recency, tree.children(of: 10))
+        apply(scan)
+        XCTAssertEqual(tree.recency, first.0)
+        XCTAssertEqual(tree.children(of: 10), first.1)
+    }
+
+    func testReconcile_preservesRecencyOfSurvivors() {
+        apply(TreeFacts.scan([appScan(10, [1, 2, 3].map { TreeFacts.ax($0, pid: 10) })],
+                             cg: [1, 2, 3].map { TreeFacts.cg($0, pid: 10) }))
+        tree.apply(.switchConfirmed(3))
+        tree.apply(.switchConfirmed(1))   // recency: 1, 3, 2
+        // CG z-order disagrees with recency (2 in front); reconciliation must not reorder survivors.
+        apply(TreeFacts.scan([appScan(10, [1, 2, 3, 4].map { TreeFacts.ax($0, pid: 10) })],
+                             cg: [4, 2, 3, 1].map { TreeFacts.cg($0, pid: 10) }))
+        XCTAssertEqual(tree.recency, [1, 3, 2, 4], "survivors keep their order, the new window goes last")
+    }
+
+    func testReconcile_aWindowFocusedBeforeScanKeepsFront() {
+        tree.apply(.appLaunched(TreeFacts.app(10)))
+        tree.apply(.windowCreated(TreeFacts.ax(5, pid: 10)))
+        tree.apply(.switchConfirmed(5))
+        apply(TreeFacts.scan([appScan(10, [TreeFacts.ax(4, pid: 10), TreeFacts.ax(5, pid: 10)])],
+                             cg: [TreeFacts.cg(4, pid: 10), TreeFacts.cg(5, pid: 10)]))
+        XCTAssertEqual(tree.recency, [5, 4])
+    }
+}

@@ -60,8 +60,7 @@ final class WindowEnumerationService: WindowEnumerating {
                     ownerName: app.localizedName ?? "Unknown",
                     windowTitle: title,
                     bounds: .zero,
-                    isMinimized: true,
-                    thumbnail: nil
+                    placement: .minimized
                 ))
             }
         }
@@ -129,7 +128,7 @@ final class WindowEnumerationService: WindowEnumerating {
         return WindowInfo(
             windowID: windowID, ownerPID: ownerPID, ownerName: ownerName,
             windowTitle: title, bounds: CGRect(x: posX, y: posY, width: width, height: height),
-            isMinimized: isMinimized, thumbnail: nil
+            placement: isMinimized ? .minimized : .onCurrentSpace
         )
     }
 
