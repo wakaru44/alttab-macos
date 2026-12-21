@@ -1,0 +1,126 @@
+.planning/codebase/CONCERNS.md
+  s_dac7c1c40413df::t_455b2522ee4acf 19,28,65
+  s_dac7c1c40413df::t_33a930f6e3353f 3,12,56-59,64
+AltTab/AltTab/HotkeyStateMachine.swift
+  s_dac7c1c40413df::t_e13e26f9d51377 51,53,57-58,61,67,70
+.planning/ROADMAP.md
+  s_4bf40c9182f78b::t_24911cd853ce79 20,124-131,145
+  s_4bf40c9182f78b::t_972d0482a7a074 18,94,143
+AltTab/AltTab/ThumbnailRepository.swift
+  s_dac7c1c40413df::t_fffd85118d33bf 11
+  s_dac7c1c40413df::t_9764548c953bb5 35-36
+  s_dac7c1c40413df::t_242818ad84f50c 10,17,22,27,48
+.planning/phases/04-documentation/04-02-PLAN.md
+  s_dac7c1c40413df::t_455b2522ee4acf 13-14
+.planning/phases/04-documentation/04-02-SUMMARY.md
+  s_dac7c1c40413df::t_731bd3fd21a090 1-54
+AltTab/AltTab/WindowSnapshotter.swift
+  s_dac7c1c40413df::t_9764548c953bb5 5,41
+  s_dac7c1c40413df::t_242818ad84f50c 11,16,25,47,55,66
+  s_dac7c1c40413df::t_fffd85118d33bf 48-49,56-57
+.planning/PROJECT.md
+  s_dac7c1c40413df::t_455b2522ee4acf 45-46,94
+  s_dac7c1c40413df::t_731bd3fd21a090 38,77,140
+.planning/codebase/TESTING.md
+  s_dac7c1c40413df::t_33a930f6e3353f 3,8-12,19-20,24,28,33-35,38,46,49,88,93,98
+AltTab/AltTab/SwitcherViewModel.swift
+  s_dac7c1c40413df::t_fffd85118d33bf 32,37,64-69,126,195
+  s_dac7c1c40413df::t_9cd490dd382c6b 8,15,23,25,27,63,112,168,178,186,194,225
+  s_dac7c1c40413df::t_9764548c953bb5 31,36,47,50,54,58,125,159
+AltTab/AltTab/WindowModel.swift
+  s_dac7c1c40413df::t_72b76a670a177e 6,8,10,12,14,16,18,20,23,32-34
+.planning/STATE.md
+  s_4bf40c9182f78b::t_24911cd853ce79 12,30
+  s_4bf40c9182f78b::t_972d0482a7a074 6,11,13-14,28-29,32,34
+AltTab/AltTab/WindowActivator.swift
+  s_dac7c1c40413df::t_72b76a670a177e 4-5,10,15,20,26,48,71
+  s_dac7c1c40413df::t_fffd85118d33bf 49
+AltTab/AltTab/WindowEnumerationService.swift
+  s_dac7c1c40413df::t_fffd85118d33bf 43,74
+  s_dac7c1c40413df::t_72b76a670a177e 4-6,11,14-16,22,27-28,42,99,107,123,136
+AltTab/AltTab/WindowCapture.swift
+  s_dac7c1c40413df::t_fffd85118d33bf 18-20,44-45,64
+  s_dac7c1c40413df::t_9764548c953bb5 30
+  s_dac7c1c40413df::t_242818ad84f50c 10,17,33,63,76
+AltTab/AltTab/main.swift
+  s_dac7c1c40413df::t_3663e4fd62dd7c 20-22
+AltTab/AltTab/SwitcherController.swift
+  s_dac7c1c40413df::t_9cd490dd382c6b 21-22,27,41,50
+  s_dac7c1c40413df::t_fffd85118d33bf 28
+AltTab/AltTab/Protocols.swift
+  s_dac7c1c40413df::t_3663e4fd62dd7c 10-12,16,18,20,22,24,26,28,30,36,53-54,56,58,60,78,88,90,92,94,100,102,104
+.planning/architecture/README.md
+  s_dac7c1c40413df::t_33a930f6e3353f 3,32-33,38-39,47-48,89-90,107
+AltTab/AltTab/ThumbnailView.swift
+  s_dac7c1c40413df::t_fbb19a3235828d 18-19,22,25,37,148,181,186,199
+  s_dac7c1c40413df::t_fffd85118d33bf 38-40,187
+.planning/codebase/ARCHITECTURE.md
+  s_dac7c1c40413df::t_1d827cc554655f 3,16,23,27,32-34,42-43,53-55,59,62,64-66,69,82,94-96,101,115,123
+AltTab/AltTab/HotkeyManager.swift
+  s_dac7c1c40413df::t_e13e26f9d51377 171,177,194
+  s_dac7c1c40413df::t_97fbee1eb9e7f6 23-24,26,28,30,32,34,36,42-44,47,50-51,66-67,95,111-113,229,242-243
+AltTab/AltTab/MRUTracker.swift
+  s_dac7c1c40413df::t_72b76a670a177e 3,6,15,21,26,37
+  s_dac7c1c40413df::t_fffd85118d33bf 27,38
+AltTab/AltTab/SettingsWindow.swift
+  s_dac7c1c40413df::t_fffd85118d33bf 162,211
+  s_dac7c1c40413df::t_fbb19a3235828d 18-19,27,161,182,210,251
+AltTab/AltTab/PreferencesMenu.swift
+  s_dac7c1c40413df::t_fbb19a3235828d 18,21,23,63
+.planning/codebase/STRUCTURE.md
+  s_dac7c1c40413df::t_db505b7f5ed9ac 3,11-15,28,31-33,39,58-59,66,68,74
+AltTab/AltTab/SwitcherPanel.swift
+  s_dac7c1c40413df::t_fbb19a3235828d 20-23,30,39,42,65,114,135,153,162,177,183
+  s_dac7c1c40413df::t_fffd85118d33bf 43,115-116,136
+  s_dac7c1c40413df::t_9764548c953bb5 27
+AltTab/AltTab/WindowTracker.swift
+  s_dac7c1c40413df::t_242818ad84f50c 12,14,16,40,43,45,54,89,123,161,167,203,220,230,240,299-300
+  s_dac7c1c40413df::t_9764548c953bb5 10,29,49,176
+  s_dac7c1c40413df::t_fffd85118d33bf 30,50,55-61,124,177,204
+AltTab/AltTab/AppDelegate.swift
+  s_dac7c1c40413df::t_9764548c953bb5 105
+  s_dac7c1c40413df::t_fffd85118d33bf 43,49-50
+  s_dac7c1c40413df::t_3663e4fd62dd7c 18-20,42,48,100
+README.md
+  s_dac7c1c40413df::t_7fee30a605a02c 5,34,139,147-150,166,168,186,193
+AltTab/AltTab/AppEnvironment.swift
+  s_dac7c1c40413df::t_9764548c953bb5 4
+AltTab/AltTab/PermissionManager.swift
+  s_dac7c1c40413df::t_fffd85118d33bf 39-42
+  s_dac7c1c40413df::t_9764548c953bb5 22,74,88
+  s_dac7c1c40413df::t_3663e4fd62dd7c 28-29,38,57,108
+.planning/REQUIREMENTS.md
+  s_dac7c1c40413df::t_455b2522ee4acf 54-55,141-142
+AltTab/AltTab/AccessibilityService.swift
+  s_dac7c1c40413df::t_72b76a670a177e 8,16,20,40,50,62,70,78,86,91,96
+  s_dac7c1c40413df::t_fffd85118d33bf 21-22,63
+AltTab/AltTab/AccessibilityGate.swift
+  s_dac7c1c40413df::t_3663e4fd62dd7c 13-15,18,29,32,80
+  s_dac7c1c40413df::t_fffd85118d33bf 33-38
+.planning/architecture/workspace.dsl
+  s_dac7c1c40413df::t_a1ed6a07efe9c4 12,27-30,46,54,56-59,64,96-98,108-111,115,124,127,129,164
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "1787b22686762ed7edf86f19ffdecae9960dfb6f",
+  "prompts": {},
+  "sessions": {
+    "s_4bf40c9182f78b": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "d3a074f7-436e-446f-88ef-92e956e95a15",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Wakaru Himura <wakaru44@gmail.com>"
+    },
+    "s_dac7c1c40413df": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "4bdf6587-b70e-4545-8c18-a6b6d29edc99",
+        "model": "claude-sonnet-5-5"
+      },
+      "human_author": "Wakaru Himura <wakaru44@gmail.com>"
+    }
+  }
+}
