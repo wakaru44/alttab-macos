@@ -28,6 +28,7 @@ class AppDelegate: NSObject, NSApplicationDelegate {
     private var thumbnailCache: ThumbnailRepository!
     private var windowCapture: WindowCapture!
     private var windowActivator: WindowActivator!
+    private var windowStore: WindowStore!
     private var windowTracker: WindowTracker!
     private var switcherViewModel: SwitcherViewModel!
     private var switcherController: SwitcherController!
@@ -65,9 +66,10 @@ class AppDelegate: NSObject, NSApplicationDelegate {
         thumbnailCache = ThumbnailRepository()
         windowCapture = WindowCapture(thumbnailCache: thumbnailCache)
         windowActivator = WindowActivator(accessibilityService: accessibilityService)
+        windowStore = WindowStore()
         windowTracker = WindowTracker(
             accessibilityService: accessibilityService,
-            mruTracker: mruTracker
+            store: windowStore
         )
         windowTracker.startTracking()
 

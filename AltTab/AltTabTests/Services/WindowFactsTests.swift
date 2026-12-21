@@ -63,12 +63,17 @@ final class WindowFactsTests: XCTestCase {
     func testScanExtension_partialAndFull() {
         let provider = StubFacts()
         provider.apps = [AppFact(pid: 1, name: "A", isHidden: false), AppFact(pid: 2, name: "B", isHidden: false)]
+        provider.cg = [TreeFacts.cg(9, pid: 1)]
         let full = provider.scan()
-        XCTAssertTrue(full.isFull)
-        XCTAssertEqual(full.apps.map { $0.app.pid }, [1, 2])
+        XCTAssertEqual(full?.isFull, true)
+        XCTAssertEqual(full?.apps.map { $0.app.pid }, [1, 2])
         let partial = provider.scan(pids: [2, 99])
-        XCTAssertFalse(partial.isFull)
-        XCTAssertEqual(partial.apps.map { $0.app.pid }, [2], "unknown or quit pids are skipped")
+        XCTAssertEqual(partial?.isFull, false)
+        XCTAssertEqual(partial?.apps.map { $0.app.pid }, [2], "unknown or quit pids are skipped")
+        provider.cg = nil
+        XCTAssertNil(provider.scan(), "a failed CG call yields no scan")
+        provider.cg = []
+        XCTAssertNil(provider.scan(), "an empty CG list is a failed call too")
     }
 
     func testRealProvider_smoke() {
@@ -78,20 +83,28 @@ final class WindowFactsTests: XCTestCase {
         XCTAssertFalse(facts.runningApps().contains { $0.pid == own })
         XCTAssertNil(facts.app(pid: own))
         _ = facts.cgWindows()
+        _ = facts.liveWindowIDs()
+        XCTAssertNil(facts.focusedWindow(of: own), "the mock AX has no focused window")
     }
 }
 
 /// A scripted facts provider.
 final class StubFacts: WindowFactsProviding {
     var apps: [AppFact] = []
-    var cg: [CGWindowFact] = []
+    /// nil = the CG call fails.
+    var cg: [CGWindowFact]? = []
+    /// nil = the liveness call fails.
+    var live: Set<CGWindowID>?
+    var focused: [pid_t: AXWindowFact] = [:]
     var ax: [pid_t: [AXWindowFact]] = [:]
     var failing = Set<pid_t>()
     var elementFacts: [(AXUIElement, AXWindowFact)] = []
 
     func runningApps() -> [AppFact] { apps }
     func app(pid: pid_t) -> AppFact? { apps.first { $0.pid == pid } }
-    func cgWindows() -> [CGWindowFact] { cg }
+    func cgWindows() -> [CGWindowFact]? { cg }
+    func liveWindowIDs() -> Set<CGWindowID>? { live }
+    func focusedWindow(of pid: pid_t) -> AXWindowFact? { focused[pid] }
     func axWindows(of app: AppFact) -> [AXWindowFact]? {
         failing.contains(app.pid) ? nil : ax[app.pid] ?? []
     }

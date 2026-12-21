@@ -105,7 +105,7 @@ protocol MRUTracking: AnyObject {
 
 // MARK: - Window Tracking (Observer lifecycle)
 
-/// Keeps the MRU current from system notifications (app activation, focus changes).
+/// Keeps the window store current from system notifications and scans.
 protocol WindowTrackingService: AnyObject {
     /// Starts observing. Idempotent.
     func startTracking()
@@ -113,4 +113,6 @@ protocol WindowTrackingService: AnyObject {
     func stopTracking()
     /// Re-arms AX observers that could not register before the Accessibility grant.
     func accessibilityGranted()
+    /// Drops windows that no longer exist (CG liveness only; called when the switcher opens).
+    func refreshLiveness()
 }

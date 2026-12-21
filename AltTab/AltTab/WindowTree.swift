@@ -72,9 +72,9 @@ enum WindowEvent {
     case windowChanged(AXWindowFact)
     /// An AX element was destroyed; matched against cached elements with `CFEqual` (no IPC).
     case elementDestroyed(AXUIElement)
-    /// A reconciliation scan (some or all apps).
+    /// A reconciliation scan (some or all apps). A scan with an empty CG list is ignored (failed CG call).
     case scanned(SystemScan)
-    /// Liveness pass: the IDs CGWindowList still has. Every window not in it is dead.
+    /// Liveness pass: the IDs CGWindowList still has. Every window not in it is dead. Empty = failed, ignored.
     case alive(Set<CGWindowID>)
     /// The user switched to this window through AltTab.
     case switchConfirmed(CGWindowID)
@@ -124,7 +124,7 @@ struct WindowTree {
         case .scanned(let scan):
             reconcile(scan)
         case .alive(let ids):
-            for id in windows.keys where !ids.contains(id) { removeWindow(id: id) }
+            keepOnly(alive: ids)
         case .switchConfirmed(let id):
             moveToFront(id)
         }
@@ -233,7 +233,16 @@ struct WindowTree {
     /// 4. when AX failed, known windows alive in CG are kept and candidates need not be off screen.
     /// A full scan also removes apps that are no longer running. Survivors keep their relative order; new
     /// windows are appended in CG z-order (front to back).
+    /// Liveness pass. An empty set is a failed call, never "everything died": ignored.
+    private mutating func keepOnly(alive ids: Set<CGWindowID>) {
+        guard !ids.isEmpty else { return }
+        for id in windows.keys where !ids.contains(id) { removeWindow(id: id) }
+    }
+
     private mutating func reconcile(_ scan: SystemScan) {
+        // An empty CG list means the window-server call failed (there are always windows): ignore the scan,
+        // or it would drop every window AX cannot see right now (other Spaces, hidden apps).
+        guard !scan.cgWindows.isEmpty else { return }
         let cgByID = Dictionary(scan.cgWindows.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
         let zIndex = Dictionary(scan.cgWindows.enumerated().map { ($1.id, $0) },
                                 uniquingKeysWith: { first, _ in first })

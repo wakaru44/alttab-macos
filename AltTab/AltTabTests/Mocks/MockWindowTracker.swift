@@ -14,6 +14,12 @@ final class MockWindowTracker: WindowTrackingService {
         accessibilityGrantedCount += 1
     }
 
+    var refreshLivenessCount = 0
+
+    func refreshLiveness() {
+        refreshLivenessCount += 1
+    }
+
     func stopTracking() {
         stopTrackingCalled = true
     }

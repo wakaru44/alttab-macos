@@ -70,7 +70,8 @@ final class WindowTreeReconcileTests: XCTestCase {
     }
 
     func testAXListedWindow_isKeptEvenWithoutCGRow() {
-        apply(TreeFacts.scan([appScan(10, [TreeFacts.ax(1, pid: 10, minimized: true)])], cg: []))
+        apply(TreeFacts.scan([appScan(10, [TreeFacts.ax(1, pid: 10, minimized: true)])],
+                             cg: [TreeFacts.cg(50, pid: 99)]))
         XCTAssertEqual(tree.recency, [1], "AX listing proves the window exists")
     }
 
@@ -138,8 +139,35 @@ final class WindowTreeReconcileTests: XCTestCase {
 
     func testAXFailure_deadWindowStillRemoved() {
         apply(TreeFacts.scan([appScan(10, [TreeFacts.ax(1, pid: 10)])], cg: [TreeFacts.cg(1, pid: 10)]))
-        apply(TreeFacts.scan([appScan(10, nil)], cg: []))
+        apply(TreeFacts.scan([appScan(10, nil)], cg: [TreeFacts.cg(50, pid: 99)]))
         XCTAssertTrue(tree.windows.isEmpty)
+    }
+
+    // MARK: Q6 guard: a failed CG answer never wipes the store
+
+    func testScanWithEmptyCGList_isIgnored() {
+        apply(TreeFacts.scan([appScan(10, [TreeFacts.ax(1, pid: 10)])],
+                             cg: [TreeFacts.cg(1, pid: 10), TreeFacts.cg(2, pid: 10, onScreen: false)]))
+        let before = tree.recency
+        apply(TreeFacts.scan([appScan(10, [])], cg: []))
+        XCTAssertEqual(tree.recency, before)
+    }
+
+    func testOtherSpaceWindow_survivesLivenessAndFullScan() {
+        // Window 1 confirmed on Space 1; the user is now on Space 2 where AX lists only window 3.
+        apply(TreeFacts.scan([appScan(10, [TreeFacts.ax(1, pid: 10)])], cg: [TreeFacts.cg(1, pid: 10)]))
+        tree.apply(.alive([1, 3]))
+        apply(TreeFacts.scan([appScan(10, [TreeFacts.ax(3, pid: 10)])],
+                             cg: [TreeFacts.cg(3, pid: 10), TreeFacts.cg(1, pid: 10, onScreen: false)]))
+        tree.apply(.alive([1, 3]))
+        XCTAssertEqual(Set(tree.recency), [1, 3])
+        XCTAssertEqual(tree.placement(of: 1), .elsewhere)
+    }
+
+    func testEmptyLiveness_changesNothing() {
+        apply(TreeFacts.scan([appScan(10, [TreeFacts.ax(1, pid: 10)])], cg: [TreeFacts.cg(1, pid: 10)]))
+        tree.apply(.alive([]))
+        XCTAssertEqual(tree.recency, [1])
     }
 
     // MARK: Apps
