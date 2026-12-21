@@ -1,0 +1,25 @@
+AltTab/AltTab/PrivateWindowAPI.swift
+  s_4bf40c9182f78b::t_19c7f87f9f8798 1-2
+AltTab/AltTab/WindowFocusEvent.swift
+  s_4bf40c9182f78b::t_0bb96e97e7dbd7 1-2
+README.md
+  s_4bf40c9182f78b::t_862e0e3bc8d698 225-233
+docs/adr/0002-public-api-first-for-spaces.md
+  s_4bf40c9182f78b::t_566908b4e835da 37-39
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "1ff89f2fc67908c261e10474fc7fa668fe56f4c9",
+  "prompts": {},
+  "sessions": {
+    "s_4bf40c9182f78b": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "d3a074f7-436e-446f-88ef-92e956e95a15",
+        "model": "unknown"
+      },
+      "human_author": "Wakaru Himura <wakaru44@gmail.com>"
+    }
+  }
+}
