@@ -15,12 +15,24 @@
 import Cocoa
 import ServiceManagement
 
+/// The status bar dropdown: Settings, Launch at Login, About, Quit. Owns the lazily created Settings window.
 final class PreferencesMenu {
 
+    /// The menu to attach to the status item.
     let menu: NSMenu
+    /// Created on first use and kept, so reopening Settings reuses the same window.
+    var settingsWindowController: SettingsWindowController?
 
     init() {
         menu = NSMenu()
+
+        let settingsItem = NSMenuItem(title: "Settings...",
+                                      action: #selector(showSettings(_:)),
+                                      keyEquivalent: ",")
+        settingsItem.target = self
+        menu.addItem(settingsItem)
+
+        menu.addItem(NSMenuItem.separator())
 
         let launchItem = NSMenuItem(title: "Launch at Login",
                                     action: #selector(toggleLaunchAtLogin(_:)),
@@ -48,6 +60,7 @@ final class PreferencesMenu {
 
     // MARK: - Launch at Login
 
+    // The menu checkmark is set once at init; it is not updated when the Settings checkbox changes (Q8).
     private static var isLaunchAtLoginEnabled: Bool {
         if #available(macOS 13.0, *) {
             return SMAppService.mainApp.status == .enabled
@@ -72,6 +85,19 @@ final class PreferencesMenu {
                 alert.runModal()
             }
         }
+    }
+
+    // MARK: - Settings
+
+    @objc private func showSettings(_ sender: NSMenuItem) {
+        NSLog("PreferencesMenu: Opening Settings window...")
+        if settingsWindowController == nil {
+            settingsWindowController = SettingsWindowController()
+            NSLog("PreferencesMenu: Created new SettingsWindowController")
+        }
+        settingsWindowController?.showWindow(nil)
+        NSApp.activate(ignoringOtherApps: true)
+        NSLog("PreferencesMenu: Settings window shown")
     }
 
     @objc private func showAbout(_ sender: NSMenuItem) {

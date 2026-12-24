@@ -1,63 +1,150 @@
-//
-//  WindowCapture.swift
-//  AltTab — Windows-style Window Switcher for macOS
-//
-//  Window thumbnail/icon provider. Currently returns app icons for all windows
-//  to avoid triggering the macOS 15 "Screen & System Audio Recording" prompt.
-//  CGWindowList capture code is retained but disabled. Window titles are sourced
-//  from AXUIElement (Accessibility API) in WindowModel, not from CGWindowList.
-//
-//  Author:  Sergio Farfan <sergio.farfan@gmail.com>
-//  Version: 1.1.0
-//  Date:    2026-03-17
-//  License: MIT
-//
-
 import Cocoa
 
-final class WindowCapture {
+/// The thumbnail module (ARCH-DEEPEN C5): cache and capture in one place, so its invariant has one home:
+/// only the newest capture may write, and a window the store reported dead is never written again.
+///
+/// For one switcher open:
+/// 1. deliver cached thumbnails synchronously (no flash on repeat opens; windows on other Spaces, of hidden apps
+///    or minimized keep their last image, else the cell shows the app icon),
+/// 2. re-capture the windows on the current Space in the background and deliver the fresh set on main.
+/// Capturing is delegated to a `WindowSnapshotting` (ScreenCaptureKit by default).
+final class WindowCapture: ThumbnailCapturing {
 
-    private let thumbnailMaxWidth: CGFloat = 320
-    private let thumbnailMaxHeight: CGFloat = 200
-    private let cache = NSCache<NSNumber, NSImage>()
+    /// Runs the completion on the delivery thread (main by default; inline in tests).
+    typealias Deliver = (@escaping () -> Void) -> Void
 
-    /// Captures thumbnails for all windows asynchronously.
-    /// Calls completion on main thread with updated WindowInfo array.
-    ///
-    /// On macOS 15+, both CGWindowListCopyWindowInfo (for window names) and
-    /// CGWindowListCreateImage trigger a "Screen & System Audio Recording" prompt
-    /// whenever the binary's code signature changes. Since there is no non-prompting
-    /// way to check or use these APIs, thumbnail capture is disabled. The switcher
-    /// uses app icons instead, which work without any Screen Recording permission.
-    func captureThumbnails(for windows: [WindowInfo], completion: @escaping ([WindowInfo]) -> Void) {
-        completion(windows)
+    private let cache = ThumbnailCache()
+    private let snapshotter: WindowSnapshotting
+    private let deliver: Deliver
+
+    /// - Parameters:
+    ///   - snapshotter: Source of fresh images (ScreenCaptureKit by default).
+    ///   - deliver: How to hand the final completion over (main queue by default).
+    init(snapshotter: WindowSnapshotting = ScreenCaptureSnapshotter(),
+         deliver: @escaping Deliver = { DispatchQueue.main.async(execute: $0) }) {
+        self.snapshotter = snapshotter
+        self.deliver = deliver
     }
 
-    // MARK: - Thumbnail Capture via CGWindowList
+    /// Background capture of the current session; cancelled when superseded or closed.
+    /// Replaced (and the old one cancelled) on every capture: only the newest session may write.
+    private var task: Task<Void, Never>?
 
-    private func captureWithCGWindowList(windows: [WindowInfo], completion: @escaping ([WindowInfo]) -> Void) {
-        var updatedWindows = windows
+    /// Delivers cached thumbnails now and fresh ones later; see the type documentation.
+    func captureThumbnails(for windows: [WindowInfo], completion: @escaping ([WindowInfo]) -> Void) {
+        startCapture(for: windows, completion: completion)
+    }
 
-        for (index, windowInfo) in windows.enumerated() {
-            if windowInfo.isMinimized { continue }
+    /// Same as captureThumbnails; returns the background task (tests await it). Call on main.
+    @discardableResult
+    func startCapture(for windows: [WindowInfo],
+                      completion: @escaping ([WindowInfo]) -> Void) -> Task<Void, Never>? {
+        task?.cancel()
+        task = nil
+        // The generation is taken before reading the cache: a capture older than this one can then never write.
+        let generation = cache.beginGeneration()
 
-            if let cgImage = CGWindowListCreateImage(
-                windowInfo.bounds,
-                .optionIncludingWindow,
-                windowInfo.windowID,
-                [.boundsIgnoreFraming, .nominalResolution]
-            ) {
-                let thumbnail = NSImage(cgImage: cgImage, size: NSSize(
-                    width: min(thumbnailMaxWidth, CGFloat(cgImage.width)),
-                    height: min(thumbnailMaxHeight, CGFloat(cgImage.height))
-                ))
-                self.cache.setObject(thumbnail, forKey: NSNumber(value: windowInfo.windowID))
-                updatedWindows[index].thumbnail = thumbnail
+        let withCache = windows.map { window -> WindowInfo in
+            var window = window
+            if let cached = self.cache.thumbnail(for: window.windowID) { window.thumbnail = cached }
+            return window
+        }
+        completion(withCache)
+
+        // Only windows on the current Space can be captured meaningfully (Q8); a cache hit only avoids a flash.
+        let capturable = windows.filter { $0.placement == .onCurrentSpace }.map { $0.windowID }
+        guard !capturable.isEmpty else { return nil }
+
+        let cache = self.cache
+        let snapshotter = self.snapshotter
+        let deliver = self.deliver
+        // Detached so the work never inherits the main actor; cancellation is checked after the await because
+        // the snapshotter may return a partial result when cancelled.
+        let newTask = Task.detached(priority: .userInitiated) {
+            let fresh = await snapshotter.snapshots(of: capturable)
+            // A superseded or cancelled capture must not touch the cache or the UI.
+            guard !Task.isCancelled, cache.store(fresh, generation: generation) else { return }
+            let updated = Self.applying(fresh, to: withCache)
+            deliver { completion(updated) }
+        }
+        task = newTask
+        return newTask
+    }
+
+    /// Cancels the background capture; its results are then neither stored nor delivered.
+    func cancelCapture() {
+        task?.cancel()
+        task = nil
+    }
+
+    /// Evicts windows the store reported dead; a capture still running will not write them back.
+    func forget(windowIDs: Set<CGWindowID>) {
+        cache.forget(windowIDs)
+    }
+
+    /// The cached image of a window (tests, diagnostics).
+    func cachedThumbnail(for windowID: CGWindowID) -> NSImage? {
+        cache.thumbnail(for: windowID)
+    }
+
+    /// Puts an image in the cache outside any capture (tests).
+    func seedCache(_ image: NSImage, for windowID: CGWindowID) {
+        cache.seed(image, for: windowID)
+    }
+
+    /// Replaces thumbnails with fresh images; windows without a fresh image keep what they had.
+    static func applying(_ fresh: [CGWindowID: NSImage], to windows: [WindowInfo]) -> [WindowInfo] {
+        windows.map { window in
+            var window = window
+            if let image = fresh[window.windowID] {
+                window.thumbnail = image
             }
+            return window
         }
+    }
+}
 
-        DispatchQueue.main.async {
-            completion(updatedWindows)
+/// The cache behind `WindowCapture`. NSCache gives eviction under memory pressure. Thread-safe: captures finish
+/// on background threads while main reads; the lock makes the generation check and the write one step.
+private final class ThumbnailCache {
+
+    private let cache = NSCache<NSNumber, NSImage>()
+    private var generation: UInt64 = 0
+    // Window IDs are not reused within a session, so remembering the dead ones is enough to refuse late writes.
+    private var dead = Set<CGWindowID>()
+    private let lock = NSLock()
+
+    func thumbnail(for windowID: CGWindowID) -> NSImage? {
+        cache.object(forKey: NSNumber(value: windowID))
+    }
+
+    /// Starts a capture generation; every earlier one can no longer write. Wraps instead of trapping.
+    func beginGeneration() -> UInt64 {
+        lock.withLock {
+            generation &+= 1
+            return generation
         }
+    }
+
+    /// Stores the batch only if `generation` is still current, skipping dead windows; returns whether accepted.
+    func store(_ images: [CGWindowID: NSImage], generation: UInt64) -> Bool {
+        lock.withLock {
+            guard generation == self.generation else { return false }
+            for (id, image) in images where !dead.contains(id) {
+                cache.setObject(image, forKey: NSNumber(value: id))
+            }
+            return true
+        }
+    }
+
+    func forget(_ ids: Set<CGWindowID>) {
+        lock.withLock {
+            dead.formUnion(ids)
+            ids.forEach { cache.removeObject(forKey: NSNumber(value: $0)) }
+        }
+    }
+
+    func seed(_ image: NSImage, for windowID: CGWindowID) {
+        lock.withLock { cache.setObject(image, forKey: NSNumber(value: windowID)) }
     }
 }

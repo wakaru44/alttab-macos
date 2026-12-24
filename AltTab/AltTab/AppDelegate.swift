@@ -2,34 +2,51 @@
 //  AppDelegate.swift
 //  AltTab — Windows-style Window Switcher for macOS
 //
-//  Application lifecycle and orchestration. Sets up the menu bar status item,
-//  manages permissions, and coordinates the hotkey manager, window model,
-//  thumbnail capture, and switcher panel. Implements HotkeyDelegate to
-//  respond to Option-Tab state machine transitions.
+//  Application lifecycle and DI composition root. Creates all services via
+//  constructor injection and wires them together. SwitcherController binds the
+//  panel to SwitcherViewModel and receives hotkey events. No business logic here.
 //
 //  Author:  Sergio Farfan <sergio.farfan@gmail.com>
-//  Version: 1.1.0
-//  Date:    2026-03-17
+//  Version: 2.0.0
+//  Date:    2026-04-06
 //  License: MIT
 //
 
 import Cocoa
 import ServiceManagement
 
-class AppDelegate: NSObject, NSApplicationDelegate, HotkeyDelegate {
+/// Composition root: builds the object graph once at launch (constructor injection, no singletons)
+/// and holds it for the life of the process. Contains no switching logic. Not instantiated when the app
+/// runs as an XCTest host (see `main.swift`).
+class AppDelegate: NSObject, NSApplicationDelegate {
+
+    // MARK: - Services (created once, injected via constructors)
+
+    private var accessibilityService: AccessibilityService!
+    private var windowCapture: WindowCapture!
+    private var windowSwitcher: WindowSwitcher!
+    private var windowStore: WindowStore!
+    private var windowFacts: SystemWindowFacts!
+    private var windowTracker: WindowTracker!
+    private var switcherViewModel: SwitcherViewModel!
+    private var switcherController: SwitcherController!
+
+    // MARK: - UI
 
     private var statusItem: NSStatusItem!
     private var preferencesMenu: PreferencesMenu!
     private var hotkeyManager: HotkeyManager!
-    private var windowModel: WindowModel!
-    private var windowCapture: WindowCapture!
     private var switcherPanel: SwitcherPanel!
     private var permissionManager: PermissionManager!
+    // Properties are implicitly unwrapped because they are assigned in `applicationDidFinishLaunching`
+    // (the system creates the delegate before launch finishes) and are never read earlier.
+    private var accessibilityGate: AccessibilityGate!
 
-    private var currentWindows: [WindowInfo] = []
-    private var selectedIndex: Int = 0
-    private var switcherActive: Bool = false
+    // Force unwrap safe: All properties initialized in applicationDidFinishLaunching before any access
 
+    /// Order matters: services first, then the ViewModel, then the controller that binds view, ViewModel and
+    /// hotkeys. The tracker starts before Accessibility is granted; observers it cannot register yet are
+    /// retried by `accessibilityGranted()`.
     func applicationDidFinishLaunching(_ notification: Notification) {
         NSLog("AltTab: applicationDidFinishLaunching")
         NSApp.setActivationPolicy(.accessory)
@@ -37,37 +54,66 @@ class AppDelegate: NSObject, NSApplicationDelegate, HotkeyDelegate {
         setupStatusItem()
         permissionManager = PermissionManager()
 
-        windowModel = WindowModel()
+        // Compose dependency graph
+        accessibilityService = AccessibilityService()
         windowCapture = WindowCapture()
+        windowSwitcher = WindowSwitcher(
+            control: SystemWindowControl(accessibilityService: accessibilityService),
+            onAppFallback: { [weak self] pid in self?.windowTracker.rescan(pid: pid) })
+        windowStore = WindowStore()
+        // The store, not each switcher open, tells the thumbnail module which windows died.
+        windowStore.onWindowsRemoved = { [weak self] ids in self?.windowCapture.forget(windowIDs: ids) }
+        windowFacts = SystemWindowFacts(accessibilityService: accessibilityService)
+        windowTracker = WindowTracker(
+            accessibilityService: accessibilityService,
+            store: windowStore,
+            facts: windowFacts
+        )
+        windowTracker.startTracking()
+
         switcherPanel = SwitcherPanel()
+        switcherViewModel = SwitcherViewModel(
+            store: windowStore,
+            thumbnailCapture: windowCapture,
+            switcher: windowSwitcher,
+            onOpen: { [weak self] in self?.switcherOpened() }
+        )
 
         hotkeyManager = HotkeyManager()
-        hotkeyManager.delegate = self
 
-        if AXIsProcessTrusted() {
-            hotkeyManager.start()
-            NSLog("AltTab: Accessibility already granted, hotkey active")
-        } else {
-            // At login the TCC daemon may not be ready yet, causing a false negative.
-            // Wait briefly and recheck before prompting the user.
-            NSLog("AltTab: Accessibility not yet trusted, will recheck before prompting")
-            DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) { [weak self] in
-                guard let self = self else { return }
-                if AXIsProcessTrusted() {
-                    NSLog("AltTab: Accessibility granted after brief wait, hotkey active")
-                    self.hotkeyManager.start()
-                } else {
-                    NSLog("AltTab: Accessibility still not trusted, prompting user")
-                    self.permissionManager.ensureAccessibility()
-                    NotificationCenter.default.addObserver(
-                        forName: .accessibilityGranted, object: nil, queue: .main
-                    ) { [weak self] _ in
-                        NSLog("AltTab: Accessibility granted, starting hotkey manager")
-                        self?.hotkeyManager.start()
-                    }
-                }
+        // Bind ViewModel <-> View and route hotkey events (HotkeyManager holds its delegate weakly)
+        switcherController = SwitcherController(
+            viewModel: switcherViewModel,
+            view: switcherPanel,
+            endHotkeySession: { [weak self] in self?.hotkeyManager.endSession() }
+        )
+        hotkeyManager.delegate = switcherController
+
+        accessibilityGate = AccessibilityGate(
+            isTrusted: { AXIsProcessTrusted() },
+            requester: permissionManager,
+            onAvailable: { [weak self] in
+                NSLog("AltTab: Accessibility available, starting hotkey and AX observers")
+                self?.accessibilityDidBecomeAvailable()
             }
-        }
+        )
+        // Startup that needs Accessibility (event tap, AX observers) runs once, when access becomes available.
+        accessibilityGate.start()
+    }
+
+    /// Everything that needs Accessibility and could not start before the grant.
+    /// Idempotent for the tracker, so it is harmless that it also runs when the app was already trusted.
+    private func accessibilityDidBecomeAvailable() {
+        hotkeyManager.start()
+        windowTracker.accessibilityGranted()
+    }
+
+    /// Every switcher open: liveness pass; in Debug builds also the store dump (`/tmp/alttab-store.json`).
+    private func switcherOpened() {
+        windowTracker.refreshLiveness()
+        #if DEBUG
+        WindowDiagnostics.dump(store: windowStore, facts: windowFacts)
+        #endif
     }
 
     // MARK: - Status Bar
@@ -80,69 +126,11 @@ class AppDelegate: NSObject, NSApplicationDelegate, HotkeyDelegate {
                 img.isTemplate = true
                 button.image = img
             } else {
-                // Fallback if SF Symbol unavailable
                 button.title = "⌥⇥"
             }
         }
         preferencesMenu = PreferencesMenu()
         statusItem.menu = preferencesMenu.menu
         NSLog("AltTab: Status item installed")
-    }
-
-    // MARK: - HotkeyDelegate
-
-    func hotkeyDidActivate() {
-        currentWindows = windowModel.enumerateWindows()
-        guard !currentWindows.isEmpty else { return }
-        selectedIndex = min(1, currentWindows.count - 1) // start on second window (MRU)
-        switcherActive = true
-
-        // Capture thumbnails asynchronously
-        windowCapture.captureThumbnails(for: currentWindows) { [weak self] updatedWindows in
-            guard let self = self else { return }
-            self.currentWindows = updatedWindows
-            DispatchQueue.main.async {
-                // Only update if switcher is still active — avoids re-showing after dismiss
-                guard self.switcherActive else { return }
-                self.switcherPanel.show(windows: self.currentWindows,
-                                        selectedIndex: self.selectedIndex)
-            }
-        }
-
-        // Show immediately with placeholder icons
-        switcherPanel.show(windows: currentWindows, selectedIndex: selectedIndex)
-    }
-
-    func hotkeyDidCycleNext() {
-        guard !currentWindows.isEmpty else { return }
-        selectedIndex = (selectedIndex + 1) % currentWindows.count
-        switcherPanel.updateSelection(index: selectedIndex)
-    }
-
-    func hotkeyDidCyclePrevious() {
-        guard !currentWindows.isEmpty else { return }
-        selectedIndex = (selectedIndex - 1 + currentWindows.count) % currentWindows.count
-        switcherPanel.updateSelection(index: selectedIndex)
-    }
-
-    func hotkeyDidConfirm() {
-        guard switcherActive, !currentWindows.isEmpty,
-              selectedIndex < currentWindows.count else {
-            dismissSwitcher()
-            return
-        }
-        let window = currentWindows[selectedIndex]
-        dismissSwitcher()
-        WindowActivator.activate(window: window)
-        windowModel.promoteToFront(windowID: window.windowID)
-    }
-
-    func hotkeyDidCancel() {
-        dismissSwitcher()
-    }
-
-    private func dismissSwitcher() {
-        switcherActive = false
-        switcherPanel.dismiss()
     }
 }

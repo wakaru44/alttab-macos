@@ -3,11 +3,10 @@
 //  AltTab — Windows-style Window Switcher for macOS
 //
 //  Global hotkey detection via a CGEvent tap installed at the session level.
-//  Implements a 3-state machine (idle → active → idle) that tracks Option
-//  key hold state and Tab/Arrow/Escape keypresses. The CGEvent callback is
-//  a C function pointer bridged to Swift via Unmanaged<HotkeyManager>.
-//  Only keyDown events are swallowed; flagsChanged is always passed through
-//  to avoid breaking system modifier state. Includes retry logic with
+//  Maps CGEvents to HotkeyInput and feeds them to the pure HotkeyStateMachine
+//  (idle ↔ active), which decides the action and whether the event is
+//  swallowed. The CGEvent callback is a C function pointer bridged to Swift
+//  via Unmanaged<HotkeyManager>. Includes retry logic with
 //  exponential backoff for event tap creation, handling the case where the
 //  Accessibility subsystem isn't ready at login time.
 //
@@ -18,30 +17,42 @@
 //
 
 import Cocoa
-import Carbon.HIToolbox
 
 // MARK: - Delegate Protocol
 
+/// Receives the switcher actions decided by the hotkey state machine.
+/// Always called on the main queue, never from inside the event tap callback.
 protocol HotkeyDelegate: AnyObject {
+    /// Option+Tab from idle: open the switcher selecting the previous window.
     func hotkeyDidActivate()
+    /// Option+Shift+Tab from idle: open the switcher selecting the last window.
+    func hotkeyDidActivateReverse()
+    /// Move the highlight forward (Tab, right arrow).
     func hotkeyDidCycleNext()
+    /// Move the highlight backward (Shift+Tab, left arrow).
     func hotkeyDidCyclePrevious()
+    /// Move the highlight one grid row up (up arrow) or down (down arrow).
+    func hotkeyDidMoveRow(by rows: Int)
+    /// Switch to the highlighted window (Return, or Option released).
     func hotkeyDidConfirm()
+    /// Dismiss without switching (Esc, or the event tap was disabled mid-session).
     func hotkeyDidCancel()
 }
 
 // MARK: - HotkeyManager
 
+/// Owns the CGEvent tap and translates raw events into `HotkeyStateMachine` inputs.
+/// The tap callback stays tiny on purpose: macOS disables a tap whose callback is slow, so all real
+/// work (window collection, UI) is handed to the delegate on the main queue.
 final class HotkeyManager {
 
+    /// Weak: the controller is owned by `AppDelegate`; a strong reference would create a cycle.
     weak var delegate: HotkeyDelegate?
 
-    private enum State {
-        case idle
-        case active
-    }
-
-    private var state: State = .idle
+    // Guarded by `serialQueue`. The queue is belt and braces: today the tap runs on the main run loop and
+    // so does every other caller, but `process(_:)` is internal and could be called from elsewhere.
+    private var machine = HotkeyStateMachine()
+    private let serialQueue = DispatchQueue(label: "com.alttab.hotkey-state")
     private var eventTap: CFMachPort?
     private var runLoopSource: CFRunLoopSource?
     private var reEnableTimer: Timer?
@@ -54,6 +65,8 @@ final class HotkeyManager {
     private static let baseTapRetryInterval: TimeInterval = 0.5
     private var tapRetryCount = 0
 
+    /// Installs the event tap (retrying with back-off if it cannot be created yet) and starts the
+    /// 2 s re-enable poll. Call once Accessibility is trusted; without it the tap cannot be created.
     func start() {
         if !installEventTap() {
             scheduleRetry()
@@ -81,6 +94,7 @@ final class HotkeyManager {
         }
     }
 
+    /// Removes the tap from the run loop. The app never calls it today: the tap lives as long as the process.
     func stop() {
         reEnableTimer?.invalidate()
         reEnableTimer = nil
@@ -96,6 +110,9 @@ final class HotkeyManager {
 
     // MARK: - Event Tap
 
+    /// Creates the session-level tap on the current run loop (main, because `start()` runs on main).
+    /// `.headInsertEventTap` with `.defaultTap` sees keys first and may swallow them, which is how the Tab
+    /// that opens the switcher is kept from reaching the front app. Returns false if macOS refuses.
     @discardableResult
     private func installEventTap() -> Bool {
         let mask: CGEventMask = (1 << CGEventType.flagsChanged.rawValue) |
@@ -143,136 +160,91 @@ final class HotkeyManager {
                 NSLog("AltTab: Event tap was disabled by system, re-enabling.")
                 CGEvent.tapEnable(tap: tap, enable: true)
                 // If we were active, we missed the Option release — force cancel
-                if self.state == .active {
-                    self.state = .idle
-                    DispatchQueue.main.async { [weak self] in
-                        self?.delegate?.hotkeyDidCancel()
-                    }
-                }
+                self.process(.tapDisabled)
             }
         }
+    }
+
+    // MARK: - Session control
+
+    /// Ends the current switcher session outside the keyboard (e.g. a click confirmed it),
+    /// so the later Option release does not confirm a second time.
+    func endSession() {
+        // After this the machine is idle, so the Option release that follows a click is a no-op.
+        serialQueue.sync { _ = machine.handle(.sessionEnded) }
     }
 
     // MARK: - Event Handling
 
+    /// Runs on the event tap callback. Must return quickly (a slow callback gets the tap disabled).
     fileprivate func handleEvent(_ proxy: CGEventTapProxy, type: CGEventType, event: CGEvent) -> Unmanaged<CGEvent>? {
-        // If tap is disabled, re-enable and force-cancel any active switcher
-        if type == .tapDisabledByTimeout || type == .tapDisabledByUserInput {
-            if let tap = eventTap {
-                CGEvent.tapEnable(tap: tap, enable: true)
-            }
-            if state == .active {
-                state = .idle
-                DispatchQueue.main.async { [weak self] in
-                    self?.delegate?.hotkeyDidCancel()
-                }
-            }
+        guard let input = Self.input(for: type, event: event) else {
             return Unmanaged.passUnretained(event)
         }
+        if input == .tapDisabled, let tap = eventTap {
+            CGEvent.tapEnable(tap: tap, enable: true)
+        }
+        let output = process(input)
+        return output.swallow ? nil : Unmanaged.passUnretained(event)
+    }
 
+    /// Feeds one input to the state machine and forwards its action to the delegate on main.
+    @discardableResult
+    func process(_ input: HotkeyInput) -> HotkeyOutput {
+        let output = serialQueue.sync { machine.handle(input) }
+        if let action = output.action {
+            // Asynchronous on purpose: the tap callback must not wait for UI or AX work in the delegate.
+            DispatchQueue.main.async { [weak self] in
+                self?.dispatch(action)
+            }
+        }
+        return output
+    }
+
+    private func dispatch(_ action: HotkeyAction) {
+        guard let delegate = delegate else { return }
+        switch action {
+        case .activate: delegate.hotkeyDidActivate()
+        case .activateReverse: delegate.hotkeyDidActivateReverse()
+        case .cycleNext: delegate.hotkeyDidCycleNext()
+        case .cyclePrevious: delegate.hotkeyDidCyclePrevious()
+        case .moveUp: delegate.hotkeyDidMoveRow(by: -1)
+        case .moveDown: delegate.hotkeyDidMoveRow(by: 1)
+        case .confirm: delegate.hotkeyDidConfirm()
+        case .cancel: delegate.hotkeyDidCancel()
+        }
+    }
+
+    /// Maps a CGEvent to a state-machine input; nil for events the machine ignores.
+    static func input(for type: CGEventType, event: CGEvent) -> HotkeyInput? {
         switch type {
+        case .tapDisabledByTimeout, .tapDisabledByUserInput:
+            return .tapDisabled
         case .flagsChanged:
-            return handleFlagsChanged(event)
+            return .flagsChanged(modifiers(from: event.flags))
         case .keyDown:
-            return handleKeyDown(event)
+            let keyCode = Int(event.getIntegerValueField(.keyboardEventKeycode))
+            return .keyDown(keyCode: keyCode, modifiers: modifiers(from: event.flags))
         default:
-            return Unmanaged.passUnretained(event)
+            return nil
         }
     }
 
-    private func handleFlagsChanged(_ event: CGEvent) -> Unmanaged<CGEvent>? {
-        let flags = event.flags
-        let optionDown = flags.contains(.maskAlternate)
-
-        switch state {
-        case .idle:
-            if optionDown {
-                // Don't activate yet — wait for Tab keyDown
-            }
-        case .active:
-            if !optionDown {
-                // Option released → confirm selection
-                state = .idle
-                DispatchQueue.main.async { [weak self] in
-                    self?.delegate?.hotkeyDidConfirm()
-                }
-            }
-        }
-
-        // NEVER swallow flagsChanged — always pass through
-        return Unmanaged.passUnretained(event)
-    }
-
-    private func handleKeyDown(_ event: CGEvent) -> Unmanaged<CGEvent>? {
-        let keyCode = event.getIntegerValueField(.keyboardEventKeycode)
-        let flags = event.flags
-
-        let optionDown = flags.contains(.maskAlternate)
-        let shiftDown = flags.contains(.maskShift)
-
-        switch state {
-        case .idle:
-            // Option + Tab → activate switcher
-            if optionDown && keyCode == kVK_Tab {
-                state = .active
-                DispatchQueue.main.async { [weak self] in
-                    self?.delegate?.hotkeyDidActivate()
-                }
-                return nil // swallow the Tab
-            }
-
-        case .active:
-            switch Int(keyCode) {
-            case kVK_Tab:
-                if shiftDown {
-                    DispatchQueue.main.async { [weak self] in
-                        self?.delegate?.hotkeyDidCyclePrevious()
-                    }
-                } else {
-                    DispatchQueue.main.async { [weak self] in
-                        self?.delegate?.hotkeyDidCycleNext()
-                    }
-                }
-                return nil // swallow
-
-            case kVK_LeftArrow:
-                DispatchQueue.main.async { [weak self] in
-                    self?.delegate?.hotkeyDidCyclePrevious()
-                }
-                return nil
-
-            case kVK_RightArrow:
-                DispatchQueue.main.async { [weak self] in
-                    self?.delegate?.hotkeyDidCycleNext()
-                }
-                return nil
-
-            case kVK_Escape:
-                state = .idle
-                DispatchQueue.main.async { [weak self] in
-                    self?.delegate?.hotkeyDidCancel()
-                }
-                return nil
-
-            case kVK_Return:
-                state = .idle
-                DispatchQueue.main.async { [weak self] in
-                    self?.delegate?.hotkeyDidConfirm()
-                }
-                return nil
-
-            default:
-                break
-            }
-        }
-
-        // Pass through all other keys
-        return Unmanaged.passUnretained(event)
+    /// Extracts the four modifier states the state machine cares about from CGEvent flags.
+    static func modifiers(from flags: CGEventFlags) -> HotkeyModifiers {
+        HotkeyModifiers(
+            option: flags.contains(.maskAlternate),
+            shift: flags.contains(.maskShift),
+            command: flags.contains(.maskCommand),
+            control: flags.contains(.maskControl)
+        )
     }
 }
 
 // MARK: - C Callback Bridge
 
+/// C callback required by `CGEvent.tapCreate`. `userInfo` is the unretained `HotkeyManager` passed in
+/// `installEventTap()`; this is safe because the manager outlives the tap (owned by `AppDelegate`).
 private func hotkeyEventCallback(
     proxy: CGEventTapProxy,
     type: CGEventType,

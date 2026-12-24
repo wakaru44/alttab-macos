@@ -1,0 +1,152 @@
+SHELL := /bin/bash
+.SHELLFLAGS := -eu -o pipefail -c
+
+# Paths are relative to ./AltTab (xcodebuild runs there). Override for isolated runs, e.g.
+#   make test-coverage DERIVED_DATA=/abs/path/dd RESULT_BUNDLE=/abs/path/cov.xcresult
+DERIVED_DATA ?= build
+RESULT_BUNDLE ?= build/coverage.xcresult
+COVERAGE_MIN ?= 60
+RESULT_PATH = $(if $(filter /%,$(RESULT_BUNDLE)),,AltTab/)$(RESULT_BUNDLE)
+COVERAGE_TARGET ?= AltTab.app
+XCODEBUILD := xcodebuild -project AltTab.xcodeproj -scheme AltTab -derivedDataPath $(DERIVED_DATA)
+# App builds are signed with the local self-signed identity when it is in the keychain, so TCC grants
+# (Accessibility, Screen Recording) survive rebuilds. Without it (CI, other machines) builds stay ad hoc.
+# Tests stay ad hoc. See docs/dev-signing.md.
+SIGN_IDENTITY ?= AltTab Local Dev
+HAS_SIGN_IDENTITY := $(shell security find-certificate -c "$(SIGN_IDENTITY)" >/dev/null 2>&1 && echo yes)
+SIGN_ARGS := $(if $(HAS_SIGN_IDENTITY),CODE_SIGN_IDENTITY="$(SIGN_IDENTITY)" CODE_SIGN_STYLE=Manual DEVELOPMENT_TEAM= OTHER_CODE_SIGN_FLAGS=--timestamp=none)
+export SIGN_ARGS
+# Full xcodebuild output goes to one log per operation (xcodebuild-<target>.log); the console gets
+# the filtered lines. Exit code is preserved.
+LOG_DIR ?= $(CURDIR)/AltTab/build
+XC_LOG = $(LOG_DIR)/xcodebuild-$@.log
+XC_FILTER := 'error:|warning:|Test Suite .* (passed|failed)|\*\* .* (SUCCEEDED|FAILED)|Executed [0-9]+ tests'
+
+# xcodebuild targets share derived data, and coverage-check reads the bundle test-coverage writes:
+# never run this Makefile's targets in parallel, even under `make -j` or MAKEFLAGS=-jN.
+.NOTPARALLEL:
+
+.PHONY: help build build-release build-debug test test-coverage coverage-check analyze lint ci install run run-release run-debug logs clean icon
+
+help: ##@Helper Display all commands and descriptions
+	@printf "\n"
+	@awk 'BEGIN {FS = ":.*##@"} \
+	/^[.a-zA-Z_-]+:.*?##@/ { \
+		split($$2, parts, " "); \
+		section = parts[1]; \
+		description = substr($$2, length(section) + 2); \
+		sections[section] = sections[section] sprintf("\033[36m%-15s\033[0m %s\n", $$1, description); \
+	} \
+	END { \
+		for (section in sections) { \
+			printf "\033[1m%s\033[0m\n", section; \
+			printf "%s\n", sections[section]; \
+		} \
+	}' $(MAKEFILE_LIST)
+
+build: ##@App Build the app (Release)
+	./build.sh build
+
+build-release: build ##@App Build the app (Release - alias)
+
+build-debug: ##@App Build the app (Debug)
+	@echo "Building AltTab (Debug)..."
+	@mkdir -p $(dir $(XC_LOG))
+	@cd AltTab && rc=0; $(XCODEBUILD) -configuration Debug $(SIGN_ARGS) build > $(XC_LOG) 2>&1 || rc=$$?; \
+		grep -E $(XC_FILTER) $(XC_LOG) || true; exit $$rc
+	@echo "Debug build complete: $(DERIVED_DATA)/Build/Products/Debug/AltTab.app (relative to AltTab/)"
+
+test: ##@Testing Run unit tests
+	@echo "Running unit tests..."
+	@mkdir -p $(dir $(XC_LOG))
+	@cd AltTab && rc=0; $(XCODEBUILD) test -configuration Debug -destination 'platform=macOS' > $(XC_LOG) 2>&1 || rc=$$?; \
+		grep -E $(XC_FILTER) $(XC_LOG) || true; exit $$rc
+
+test-coverage: ##@Testing Run tests with code coverage (writes RESULT_BUNDLE)
+	@echo "Running tests with coverage..."
+	@mkdir -p $(dir $(XC_LOG))
+	@rm -rf $(RESULT_PATH)
+	@cd AltTab && rc=0; $(XCODEBUILD) test -configuration Debug -destination 'platform=macOS' \
+		-enableCodeCoverage YES -resultBundlePath $(RESULT_BUNDLE) > $(XC_LOG) 2>&1 || rc=$$?; \
+		grep -E $(XC_FILTER) $(XC_LOG) || true; exit $$rc
+
+coverage-check: ##@Testing Print line coverage of the app target from RESULT_BUNDLE; fail below COVERAGE_MIN
+	@python3 .github/scripts/coverage_check.py $(RESULT_PATH) --target $(COVERAGE_TARGET) --min $(COVERAGE_MIN) $(if $(REPORT_ONLY),--report-only)
+
+analyze: ##@Quality Run the Xcode static analyzer (Release)
+	@echo "Running static analysis..."
+	@mkdir -p $(dir $(XC_LOG))
+	@cd AltTab && rc=0; $(XCODEBUILD) -configuration Release analyze > $(XC_LOG) 2>&1 || rc=$$?; \
+		grep -E $(XC_FILTER) $(XC_LOG) || true; exit $$rc
+
+lint: ##@Quality Run SwiftLint
+	@echo "Running SwiftLint..."
+	swiftlint lint --config .swiftlint.yml --strict 2>&1
+
+ci: lint analyze test-coverage coverage-check build ##@Quality Everything CI runs, in CI order
+
+install: ##@App Install the app
+	./build.sh install
+
+run: ##@App Run the app (Release)
+	@echo "Launching AltTab..."
+	open "AltTab/build/Build/Products/Release/AltTab.app"
+
+run-release: run ##@App Run the app (Release - alias)
+
+run-debug: build-debug ##@App Run in debug mode with logging
+	@echo "Stopping any running instances..."
+	@pkill -9 AltTab 2>/dev/null || true
+	@sleep 0.5
+	@rm -f /tmp/alttab-debug.log
+	@echo "Starting AltTab in debug mode (logging to /tmp/alttab-debug.log)..."
+	@echo "Press Ctrl+C to stop tailing (app will keep running)"
+	@AltTab/build/Build/Products/Debug/AltTab.app/Contents/MacOS/AltTab > /tmp/alttab-debug.log 2>&1 &
+	@echo "AltTab started (PID: $$!). Logs: /tmp/alttab-debug.log"
+	@sleep 1
+	@tail -f /tmp/alttab-debug.log
+
+logs: ##@Debug Show debug logs
+	@tail -f /tmp/alttab-debug.log
+
+clean: ##@App Clean build artifacts
+	./build.sh clean
+
+icon: ##@App Regenerate icon PNGs from icon_base.svg (needs rsvg-convert; Contents.json is checked in)
+	@command -v rsvg-convert >/dev/null || { echo "rsvg-convert not found (brew install librsvg); the checked-in PNGs are unchanged."; exit 1; }
+	@echo "Generating macOS app icon..."
+	@ICONDIR=AltTab/AltTab/Assets.xcassets/AppIcon.appiconset; \
+	for size in 16 32 64 128 256 512 1024; do \
+		rsvg-convert -w $$size -h $$size icon_base.svg -o $$ICONDIR/icon_$${size}x$${size}.png; \
+		echo "  Generated $${size}x$${size}"; \
+	done
+	@echo "App icon generated."
+
+reset-perms: ##@Debug Deep clean TCC cache and build artifacts
+	@echo "Killing AltTab..."
+	@pkill -9 AltTab 2>/dev/null || true
+	@sleep 0.5
+	@echo "Resetting TCC permissions..."
+	tccutil reset ScreenCapture com.alttab.app 2>/dev/null || echo "  (not in TCC database yet)"
+	tccutil reset Accessibility com.alttab.app 2>/dev/null || echo "  (not in TCC database yet)"
+	@sleep 1
+	@echo "Cleaning build directory..."
+	@rm -rf AltTab/build
+	@echo "Done. Run 'make run-debug' next."
+
+reset-perms-deep: ##@Debug Deep clean TCC cache and build artifacts
+	@echo "Killing AltTab..."
+	@pkill -9 AltTab 2>/dev/null || true
+	@sleep 0.5
+	@echo "Resetting TCC permissions..."
+	@tccutil reset ScreenCapture com.alttab.app 2>/dev/null || echo "  (not in TCC database yet)"
+	@tccutil reset Accessibility com.alttab.app 2>/dev/null || echo "  (not in TCC database yet)"
+	@echo "Clearing TCC ad-hoc signature cache..."
+	@rm -rf ~/Library/Application\ Support/com.apple.TCC/AdhocSignatureCache/* 2>/dev/null || true
+	@echo "Restarting TCC daemon..."
+	@sudo killall -9 tccd 2>/dev/null || true
+	@sleep 1
+	@echo "Cleaning build directory..."
+	@rm -rf AltTab/build
+	@rm -rf ~/Library/Developer/Xcode/DerivedData/AltTab-* 2>/dev/null || true
+	@echo "Done. Run 'make run-debug' next."

@@ -15,24 +15,34 @@
 
 import Cocoa
 
+/// One cell of the switcher strip: thumbnail (or app icon), title, app name, selection and hover state.
+/// Built once per `show()`; there is no reuse.
 final class ThumbnailView: NSView {
 
+    /// Called on mouse down anywhere in the cell. Set by `SwitcherPanel`.
     var onClicked: (() -> Void)?
 
+    /// Whether this cell is the highlighted one; setting it restyles the cell.
     var isSelected: Bool = false {
         didSet { updateAppearance() }
     }
 
     private let imageView: NSImageView
+    private let appIconBadge: NSImageView
     private let titleLabel: NSTextField
     private let appLabel: NSTextField
     private let selectionBorder: NSView
     private let thumbnailHeight: CGFloat
 
+    /// - Parameters:
+    ///   - windowInfo: Window to show; its thumbnail is used if present, else the app icon.
+    ///   - width: Cell width in points.
+    ///   - height: Cell height in points; 50 points are reserved for the labels.
     init(windowInfo: WindowInfo, width: CGFloat, height: CGFloat) {
         self.thumbnailHeight = height - 50 // Reserve space for labels
 
         imageView = NSImageView()
+        appIconBadge = NSImageView()
         titleLabel = NSTextField(labelWithString: "")
         appLabel = NSTextField(labelWithString: "")
         selectionBorder = NSView()
@@ -49,6 +59,7 @@ final class ThumbnailView: NSView {
 
     // MARK: - Setup
 
+    // swiftlint:disable:next function_body_length
     private func setupViews(width: CGFloat, height: CGFloat) {
         wantsLayer = true
 
@@ -68,6 +79,17 @@ final class ThumbnailView: NSView {
         imageView.layer?.masksToBounds = true
         imageView.translatesAutoresizingMaskIntoConstraints = false
         addSubview(imageView)
+
+        // App icon badge (overlaid on thumbnail)
+        appIconBadge.imageScaling = .scaleProportionallyUpOrDown
+        appIconBadge.wantsLayer = true
+        appIconBadge.layer?.cornerRadius = 4
+        appIconBadge.layer?.masksToBounds = true
+        appIconBadge.layer?.borderWidth = 1.5
+        appIconBadge.layer?.borderColor = NSColor.black.withAlphaComponent(0.3).cgColor
+        appIconBadge.translatesAutoresizingMaskIntoConstraints = false
+        appIconBadge.isHidden = true // Hidden by default, shown when thumbnail exists
+        addSubview(appIconBadge)
 
         // Window title
         titleLabel.font = NSFont.systemFont(ofSize: 11, weight: .medium)
@@ -101,6 +123,12 @@ final class ThumbnailView: NSView {
             imageView.widthAnchor.constraint(equalToConstant: width - 16),
             imageView.heightAnchor.constraint(equalToConstant: thumbnailHeight),
 
+            // App icon badge in bottom-right corner of thumbnail
+            appIconBadge.trailingAnchor.constraint(equalTo: imageView.trailingAnchor, constant: -6),
+            appIconBadge.bottomAnchor.constraint(equalTo: imageView.bottomAnchor, constant: -6),
+            appIconBadge.widthAnchor.constraint(equalToConstant: 32),
+            appIconBadge.heightAnchor.constraint(equalToConstant: 32),
+
             // Title below image
             titleLabel.topAnchor.constraint(equalTo: imageView.bottomAnchor, constant: 4),
             titleLabel.leadingAnchor.constraint(equalTo: leadingAnchor, constant: 4),
@@ -113,20 +141,25 @@ final class ThumbnailView: NSView {
 
             // Fixed size
             widthAnchor.constraint(equalToConstant: width),
-            heightAnchor.constraint(equalToConstant: height),
+            heightAnchor.constraint(equalToConstant: height)
         ])
     }
 
+    // The thumbnail case also shows the app icon as a badge so windows of one app stay recognisable.
     private func configure(with windowInfo: WindowInfo) {
         titleLabel.stringValue = windowInfo.windowTitle.isEmpty ? windowInfo.ownerName : windowInfo.windowTitle
         appLabel.stringValue = windowInfo.ownerName
 
         if let thumbnail = windowInfo.thumbnail {
+            // Show thumbnail with app icon badge
             imageView.image = thumbnail
+            imageView.alphaValue = 1.0
+            appIconBadge.image = windowInfo.appIcon
+            appIconBadge.isHidden = false
         } else {
-            // Fallback: app icon
-            let icon = windowInfo.appIcon
-            imageView.image = icon
+            // Fallback: app icon only (no badge)
+            imageView.image = windowInfo.appIcon
+            appIconBadge.isHidden = true
             if windowInfo.isMinimized {
                 imageView.alphaValue = 0.7
             }
@@ -145,10 +178,13 @@ final class ThumbnailView: NSView {
 
     // MARK: - Mouse
 
+    /// Reports the click. A plain mouseDown (not mouseUp) so the panel reacts as soon as the button goes down.
     override func mouseDown(with event: NSEvent) {
         onClicked?()
     }
 
+    /// Keeps one tracking area covering the whole cell (bounds change when the panel is resized);
+    /// `.activeAlways` because the panel is never the active window.
     override func updateTrackingAreas() {
         super.updateTrackingAreas()
         trackingAreas.forEach { removeTrackingArea($0) }
@@ -160,6 +196,7 @@ final class ThumbnailView: NSView {
         ))
     }
 
+    /// Hover only tints the background; it does not move the selection.
     override func mouseEntered(with event: NSEvent) {
         if !isSelected {
             layer?.backgroundColor = NSColor.white.withAlphaComponent(0.05).cgColor
