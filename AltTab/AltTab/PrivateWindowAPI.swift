@@ -136,6 +136,9 @@ final class SpacesProbe {
     private typealias MainConnectionID = @convention(c) () -> UInt32
     private typealias CopyManagedDisplaySpaces = @convention(c) (UInt32) -> Unmanaged<CFArray>?
     private typealias CopySpacesForWindows = @convention(c) (UInt32, Int32, CFArray) -> Unmanaged<CFArray>?
+    private typealias GetActiveSpace = @convention(c) (UInt32) -> UInt64
+    private typealias SpaceSetFrontPSN = @convention(c) (UInt32, UInt64, ProcessSerialNumber) -> Int32
+    private typealias GetProcessForPID = @convention(c) (pid_t, UnsafeMutablePointer<ProcessSerialNumber>) -> OSStatus
 
     /// `CGSSpaceMask.all`: every Space that holds the window.
     private static let allSpacesMask: Int32 = 7
@@ -143,12 +146,19 @@ final class SpacesProbe {
     private let connection: UInt32
     private let copyDisplaySpaces: CopyManagedDisplaySpaces
     private let copySpacesForWindows: CopySpacesForWindows
+    private let getActiveSpace: GetActiveSpace?
+    private let spaceSetFrontPSN: SpaceSetFrontPSN?
+    private let getProcess: GetProcessForPID?
 
     private init(connection: UInt32, copyDisplaySpaces: @escaping CopyManagedDisplaySpaces,
-                 copySpacesForWindows: @escaping CopySpacesForWindows) {
+                 copySpacesForWindows: @escaping CopySpacesForWindows, getActiveSpace: GetActiveSpace?,
+                 spaceSetFrontPSN: SpaceSetFrontPSN?, getProcess: GetProcessForPID?) {
         self.connection = connection
         self.copyDisplaySpaces = copyDisplaySpaces
         self.copySpacesForWindows = copySpacesForWindows
+        self.getActiveSpace = getActiveSpace
+        self.spaceSetFrontPSN = spaceSetFrontPSN
+        self.getProcess = getProcess
     }
 
     /// nil when a symbol is missing.
@@ -160,7 +170,50 @@ final class SpacesProbe {
         let connection = unsafeBitCast(main, to: MainConnectionID.self)()
         return SpacesProbe(connection: connection,
                            copyDisplaySpaces: unsafeBitCast(display, to: CopyManagedDisplaySpaces.self),
-                           copySpacesForWindows: unsafeBitCast(forWindows, to: CopySpacesForWindows.self))
+                           copySpacesForWindows: unsafeBitCast(forWindows, to: CopySpacesForWindows.self),
+                           getActiveSpace: dlsym(rtldDefault, "CGSGetActiveSpace")
+                               .map { unsafeBitCast($0, to: GetActiveSpace.self) },
+                           spaceSetFrontPSN: dlsym(rtldDefault, "SLSSpaceSetFrontPSN")
+                               .map { unsafeBitCast($0, to: SpaceSetFrontPSN.self) },
+                           getProcess: dlsym(rtldDefault, "GetProcessForPID")
+                               .map { unsafeBitCast($0, to: GetProcessForPID.self) })
+    }
+
+    /// One display: its identifier, the Space it shows, and all its Spaces.
+    struct DisplaySpaces: Equatable {
+        let display: String
+        let current: UInt64
+        let spaces: [UInt64]
+    }
+
+    /// Every display with its current Space and its Spaces (07-11: two displays, the target may be on either).
+    func displays() -> [DisplaySpaces] {
+        guard let displays = copyDisplaySpaces(connection)?.takeRetainedValue() as? [NSDictionary] else { return [] }
+        return Self.displays(in: displays)
+    }
+
+    /// Parses `CGSCopyManagedDisplaySpaces` output. Pure (tests).
+    static func displays(in raw: [NSDictionary]) -> [DisplaySpaces] {
+        raw.compactMap { display in
+            guard let current = (display["Current Space"] as? NSDictionary)?["id64"] as? UInt64 else { return nil }
+            let spaces = (display["Spaces"] as? [NSDictionary] ?? []).compactMap { $0["id64"] as? UInt64 }
+            return DisplaySpaces(display: display["Display Identifier"] as? String ?? "?", current: current,
+                                 spaces: spaces)
+        }
+    }
+
+    /// The active Space (the one with keyboard focus); nil when the SPI is missing.
+    func activeSpace() -> UInt64? {
+        getActiveSpace.map { $0(connection) }
+    }
+
+    /// Makes `pid` the front process remembered by Space `space` only (upstream `restoreOriginSpaceFront`, #4507).
+    /// Returns the CGError, or nil when unavailable.
+    func setFrontProcess(_ pid: pid_t, ofSpace space: UInt64) -> Int32? {
+        guard let setFront = spaceSetFrontPSN, let getProcess = getProcess else { return nil }
+        var psn = ProcessSerialNumber()
+        guard getProcess(pid, &psn) == noErr else { return nil }
+        return setFront(connection, space, psn)
     }
 
     /// The Space shown on each display ("Current Space" of every managed display).

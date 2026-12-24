@@ -287,6 +287,19 @@ switch supersedes a pending one.
 6. **Outcomes:** `switched`, `appOnly`, `unverified`, `superseded`, `failed(reason)`. Recency records only `switched`.
 7. **Public path** (SkyLight unavailable): raise, activate, raise, then verify.
 
+07-11 additions:
+- **Cross-Space early round.** If the target was off screen and no Space move has started by 300 ms (window still
+  off screen, visible Spaces unchanged), the next round goes at once instead of after 1.5 s. The last allowed round
+  waits the full deadline.
+- **Re-press joins.** A re-press for the window already in flight joins that request: its completion gets the same
+  outcome, and it adds one round (at most 4 rounds in total). A request for another window still supersedes.
+- **Upstream origin-Space repair.** For a known cross-Space target whose origin front app is a different app,
+  `SLSSpaceSetFrontPSN(origin Space, origin front app)` runs after each round (`Window.swift` 592–597).
+- **Panel timing.** The switcher panel is ordered out after the front request (`onFronted`), as upstream does.
+- **Diagnostics.** Every round logs the active Space, each display's current Space and its Spaces, the display that
+  holds the target's Space, the mouse location and the time since the last input. Misses log the same after the
+  attempt.
+
 ## 10. Invariants (each has an event-sequence test)
 
 | # | Invariant |

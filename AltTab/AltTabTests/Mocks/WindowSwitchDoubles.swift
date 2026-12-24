@@ -68,14 +68,23 @@ final class RecordingWindowControl: WindowControlling {
         defer { samples += 1 }
         return observation(samples, log, windowID, pid)
     }
+    var active: UInt64?
+    func activeSpace() -> UInt64? { active }
+    func restoreFront(_ pid: pid_t, ofSpace space: UInt64) -> Int32? {
+        log.append("restoreFront \(pid) space \(space)")
+        return 0
+    }
+    func inputContext(windowID: CGWindowID) -> String { "ctx" }
 }
 
 /// Stub switch for switcher tests: records targets, returns a scripted outcome.
 final class MockWindowSwitcher: WindowSwitching {
     var outcome: SwitchOutcome = .switched
     private(set) var switched: [CGWindowID] = []
-    func switchTo(_ window: WindowInfo, completion: @escaping (SwitchOutcome) -> Void) {
+    func switchTo(_ window: WindowInfo, onFronted: @escaping () -> Void,
+                  completion: @escaping (SwitchOutcome) -> Void) {
         switched.append(window.windowID)
+        onFronted()
         completion(outcome)
     }
 }

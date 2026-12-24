@@ -173,7 +173,7 @@ final class WindowSwitcherTests: XCTestCase {
         XCTAssertEqual(switcher.switchNow(window(.elsewhere, element: element)), .switched)
         XCTAssertEqual(focusCount, 2)
         XCTAssertFalse(writes.contains("activate 10"), "never the app's default window")
-        XCTAssertTrue(logged[0].contains("missed after 1500ms") && logged[0].contains("round 2"), logged[0])
+        XCTAssertTrue(logged[0].contains("no Space move by 300ms") && logged[0].contains("round 2"), logged[0])
     }
 
     func testNeverShown_afterTwoRounds_unverifiedOrAppOnly_neverSwitched() {
@@ -210,7 +210,7 @@ final class WindowSwitcherTests: XCTestCase {
     func testVerify_pollsUntilTheDeadline() {
         control.observation = { [unowned self] _, _, _, _ in self.observation(front: 99, focused: nil, onScreen: false) }
         _ = switcher.switchNow(window(.elsewhere, element: element))
-        XCTAssertEqual(slept.reduce(0, +), 3.0, accuracy: 0.11, "two rounds of 1.5 s at 100 ms samples")
+        XCTAssertEqual(slept.reduce(0, +), 1.8, accuracy: 0.11, "round 1 gives up at 300 ms, round 2 waits 1.5 s")
     }
 
     // MARK: AX-less windows (Steam/CEF): app-level fallback
@@ -256,7 +256,7 @@ final class WindowSwitcherTests: XCTestCase {
         let queue = ManualExecutor(), main = ManualExecutor()
         let async = make(queue: queue.executor, main: main.executor)
         var outcomes: [SwitchOutcome] = []
-        async.switchTo(window(.onCurrentSpace, element: element)) { outcomes.append($0) }
+        async.switchTo(window(.onCurrentSpace, element: element), onFronted: {}) { outcomes.append($0) }
         XCTAssertTrue(writes.isEmpty, "nothing on the caller's thread")
         queue.runAll()
         XCTAssertTrue(outcomes.isEmpty)
@@ -264,15 +264,133 @@ final class WindowSwitcherTests: XCTestCase {
         XCTAssertEqual(outcomes, [.switched])
     }
 
-    func testNewerSwitch_supersedesAPendingOne() {
+    func testNewerSwitchToAnotherWindow_supersedesAPendingOne() {
         let queue = ManualExecutor()
         let async = make(queue: queue.executor)
+        control.tag(TreeFacts.element(4), "W4", id: 4)
         var outcomes: [SwitchOutcome] = []
-        async.switchTo(window(.onCurrentSpace, element: element)) { outcomes.append($0) }
-        async.switchTo(window(.onCurrentSpace, element: element)) { outcomes.append($0) }
+        async.switchTo(window(.onCurrentSpace, element: element), onFronted: {}) { outcomes.append($0) }
+        async.switchTo(window(.onCurrentSpace, element: TreeFacts.element(4), id: 4), onFronted: {}) {
+            outcomes.append($0)
+        }
         queue.runAll()
         XCTAssertEqual(outcomes, [.superseded, .switched], "the older request stops before touching anything")
-        XCTAssertEqual(focusCount, 1)
+        XCTAssertEqual(writes, ["focus 4", "raise W4"])
+    }
+
+    // MARK: 07-11 cross-Space same-app (Chrome 6476 on Space 6, visible [7, 572])
+
+    /// The logged failure: after round 1 Chrome is front with 6476 focused, but Space 6 never shows.
+    private func scriptSpaceMovesOnlyAfter(focuses needed: Int) {
+        control.observation = { [unowned self] _, log, wid, pid in
+            let focuses = log.filter { $0.hasPrefix("focus") }.count
+            if focuses >= needed {
+                return self.observation(front: pid, focused: wid, onScreen: true, windowSpaces: [6], visible: [6, 572])
+            }
+            return self.observation(front: focuses > 0 ? pid : 20, focused: focuses > 0 ? wid : 12_261,
+                                    onScreen: false, windowSpaces: [6], visible: [7, 572])
+        }
+    }
+
+    func testCrossSpace_noSpaceMoveStarted_secondRoundGoesEarly() {
+        scriptSpaceMovesOnlyAfter(focuses: 2)
+        XCTAssertEqual(switcher.switchNow(window(.elsewhere, element: element)), .switched)
+        XCTAssertEqual(focusCount, 2)
+        let waitedBeforeRound2 = slept.reduce(0, +)
+        XCTAssertLessThan(waitedBeforeRound2, 0.5, "round 2 at ~300 ms, not after 1.5 s (waited \(waitedBeforeRound2))")
+        XCTAssertTrue(logged[0].contains("no Space move by 300ms"), logged[0])
+    }
+
+    func testCrossSpace_spaceMoveStarted_noSecondRound() {
+        // A normal cross-Space switch: the visible Spaces change at once, the window shows ~500 ms later.
+        control.observation = { [unowned self] sample, log, wid, pid in
+            guard log.contains("focus 3") else {
+                return self.observation(front: 20, focused: nil, onScreen: false, windowSpaces: [6], visible: [7, 572])
+            }
+            return self.observation(front: pid, focused: wid, onScreen: sample >= 6, windowSpaces: [6],
+                                    visible: [6, 572])
+        }
+        XCTAssertEqual(switcher.switchNow(window(.elsewhere, element: element)), .switched)
+        XCTAssertEqual(focusCount, 1, "an animation in progress is waited for, not interrupted")
+    }
+
+    func testCrossSpace_neverMoves_givesUpAfterTwoRounds() {
+        scriptSpaceMovesOnlyAfter(focuses: 99)
+        XCTAssertEqual(switcher.switchNow(window(.elsewhere, element: element)), .appOnly)
+        XCTAssertEqual(focusCount, 2)
+    }
+
+    func testRePressOfTheSameWindow_joinsAsAnExtraRound_bothCompletionsGetTheOutcome() {
+        // The founder's "two shortcuts < 1.5 s apart to the same app".
+        let queue = ManualExecutor()
+        let async = make(queue: queue.executor)
+        scriptSpaceMovesOnlyAfter(focuses: 3)
+        var outcomes: [SwitchOutcome] = []
+        var fronted = 0
+        async.switchTo(window(.elsewhere, element: element), onFronted: { fronted += 1 }) { outcomes.append($0) }
+        async.switchTo(window(.elsewhere, element: element), onFronted: { fronted += 1 }) { outcomes.append($0) }
+        XCTAssertEqual(queue.pending.count, 1, "joined, not queued as a new switch")
+        queue.runAll()
+        XCTAssertEqual(outcomes, [.switched, .switched], "no silent loss of the committed switch")
+        XCTAssertEqual(focusCount, 3, "the re-press bought one extra round")
+        XCTAssertEqual(fronted, 2, "each press dismisses its panel")
+        XCTAssertTrue(logged.contains { $0.contains("joins request") })
+    }
+
+    func testOriginSpaceRepair_onlyForKnownCrossSpaceWithAnotherFrontApp() {
+        control.active = 7
+        control.observation = { [unowned self] _, log, wid, pid in
+            log.contains("focus 3") ? self.observation(front: pid, focused: wid, onScreen: true, windowSpaces: [6],
+                                                       visible: [6])
+                : self.observation(front: 20, focused: nil, onScreen: false, windowSpaces: [6], visible: [7])
+        }
+        _ = switcher.switchNow(window(.elsewhere, element: element))
+        XCTAssertEqual(writes, ["focus 3", "raise W3", "restoreFront 20 space 7"])
+
+        control = RecordingWindowControl()
+        control.tag(element, "W3", id: 3)
+        control.active = 7
+        control.observation = { [unowned self] _, _, wid, pid in
+            self.observation(front: pid, focused: wid, onScreen: true, windowSpaces: [6], visible: [6])
+        }
+        switcher = make()
+        _ = switcher.switchNow(window(.elsewhere, element: element))
+        XCTAssertFalse(writes.contains { $0.hasPrefix("restoreFront") }, "same app in front: nothing to repair")
+    }
+
+    func testOriginSpaceRepair_skippedWhenTheTargetSpaceIsUnknown() {
+        control.active = 7
+        control.observation = { [unowned self] _, log, wid, pid in
+            self.observation(front: log.isEmpty ? 20 : pid, focused: wid, onScreen: true)
+        }
+        _ = switcher.switchNow(window(.elsewhere, element: element))
+        XCTAssertFalse(writes.contains { $0.hasPrefix("restoreFront") }, "unknown Space must not touch the current one")
+    }
+
+    func testOnFronted_runsOnceAfterTheFrontRequest_orAtTheEnd() {
+        var calls: [String] = []
+        _ = switcher.switchNow(window(.elsewhere, element: element)) { calls.append("fronted after \(self.writes)") }
+        XCTAssertEqual(calls, ["fronted after [\"focus 3\"]"])
+        control.running = []
+        var late = 0
+        _ = switcher.switchNow(window(.elsewhere, element: element)) { late += 1 }
+        XCTAssertEqual(late, 1, "a switch that fails before fronting still dismisses the panel")
+    }
+
+    func testDescribeInput_perDisplaySpacesAndTargetDisplay() {
+        let displays = [SpacesProbe.DisplaySpaces(display: "A", current: 7, spaces: [6, 7]),
+                        SpacesProbe.DisplaySpaces(display: "B", current: 572, spaces: [572])]
+        let line = SystemWindowControl.describeInput(idle: 0.25, mouse: CGPoint(x: 100, y: 200), active: 572,
+                                                     displays: displays, targetSpaces: [6])
+        XCTAssertEqual(line, "idle=0.250s mouse=(100,200) active=572 display0 current=7 of [6, 7] "
+                       + "display1 current=572 of [572] target spaces=[6] on display0")
+    }
+
+    func testDisplays_parse() {
+        let raw: [NSDictionary] = [["Display Identifier": "A", "Current Space": ["id64": UInt64(7)],
+                                    "Spaces": [["id64": UInt64(6)], ["id64": UInt64(7)]]],
+                                   ["Display Identifier": "B"]]
+        XCTAssertEqual(SpacesProbe.displays(in: raw), [SpacesProbe.DisplaySpaces(display: "A", current: 7, spaces: [6, 7])])
     }
 
     func testLog_hasTimestampsLiveStateObservationsAndOutcome() {
@@ -280,8 +398,8 @@ final class WindowSwitcherTests: XCTestCase {
         let line = logged[0]
         XCTAssertTrue(line.hasPrefix("switch 3 TestApp pid 10 placement=elsewhere confirmed: +0ms axPid=10 hidden=false "
                                      + "minimized=false; +0ms before: front=99"), line)
-        XCTAssertTrue(line.contains("round 1 skylight setFront=0 makeKey=[0, 0]; +0ms raise=true; +0ms landed: front=10 "
-                                    + "focused=3"), line)
+        XCTAssertTrue(line.contains("round 1 skylight setFront=0 makeKey=[0, 0]; input: ctx; +0ms raise=true; "
+                                    + "+0ms landed: front=10 focused=3"), line)
         XCTAssertTrue(line.hasSuffix("-> switched"), line)
     }
 

@@ -108,12 +108,16 @@ final class SwitcherViewModel {
             return
         }
         let window = windows[selectedIndex]
-        cancel()
+        // Like upstream, the panel goes away once the target has been fronted, not before (onFronted).
+        thumbnailCapture.cancelCapture()
+        isActive = false
+        windows = []
+        selectedIndex = 0
         // Recency records the switch only once the window was verified on screen (07-09).
         let store = self.store
-        switcher.switchTo(window) { outcome in
+        switcher.switchTo(window, onFronted: { [weak self] in self?.onUpdate?() }, completion: { outcome in
             if outcome == .switched { store.send(.switchConfirmed(window.windowID)) }
-        }
+        })
     }
 
     /// Ends the current session.

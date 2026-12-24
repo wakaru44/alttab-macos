@@ -102,6 +102,38 @@ final class SystemWindowControl: WindowControlling {
                                  windowSpaces: spaces?.spaces(of: windowID) ?? [])
     }
 
+    func activeSpace() -> UInt64? {
+        spaces?.activeSpace()
+    }
+
+    func restoreFront(_ pid: pid_t, ofSpace space: UInt64) -> Int32? {
+        spaces?.setFrontProcess(pid, ofSpace: space)
+    }
+
+    func inputContext(windowID: CGWindowID) -> String {
+        let idle = CGEventSource.secondsSinceLastEventType(.combinedSessionState, eventType: Self.anyInputEvent)
+        let mouse = NSEvent.mouseLocation
+        let displays = spaces?.displays() ?? []
+        let targetSpaces = spaces?.spaces(of: windowID) ?? []
+        return Self.describeInput(idle: idle, mouse: mouse, active: spaces?.activeSpace(), displays: displays,
+                                  targetSpaces: targetSpaces)
+    }
+
+    /// `kCGAnyInputEventType` (~0): any user input.
+    private static let anyInputEvent = CGEventType(rawValue: UInt32.max) ?? .null
+
+    /// The diagnostics line. Pure (tests).
+    static func describeInput(idle: TimeInterval, mouse: CGPoint, active: UInt64?,
+                              displays: [SpacesProbe.DisplaySpaces], targetSpaces: [UInt64]) -> String {
+        let perDisplay = displays.enumerated().map { index, display in
+            "display\(index) current=\(display.current) of \(display.spaces)"
+        }
+        let targetDisplay = displays.firstIndex { !Set($0.spaces).isDisjoint(with: targetSpaces) }
+        return String(format: "idle=%.3fs mouse=(%.0f,%.0f) ", idle, mouse.x, mouse.y)
+            + "active=\(active.map(String.init) ?? "?") \(perDisplay.joined(separator: " ")) "
+            + "target spaces=\(targetSpaces) on display\(targetDisplay.map(String.init) ?? "?")"
+    }
+
     /// Whether a normal window of another app, above the target in the on-screen list (front to back), covers
     /// more than half of it. Pure (tests).
     static func isCovered(_ windowID: CGWindowID, frontToBack: [CGWindowFact]) -> Bool {

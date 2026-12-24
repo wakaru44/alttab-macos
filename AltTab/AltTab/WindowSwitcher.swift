@@ -1,102 +1,6 @@
 import Cocoa
 import ApplicationServices
 
-// MARK: - Outcome
-
-/// What a switch achieved, as observed afterwards (07-09: never assumed from a submitted request).
-/// The store records focus only for `.switched`.
-enum SwitchOutcome: Equatable {
-    /// The exact window was seen focused by its app, front, on screen, with its Space visible.
-    case switched
-    /// The app came forward but the exact window was not observed in front (or only app-level actions ran).
-    case appOnly
-    /// The requests ran but neither the window nor its app was observed in front within the deadline.
-    case unverified
-    /// A newer switch started before this one finished; it stopped without touching recency.
-    case superseded
-    /// Nothing could be attempted.
-    case failed(SwitchFailure)
-}
-
-enum SwitchFailure: Equatable {
-    case appGone
-    case unminimizeRefused
-    case activationRefused
-}
-
-/// Result of the SkyLight step.
-enum FocusAttempt: Equatable {
-    /// Symbols missing or the process has no PSN: the public path runs instead.
-    case unavailable
-    /// The SkyLight sequence ran; `detail` holds its raw result codes (they do not gate the switch).
-    case ran(detail: String)
-}
-
-/// One sample of where focus and presentation are after a switch request.
-struct SwitchObservation: Equatable {
-    var frontPID: pid_t?
-    var focusedWindow: CGWindowID?
-    var mainWindow: CGWindowID?
-    /// The window server shows the window on screen.
-    var onScreen: Bool
-    /// Another app's normal window covers most of it.
-    var covered: Bool
-    var visibleSpaces: [UInt64] = []
-    var windowSpaces: [UInt64] = []
-
-    /// nil when the window's Spaces are unknown.
-    var spaceVisible: Bool? {
-        windowSpaces.isEmpty ? nil : !Set(windowSpaces).isDisjoint(with: visibleSpaces)
-    }
-
-    /// Exact window focused by the right app, on screen, its Space (when known) visible.
-    func landed(_ windowID: CGWindowID, pid: pid_t) -> Bool {
-        frontPID == pid && focusedWindow == windowID && onScreen && spaceVisible != false
-    }
-
-    var summary: String {
-        "front=\(frontPID.map(String.init) ?? "nil") focused=\(focusedWindow.map(String.init) ?? "nil") "
-            + "main=\(mainWindow.map(String.init) ?? "nil") onScreen=\(onScreen) covered=\(covered) "
-            + "spaces=\(windowSpaces) visible=\(visibleSpaces)"
-    }
-}
-
-// MARK: - Seams
-
-/// The system side of a switch: app control, AX reads and writes, SkyLight, observation. Every call may block
-/// (AX timeout, IPC): the switch calls it on its own serial queue, never on main.
-protocol WindowControlling: AnyObject {
-    func isRunning(_ pid: pid_t) -> Bool
-    /// Live Cmd-H state (never the cached placement).
-    func isAppHidden(_ pid: pid_t) -> Bool
-    @discardableResult func unhide(_ pid: pid_t) -> Bool
-    /// Public activation; used only when SkyLight is unavailable.
-    func activate(_ pid: pid_t) -> Bool
-    /// App-level fallback for windows without an AX element (e.g. Steam/CEF): reopen the app like a Dock click
-    /// (restores a minimized window), else activate all its windows. Returns whether a request was made.
-    func reopen(_ pid: pid_t) -> Bool
-    /// Reacquires the window's AX element: AXWindows, then focused/main window, then remote-token discovery.
-    func acquireElement(for windowID: CGWindowID, pid: pid_t) -> AXUIElement?
-    /// The element's current CGWindowID; nil when the element is stale.
-    func windowID(of element: AXUIElement) -> CGWindowID?
-    /// The PID AX reports for the element (can differ from the CG owner, e.g. helper processes).
-    func elementPID(_ element: AXUIElement) -> pid_t?
-    /// Live `kAXMinimized`.
-    func isMinimized(_ element: AXUIElement) -> Bool
-    func unminimize(_ element: AXUIElement) -> Bool
-    /// SkyLight: front exactly this window by ID and make it key (switches Space, fullscreen included).
-    func focusWindow(_ windowID: CGWindowID, pid: pid_t) -> FocusAttempt
-    /// `kAXRaiseAction` only.
-    @discardableResult func raise(_ element: AXUIElement) -> Bool
-    /// Samples focus, presentation and Spaces for the window.
-    func observe(_ windowID: CGWindowID, pid: pid_t) -> SwitchObservation
-}
-
-/// Switches to one window. Asynchronous: the outcome is delivered on main once observed.
-protocol WindowSwitching: AnyObject {
-    func switchTo(_ window: WindowInfo, completion: @escaping (SwitchOutcome) -> Void)
-}
-
 // MARK: - Switch
 
 /// One switch for every placement, in alt-tab-macos order (`Window.focus` / `applyFocus`, local upstream copy in
@@ -122,6 +26,11 @@ final class WindowSwitcher: WindowSwitching {
         var restoreDeadline: TimeInterval = 1.0
         /// Shorter verification for a window without an AX element before the app-level fallback.
         var elementlessDeadline: TimeInterval = 0.6
+        /// Cross-Space target: if no Space move has started by then, the next round goes now, not after the
+        /// full deadline (07-11: a round 1.5 s later never moved the Space; a fresh request ~0.5 s later did).
+        var earlyRetry: TimeInterval = 0.3
+        /// Ceiling on rounds per switch, re-presses included.
+        var maxRounds = 4
     }
 
     private let control: WindowControlling
@@ -133,8 +42,9 @@ final class WindowSwitcher: WindowSwitching {
     private let now: () -> Date
     private let onAppFallback: (pid_t) -> Void
 
-    private var generation = 0
-    private let generationLock = NSLock()
+    private let requests = SwitchRequests()
+    /// The current switch's `onFronted`, called once (switch queue only).
+    private var frontedHook: (() -> Void)?
 
     /// - Parameters:
     ///   - control: System side (SkyLight, AX, app control, observation).
@@ -161,20 +71,37 @@ final class WindowSwitcher: WindowSwitching {
         self.onAppFallback = onAppFallback
     }
 
-    func switchTo(_ window: WindowInfo, completion: @escaping (SwitchOutcome) -> Void) {
-        let ticket = nextGeneration()
+    /// A request for the window already in flight is a retry of it, not a new switch: it joins (its completion gets
+    /// the same outcome) and asks for an immediate extra round. Any other request supersedes the one in flight.
+    func switchTo(_ window: WindowInfo, onFronted: @escaping () -> Void,
+                  completion: @escaping (SwitchOutcome) -> Void) {
+        if let ticket = requests.join(window.windowID, completion: completion) {
+            log("switch \(window.windowID) re-pressed while in flight: joins request \(ticket) as a retry")
+            main(onFronted)
+            return
+        }
+        let ticket = requests.begin(window.windowID, completion: completion)
         let main = self.main
         queue { [self] in
-            let outcome = switchNow(window, generation: ticket)
-            main { completion(outcome) }
+            let outcome = switchNow(window, generation: ticket) { main(onFronted) }
+            let completions = requests.finish(ticket)
+            main { completions.forEach { $0(outcome) } }
         }
     }
 
-    /// The whole switch, synchronously (on the switch queue; tests call it directly).
-    func switchNow(_ window: WindowInfo, generation ticket: Int? = nil) -> SwitchOutcome {
-        let ticket = ticket ?? currentGeneration()
+    /// The whole switch, synchronously (on the switch queue; tests call it directly). `onFronted` runs once, right
+    /// after the first front request, or at the end when nothing was fronted.
+    func switchNow(_ window: WindowInfo, generation ticket: Int? = nil, onFronted: @escaping () -> Void = {})
+        -> SwitchOutcome {
+        let ticket = ticket ?? requests.current
         var trace = Trace(start: now(), now: now)
+        frontedHook = onFronted
         let outcome = perform(window, ticket: ticket, trace: &trace)
+        fronted()
+        // A miss: per-display Spaces after the attempt, to compare with the round lines (07-11).
+        if outcome == .appOnly || outcome == .unverified {
+            trace.add("after: \(control.inputContext(windowID: window.windowID))")
+        }
         let membership = window.axElement == nil ? "candidate" : "confirmed"
         log("switch \(window.windowID) \(window.ownerName) pid \(window.ownerPID) placement=\(window.placement) "
             + "\(membership): \(trace.text) -> \(outcome)")
@@ -220,48 +147,75 @@ final class WindowSwitcher: WindowSwitching {
             trace.add("unminimized=\(restored)")
             target = currentID(of: element, fallback: target, trace: &trace)
         }
-        trace.add("before: \(control.observe(target, pid: pid).summary)")
+        let before = control.observe(target, pid: pid)
+        trace.add("before: \(before.summary)")
 
         // 3 + 4. Exact window, then verify.
         guard let element = element else {
             return elementless(target, pid: pid, ticket: ticket, trace: &trace)
         }
-        return focusAndVerify(target, pid: pid, element: element, ticket: ticket, trace: &trace)
+        return focusAndVerify((target, pid), element: element, before: before, ticket: ticket, trace: &trace)
     }
 
-    /// SkyLight + raise, verified; one more SkyLight round when the window never showed.
-    private func focusAndVerify(_ target: CGWindowID, pid: pid_t, element: AXUIElement, ticket: Int,
+    /// SkyLight + raise, verified. A cross-Space target whose Space has not started to move after `earlyRetry` gets
+    /// its next round at once; a re-press adds a round; rounds are capped by `maxRounds`.
+    private func focusAndVerify(_ goal: Goal, element: AXUIElement, before: SwitchObservation, ticket: Int,
                                 trace: inout Trace) -> SwitchOutcome {
+        let (target, pid) = (goal.id, goal.pid)
         var current = element
-        for round in 1...2 {
+        var allowed = 2
+        var round = 0
+        var last = before
+        let origin = OriginSpace(space: control.activeSpace(), frontPID: before.frontPID, target: before)
+        while round < allowed {
+            round += 1
             guard isCurrent(ticket) else { return .superseded }
-            guard case .ran(let detail) = control.focusWindow(target, pid: pid) else {
+            let attempt = control.focusWindow(target, pid: pid)
+            fronted()
+            guard case .ran(let detail) = attempt else {
                 trace.add("skylight unavailable")
                 return publicPath(target, pid: pid, element: current, ticket: ticket, trace: &trace)
             }
-            trace.add("round \(round) skylight \(detail)")
+            trace.add("round \(round) skylight \(detail); input: \(control.inputContext(windowID: target))")
             current = raiseHealingStale(current, target: target, pid: pid, trace: &trace)
-            switch verify((target, pid), element: current, deadline: timing.verifyDeadline,
-                          ticket: ticket, trace: &trace) {
+            repairOrigin(origin, targetPID: pid, trace: &trace)
+            let early = Wait.noSpaceMoveStarted(since: before, threshold: timing.earlyRetry)
+            let wait = Wait(deadline: timing.verifyDeadline, giveUpEarly: round == allowed ? nil : early)
+            switch verify(goal, element: current, wait: wait, ticket: ticket, trace: &trace) {
             case .landed: return .switched
             case .superseded: return .superseded
-            case .missed(let last):
+            case .nudged:
+                allowed = min(allowed + 1, timing.maxRounds)
+            case .missed(let observed):
+                last = observed
                 // On screen but not focused/front: retrying SkyLight would post a second synthetic click.
-                if last.onScreen || round == 2 { return last.frontPID == pid ? .appOnly : .unverified }
+                if observed.onScreen { return observed.frontPID == pid ? .appOnly : .unverified }
             }
         }
-        return .unverified
+        return last.frontPID == pid ? .appOnly : .unverified
+    }
+
+    /// Upstream step 4: the global front clobbered the origin Space's remembered front app; restore it, for a known
+    /// cross-Space switch whose origin front app is another app.
+    private func repairOrigin(_ origin: OriginSpace, targetPID: pid_t, trace: inout Trace) {
+        guard origin.isCrossSpace, let space = origin.space, let front = origin.frontPID, front != targetPID else {
+            return
+        }
+        let result = control.restoreFront(front, ofSpace: space)
+        trace.add("origin Space \(space) front \(front) restored=\(result.map(String.init) ?? "unavailable")")
     }
 
     /// No AX element (Steam/CEF, or a candidate AX never listed): an exact SkyLight attempt, then reopen the app.
     private func elementless(_ target: CGWindowID, pid: pid_t, ticket: Int, trace: inout Trace) -> SwitchOutcome {
-        if case .ran(let detail) = control.focusWindow(target, pid: pid) {
+        let attempt = control.focusWindow(target, pid: pid)
+        fronted()
+        if case .ran(let detail) = attempt {
             trace.add("skylight \(detail)")
-            switch verify((target, pid), element: nil, deadline: timing.elementlessDeadline,
+            switch verify((target, pid), element: nil, wait: Wait(deadline: timing.elementlessDeadline),
                           ticket: ticket, trace: &trace) {
             case .landed: return .switched
             case .superseded: return .superseded
-            case .missed: break
+            case .missed, .nudged: break
             }
         }
         let requested = control.reopen(pid)
@@ -269,12 +223,8 @@ final class WindowSwitcher: WindowSwitching {
         let onAppFallback = self.onAppFallback
         main { onAppFallback(pid) }
         guard requested else { return .failed(.activationRefused) }
-        switch verify((target, pid), element: nil, deadline: timing.verifyDeadline,
-                          ticket: ticket, trace: &trace) {
-        case .landed: return .switched
-        case .superseded: return .superseded
-        case .missed(let last): return last.frontPID == pid ? .appOnly : .unverified
-        }
+        return verify((target, pid), element: nil, wait: Wait(deadline: timing.verifyDeadline),
+                                   ticket: ticket, trace: &trace).finalOutcome(pid: pid)
     }
 
     /// Without SkyLight: raise, activate the app (switches to the Space of its front window), raise again.
@@ -283,12 +233,8 @@ final class WindowSwitcher: WindowSwitching {
         trace.add("raise=\(control.raise(element))")
         guard control.activate(pid) else { return .failed(.activationRefused) }
         trace.add("activate, raise=\(control.raise(element))")
-        switch verify((target, pid), element: element, deadline: timing.verifyDeadline,
-                          ticket: ticket, trace: &trace) {
-        case .landed: return .switched
-        case .superseded: return .superseded
-        case .missed(let last): return last.frontPID == pid ? .appOnly : .unverified
-        }
+        return verify((target, pid), element: element, wait: Wait(deadline: timing.verifyDeadline),
+                                   ticket: ticket, trace: &trace).finalOutcome(pid: pid)
     }
 
     // MARK: Steps
@@ -319,18 +265,14 @@ final class WindowSwitcher: WindowSwitching {
     /// The window to land: its current ID and owning PID.
     private typealias Goal = (id: CGWindowID, pid: pid_t)
 
-    private enum Verification {
-        case landed
-        case missed(SwitchObservation)
-        case superseded
-    }
-
     /// Samples until the window landed or the deadline passed. If it landed but is covered, re-raises once
     /// (upstream verifyNotCovered / raiseIfStillFocused).
-    private func verify(_ goal: Goal, element: AXUIElement?, deadline: TimeInterval, ticket: Int,
+    private func verify(_ goal: Goal, element: AXUIElement?, wait: Wait, ticket: Int,
                         trace: inout Trace) -> Verification {
         let (target, pid) = (goal.id, goal.pid)
-        let end = now().addingTimeInterval(deadline)
+        let start = now()
+        let deadline = wait.deadline
+        let end = start.addingTimeInterval(deadline)
         var reRaised = false
         var last = SwitchObservation(frontPID: nil, focusedWindow: nil, mainWindow: nil, onScreen: false,
                                      covered: false)
@@ -344,6 +286,15 @@ final class WindowSwitcher: WindowSwitching {
                 }
                 reRaised = true
                 trace.add("covered: re-raise=\(control.raise(element))")
+            }
+            if consumeNudge(ticket) {
+                trace.add("re-pressed: extra round now: \(last.summary)")
+                return .nudged
+            }
+            let elapsed = now().timeIntervalSince(start)
+            if let giveUp = wait.giveUpEarly, giveUp(last, elapsed) {
+                trace.add("no Space move by \(Int(elapsed * 1000))ms: \(last.summary)")
+                return .missed(last)
             }
             if now() >= end { break }
             sleep(timing.poll)
@@ -363,38 +314,14 @@ final class WindowSwitcher: WindowSwitching {
         }
     }
 
-    // MARK: Generation
-
-    private func nextGeneration() -> Int {
-        generationLock.withLock {
-            generation += 1
-            return generation
-        }
+    /// Runs the pending `onFronted` once.
+    private func fronted() {
+        let hook = frontedHook
+        frontedHook = nil
+        hook?()
     }
 
-    private func currentGeneration() -> Int {
-        generationLock.withLock { generation }
-    }
+    private func isCurrent(_ ticket: Int) -> Bool { requests.isCurrent(ticket) }
 
-    private func isCurrent(_ ticket: Int) -> Bool {
-        currentGeneration() == ticket
-    }
-}
-
-/// Timestamped steps of one switch, for the log.
-private struct Trace {
-    let start: Date
-    let now: () -> Date
-    private(set) var steps: [String] = []
-
-    init(start: Date, now: @escaping () -> Date) {
-        self.start = start
-        self.now = now
-    }
-
-    mutating func add(_ step: String) {
-        steps.append("+\(Int(now().timeIntervalSince(start) * 1000))ms \(step)")
-    }
-
-    var text: String { steps.joined(separator: "; ") }
+    private func consumeNudge(_ ticket: Int) -> Bool { requests.consumeNudge(ticket) }
 }

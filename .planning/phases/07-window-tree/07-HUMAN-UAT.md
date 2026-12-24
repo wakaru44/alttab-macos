@@ -70,3 +70,10 @@ summary (front PID, focused and main window, on-screen, covered, window Spaces a
 | H28 | Hidden + minimized | Minimize a TextEdit window, Cmd-H TextEdit, AltTab to that window | Log shows unhide, then unminimize, then SkyLight; the window ends up in front | 07-09 |
 | H29 | Stale element | Open a Chrome window, make it fullscreen and back twice, then AltTab to it | Log may show `cached element stale` / `acquire=true` or `id A->B`; the switch lands | 07-09 |
 
+## 07-11 additions (cross-Space, same app)
+
+| # | Check | Steps | Expected | Covers |
+|---|---|---|---|---|
+| H30 | Same app, two Spaces | Chrome window A on Desktop 1, window B on Desktop 2 (two displays as usual). From A, AltTab to B; from B to A; repeat 10 times, also starting from another app in front | Each switch lands on the first press. In the log, a `no Space move by 300ms` line is followed by a landed round 2 within about 1 s. Record any miss with its `input:` and `after:` lines | 07-11 |
+| H31 | Rapid double press | AltTab to a window on another Space and press again for the same window within 1 s | The log shows `re-pressed while in flight: joins request N`; the switch lands; no `superseded` for that window | 07-11 |
+
