@@ -1,14 +1,12 @@
 # AltTab
 
-[![CI](https://img.shields.io/github/actions/workflow/status/wakaru44/alttab-macos/ci.yml?branch=evolve&style=flat-square&label=CI)](https://github.com/wakaru44/alttab-macos/actions/workflows/ci.yml)
 ![macOS 14+](https://img.shields.io/badge/macOS-14%2B-000000?style=flat-square&logo=apple&logoColor=white)
 ![Swift](https://img.shields.io/badge/swift-5.9%2B-F05138?style=flat-square&logo=swift&logoColor=white)
-![Coverage](https://img.shields.io/badge/coverage-76%25-brightgreen?style=flat-square)
 ![MIT](https://img.shields.io/badge/license-MIT-blue?style=flat-square)
 
 A window switcher for macOS. Cmd-Tab switches between apps. AltTab switches between windows, like Alt-Tab on Windows.
 
-<!-- Screenshot goes here once Screenshots/switcher.png exists (blurred by .planning/foreman/work/presentation/blur.py). -->
+<!-- Screenshot: Screenshots/switcher.png (blurred: app icons visible, window contents and titles not). -->
 
 This is a personal tool, forked from [sergio-farfan/alttab-macos](https://github.com/sergio-farfan/alttab-macos). It is not distributed: you build it from source and sign it with your own certificate.
 
