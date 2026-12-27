@@ -1,8 +1,17 @@
 name: CI
 
+# Basic and security checks on pushes to main and evolve only, plus a manual trigger (founder answer 11, 08-06;
+# no runs on every PR). Heavier developer jobs
+# (static analysis, Release build) run on demand: .github/workflows/dev.yml. Sanitizers and macOS canaries are local
+# only (make sanitize, make canary).
+
 on:
   push:
-  pull_request:
+    branches: [main, evolve]
+  workflow_dispatch:
+
+permissions:
+  contents: read
 
 concurrency:
   group: ci-${{ github.ref }}
@@ -10,8 +19,9 @@ concurrency:
 
 jobs:
   lint:
-    name: SwiftLint
+    name: SwiftLint and fixture scrub
     runs-on: macos-15
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@v4
       - name: Install SwiftLint if missing
@@ -21,24 +31,18 @@ jobs:
       - name: Fixtures are scrubbed (allow-list, size) and the fixture tool's tests pass
         run: make fixture-check
 
-  build-test:
-    name: Build, analyze, test, coverage
+  test:
+    name: Unit tests and coverage gate
     runs-on: macos-15
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
       - name: Xcode version
         run: xcodebuild -version
-      - name: Static analysis
-        run: make analyze
       - name: Tests with coverage
         run: make test-coverage
-      - name: Coverage gate (60% line coverage on AltTab.app)
+      - name: Coverage gate (75% line coverage on AltTab.app)
         run: make coverage-check
-      - name: Release build
-        run: make build
-      - name: Release carries no trace code
-        run: make release-symbols
       - name: Upload logs and result bundle
         if: always()
         uses: actions/upload-artifact@v4
@@ -49,3 +53,16 @@ jobs:
             AltTab/build/coverage.xcresult
           if-no-files-found: ignore
           retention-days: 7
+
+  secrets:
+    name: Secret scan
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: gitleaks
+        uses: gitleaks/gitleaks-action@v2
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}

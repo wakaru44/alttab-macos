@@ -5,7 +5,7 @@ SHELL := /bin/bash
 #   make test-coverage DERIVED_DATA=/abs/path/dd RESULT_BUNDLE=/abs/path/cov.xcresult
 DERIVED_DATA ?= build
 RESULT_BUNDLE ?= build/coverage.xcresult
-COVERAGE_MIN ?= 60
+COVERAGE_MIN ?= 75
 RESULT_PATH = $(if $(filter /%,$(RESULT_BUNDLE)),,AltTab/)$(RESULT_BUNDLE)
 COVERAGE_TARGET ?= AltTab.app
 XCODEBUILD := xcodebuild -project AltTab.xcodeproj -scheme AltTab -derivedDataPath $(DERIVED_DATA)
@@ -83,7 +83,7 @@ lint: ##@Quality Run SwiftLint
 	@echo "Running SwiftLint..."
 	swiftlint lint --config .swiftlint.yml --strict 2>&1
 
-ci: lint fixture-check analyze test-coverage coverage-check build release-symbols ##@Quality Everything CI runs, in CI order
+ci: lint fixture-check analyze test-coverage coverage-check build release-symbols ##@Quality Everything CI and dev.yml run (push/PR + on demand)
 
 RELEASE_APP ?= AltTab/build/Build/Products/Release/AltTab.app
 

@@ -46,6 +46,14 @@ class AppDelegate: NSObject, NSApplicationDelegate {
     /// The trace recorder (08-02): Debug builds only, always on.
     private var traceSession: TraceSession?
     #endif
+    /// MetricKit diagnostics written next to the traces (08-06, all builds).
+    private let metricKit = MetricKitSink()
+
+    /// Subscribes to MetricKit as early as possible (the delegate exists only outside the XCTest host, `main.swift`).
+    override init() {
+        super.init()
+        metricKit.start()
+    }
 
     // Force unwrap safe: All properties initialized in applicationDidFinishLaunching before any access
 

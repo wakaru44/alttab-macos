@@ -73,8 +73,13 @@ final class SwitcherPanel: NSPanel, @preconcurrency SwitcherViewing {
         backdrop.layer?.cornerRadius = 16
         backdrop.layer?.masksToBounds = true
         contentView = backdrop
+        // VoiceOver: the panel is a labelled group of window buttons (08-06).
+        setAccessibilityLabel("Window switcher")
+        backdrop.setAccessibilityRole(.group)
+        backdrop.setAccessibilityLabel("Windows")
 
         scrollView = NSScrollView()
+        scrollView.setAccessibilityLabel("Window grid")
         scrollView.drawsBackground = false
         scrollView.hasHorizontalScroller = false
         scrollView.hasVerticalScroller = false

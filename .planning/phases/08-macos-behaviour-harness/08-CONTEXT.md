@@ -214,6 +214,10 @@ contract message; not referenced by `ci.yml`.
 **08-05 Concurrency hardening.** Complete strict concurrency checking (warnings), annotate isolation, Sendable
 wrappers with reasons, then Swift 6 mode; TSan + ASan/UBSan jobs. *Accept:* Swift 6 mode builds with 0 warnings;
 TSan run of the full suite clean (or each suppression documented); CI has both sanitizer jobs.
+*Steered (founder answer 9): `make sanitize` local only, no CI jobs.* **Known issue (2026-12-27):** on macOS
+26.7.3 with Xcode 26.2 both sanitizer runtimes fail on an empty C program (TSan segfaults in its startup, ASan/UBSan
+hangs), so no sanitizer has run on AltTab. `make sanitize` probes the runtimes, says so and exits 1; retry after
+the next Xcode update (08-05-SUMMARY, Open 1).
 
 **08-06 Observability + UI checks.** Logger categories, signposts for scan/switch rounds, MetricKit, hang
 watchdog → auto trace, XCUITest smoke + accessibility audit, coverage gate 75 %. *Accept:* Instruments shows

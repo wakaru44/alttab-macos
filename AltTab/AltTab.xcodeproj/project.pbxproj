@@ -7,6 +7,9 @@
 	objects = {
 
 /* Begin PBXBuildFile section */
+		D8F700010000000000000000 /* ObservabilityTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = C8F700010000000000000000 /* ObservabilityTests.swift */; };
+		B8F700020000000000000000 /* MetricKitSink.swift in Sources */ = {isa = PBXBuildFile; fileRef = A8F700020000000000000000 /* MetricKitSink.swift */; };
+		B8F700010000000000000000 /* Observability.swift in Sources */ = {isa = PBXBuildFile; fileRef = A8F700010000000000000000 /* Observability.swift */; };
 		B8F600010000000000000000 /* QueueHandOff.swift in Sources */ = {isa = PBXBuildFile; fileRef = A8F600010000000000000000 /* QueueHandOff.swift */; };
 		D8F500010000000000000000 /* HelperWindowProcess.swift in Sources */ = {isa = PBXBuildFile; fileRef = C8F500010000000000000000 /* HelperWindowProcess.swift */; };
 		D8F400010000000000000000 /* Canary.swift in Sources */ = {isa = PBXBuildFile; fileRef = C8F400010000000000000000 /* Canary.swift */; };
@@ -112,6 +115,9 @@
 /* End PBXContainerItemProxy section */
 
 /* Begin PBXFileReference section */
+		C8F700010000000000000000 /* ObservabilityTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ObservabilityTests.swift; sourceTree = "<group>"; };
+		A8F700020000000000000000 /* MetricKitSink.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MetricKitSink.swift; sourceTree = "<group>"; };
+		A8F700010000000000000000 /* Observability.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Observability.swift; sourceTree = "<group>"; };
 		A8F600010000000000000000 /* QueueHandOff.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = QueueHandOff.swift; sourceTree = "<group>"; };
 		C8F500010000000000000000 /* HelperWindowProcess.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HelperWindowProcess.swift; sourceTree = "<group>"; };
 		C8F400010000000000000000 /* Canary.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Canary.swift; sourceTree = "<group>"; };
@@ -293,6 +299,8 @@
 		A50000020000000000000002 /* AltTab */ = {
 			isa = PBXGroup;
 			children = (
+				A8F700020000000000000000 /* MetricKitSink.swift */,
+				A8F700010000000000000000 /* Observability.swift */,
 				A8F600010000000000000000 /* QueueHandOff.swift */,
 				A8F200010000000000000000 /* TraceRecorder.swift */,
 				A8F200030000000000000000 /* TraceEncoder.swift */,
@@ -390,6 +398,7 @@
 		SERVICESGROUP0001 /* Services */ = {
 			isa = PBXGroup;
 			children = (
+				C8F700010000000000000000 /* ObservabilityTests.swift */,
 				1B4E84A5526654FB017DD845 /* WindowFocusEventTests.swift */,
 				00E7273BF37900954C32EA01 /* WindowDiagnosticsTests.swift */,
 				C1091E724F00F4C3820802C4 /* WindowSwitcherTests.swift */,
@@ -534,6 +543,8 @@
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				B8F700020000000000000000 /* MetricKitSink.swift in Sources */,
+				B8F700010000000000000000 /* Observability.swift in Sources */,
 				B8F600010000000000000000 /* QueueHandOff.swift in Sources */,
 				B8F200020000000000000000 /* TraceRecorder.swift in Sources */,
 				B8F200040000000000000000 /* TraceEncoder.swift in Sources */,
@@ -582,6 +593,7 @@
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				D8F700010000000000000000 /* ObservabilityTests.swift in Sources */,
 				D8F500010000000000000000 /* HelperWindowProcess.swift in Sources */,
 				D8F400010000000000000000 /* Canary.swift in Sources */,
 				D8F400020000000000000000 /* CanaryWindows.swift in Sources */,

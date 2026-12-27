@@ -61,7 +61,7 @@ final class WindowTracker: WindowTrackingService {
          worker: @escaping WorkExecutor = DispatchScheduler.shared.executor(.tracker),
          liveness: @escaping WorkExecutor = DispatchScheduler.shared.executor(.liveness),
          settle: @escaping WorkExecutor = DispatchScheduler.shared.after(WindowTracker.settleDelay, on: .main),
-         log: @escaping (String) -> Void = DebugEventLog.append,
+         log: @escaping (String) -> Void = DebugEventLog.tracker,
          main: @escaping WorkExecutor = DispatchScheduler.shared.executor(.main)) {
         self.store = store
         self.facts = facts ?? SystemWindowFacts(accessibilityService: accessibilityService)
@@ -271,7 +271,7 @@ final class WindowTracker: WindowTrackingService {
         let confirmed = Set(store.orderedWindows().filter { $0.axElement != nil }.map { $0.windowID })
         let log = self.log
         onWorker({ () -> SystemScan? in
-            let scan = facts.scan(pids: pids, deep: deep, confirmed: confirmed)
+            let scan = Signposts.scan(reason) { facts.scan(pids: pids, deep: deep, confirmed: confirmed) }
             log(Self.describe(scan, reason: reason, deep: deep))
             return scan
         }, then: { tracker, scan in

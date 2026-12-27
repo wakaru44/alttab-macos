@@ -116,4 +116,48 @@ final class SwitcherPanelTests: XCTestCase {
         XCTAssertEqual(selected, [2])
         XCTAssertEqual(cells().map { $0.isSelected }, [false, false, true])
     }
+
+    // MARK: Accessibility audit (08-06, in process: the panel's accessibility tree as VoiceOver reads it)
+
+    func testAccessibility_everyElementIsLabelled_cellsAreButtonsWithWindowAppAndPlacement() {
+        let windows = [
+            WindowInfoFactory.make(windowID: 1, ownerName: "Mail", windowTitle: "Inbox"),
+            WindowInfoFactory.make(windowID: 2, ownerName: "TextEdit", windowTitle: "Notes", placement: .minimized),
+            WindowInfoFactory.make(windowID: 3, ownerName: "Google Chrome", windowTitle: "Docs", placement: .elsewhere),
+            WindowInfoFactory.make(windowID: 4, ownerName: "Steam", windowTitle: "", placement: .appHidden)
+        ]
+        panel.show(windows: windows, selectedIndex: 1)
+        XCTAssertEqual(panel.accessibilityLabel(), "Window switcher")
+        XCTAssertEqual(panel.contentView?.accessibilityRole(), .group)
+
+        // Audit: every element in the tree has something to say.
+        let elements = allSubviews(of: panel.contentView).filter { $0.isAccessibilityElement() }
+        XCTAssertFalse(elements.isEmpty)
+        for element in elements {
+            let spoken = element.accessibilityLabel() ?? (element as? NSTextField)?.stringValue ?? ""
+            XCTAssertFalse(spoken.isEmpty, "\(type(of: element)) has no accessibility label")
+        }
+
+        XCTAssertEqual(cells().map { $0.accessibilityRole() }, Array(repeating: .button, count: 4))
+        XCTAssertEqual(cells().map { $0.accessibilityLabel() ?? "" }, [
+            "Inbox, Mail", "Notes, TextEdit, minimized", "Docs, Google Chrome, on another Space",
+            "Untitled window, Steam, app hidden"
+        ])
+        // The cell speaks once: its title, app label and images are not separate elements.
+        for cell in cells() {
+            XCTAssertTrue(cell.subviews.allSatisfy { !$0.isAccessibilityElement() }, "a cell child is announced twice")
+        }
+    }
+
+    func testAccessibility_selectionIsAnnounced_andPressSwitches() {
+        var selected: [Int] = []
+        panel.onSelect = { selected.append($0) }
+        panel.show(windows: WindowInfoFactory.makeList(count: 3), selectedIndex: 1)
+        XCTAssertEqual(cells().map { $0.isAccessibilitySelected() }, [false, true, false])
+        panel.updateSelection(index: 2)
+        XCTAssertEqual(cells().map { $0.isAccessibilitySelected() }, [false, false, true])
+
+        XCTAssertTrue(cells()[0].accessibilityPerformPress(), "VoiceOver press = click")
+        XCTAssertEqual(selected, [0])
+    }
 }

@@ -24,7 +24,10 @@ final class ThumbnailView: NSView {
 
     /// Whether this cell is the highlighted one; setting it restyles the cell.
     var isSelected: Bool = false {
-        didSet { updateAppearance() }
+        didSet {
+            updateAppearance()
+            setAccessibilitySelected(isSelected)
+        }
     }
 
     private let imageView: NSImageView
@@ -51,6 +54,37 @@ final class ThumbnailView: NSView {
 
         setupViews(width: width, height: height)
         configure(with: windowInfo)
+        setUpAccessibility(for: windowInfo)
+    }
+
+    // MARK: - Accessibility (08-06)
+
+    /// One button per window for VoiceOver: "<title>, <app>" plus where the window is; pressing it switches.
+    private func setUpAccessibility(for window: WindowInfo) {
+        setAccessibilityElement(true)
+        setAccessibilityRole(.button)
+        setAccessibilityLabel(Self.spokenLabel(for: window))
+        setAccessibilitySelected(isSelected)
+        // The labels and image repeat the cell's label: hide them from the accessibility tree.
+        [imageView, appIconBadge, titleLabel, appLabel].forEach { $0.setAccessibilityElement(false) }
+    }
+
+    /// "Inbox, Mail", "Notes, TextEdit, minimized", "Chrome, on another Space", "Untitled window, Steam, app hidden".
+    static func spokenLabel(for window: WindowInfo) -> String {
+        let title = window.windowTitle.isEmpty ? "Untitled window" : window.windowTitle
+        let place: String?
+        switch window.placement {
+        case .onCurrentSpace: place = nil
+        case .minimized: place = "minimized"
+        case .appHidden: place = "app hidden"
+        case .elsewhere: place = "on another Space"
+        }
+        return ([title, window.ownerName] + [place].compactMap { $0 }).joined(separator: ", ")
+    }
+
+    override func accessibilityPerformPress() -> Bool {
+        onClicked?()
+        return onClicked != nil
     }
 
     required init?(coder: NSCoder) {

@@ -69,7 +69,7 @@ final class TraceSession: NSObject {
         NSApp.activate(ignoringOtherApps: true)
         guard alert.runModal() == .alertFirstButtonReturn else { return }
         recorder.save(reason: "manual", note: field.stringValue) { url in
-            NSLog("AltTab: trace saved to \(url?.path ?? "nowhere (no checkpoint yet)")")
+            Log.trace.notice("trace saved to \(url?.path ?? "nowhere (no checkpoint yet)", privacy: .public)")
         }
     }
 }
@@ -98,8 +98,10 @@ struct HangDetector {
     }
 }
 
-/// Pings main every 100 ms from a utility queue; a main thread silent for 250 ms or more is a hang (08-CONTEXT §5).
-/// `@unchecked Sendable`: `detector` is behind `lock`; `timer` is set once in `start` before the first tick (08-05).
+/// Pings main every 100 ms from a utility queue; a main thread silent for 400 ms or more is a hang. 08-CONTEXT §5
+/// said 250 ms; the founder's first auto-saved trace was a lone 256 ms stall with nothing around it, so 08-06 raised
+/// it (a 500 ms stall still saves a trace).
+/// `@unchecked Sendable`: `detector` is behind `lock`; `timer` is set in `start`/`stop` on the owner's thread (08-05).
 final class HangWatchdog: @unchecked Sendable {
     private let queue = DispatchQueue(label: "com.alttab.hang-watchdog", qos: .utility)
     private let lock = NSLock()
@@ -107,7 +109,7 @@ final class HangWatchdog: @unchecked Sendable {
     private var timer: DispatchSourceTimer?
     private let onHang: (UInt64) -> Void
 
-    init(threshold: TimeInterval = 0.25, onHang: @escaping (UInt64) -> Void) {
+    init(threshold: TimeInterval = 0.4, onHang: @escaping (UInt64) -> Void) {
         detector = HangDetector(threshold: UInt64(threshold * 1e9), now: DispatchTime.now().uptimeNanoseconds)
         self.onHang = onHang
     }
@@ -118,6 +120,11 @@ final class HangWatchdog: @unchecked Sendable {
         timer.setEventHandler { [weak self] in self?.tick() }
         timer.resume()
         self.timer = timer
+    }
+
+    func stop() {
+        timer?.cancel()
+        timer = nil
     }
 
     private func tick() {

@@ -78,6 +78,12 @@ metrics:
 | Release clean of trace code | `make release-symbols` on a scratch Release build | clean |
 | `make sanitize` local, never false green | run on this Mac; probes reproduced by hand (`xcrun clang -fsanitize=thread`: rc 139; `address,undefined`: hangs, killed at 20 s) | both "UNAVAILABLE … macOS 26.7.3 with Xcode 26.2", exit 1; no CI job |
 
+## Known issue (foreman decision, 2026-12-27)
+
+Sanitizer runtimes are broken on macOS 26.7.3 with Xcode 26.2. `make sanitize` keeps its toolchain detection and
+clear message. Retry it after the next Xcode update. Until then the release gate "make sanitize" is red by
+design.
+
 ## Open (for the founder and foreman)
 
 1. **No sanitizer has run on AltTab yet.** The TSan claim behind `QueueHandOff` is unverified until a toolchain

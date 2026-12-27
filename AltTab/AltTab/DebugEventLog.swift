@@ -17,6 +17,22 @@ enum DebugEventLog {
     nonisolated(unsafe) static var sink: ((String) -> Void)?
     #endif
 
+    /// The tracker's event log (Debug): the file or trace stream, plus the unified log, category `tracker`.
+    static func tracker(_ line: String) {
+        #if DEBUG
+        Log.tracker.debug("\(line, privacy: .private)")
+        append(line)
+        #endif
+    }
+
+    /// The switcher's event log (Debug): the file or trace stream, plus the unified log, category `switch`.
+    static func switcher(_ line: String) {
+        #if DEBUG
+        Log.switcher.debug("\(line, privacy: .private)")
+        append(line)
+        #endif
+    }
+
     /// Appends `line` with a timestamp (Debug); no-op in Release.
     static func append(_ line: String) {
         #if DEBUG

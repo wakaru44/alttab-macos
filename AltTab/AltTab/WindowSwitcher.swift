@@ -40,7 +40,7 @@ final class WindowSwitcher: WindowSwitching {
     ///   - timing: Poll and deadlines.
     ///   - sleep, now: Clock (injectable for tests).
     ///   - onAppFallback: Called on main after an app-level fallback so the tracker rescans that app.
-    init(control: WindowControlling, log: @escaping (String) -> Void = DebugEventLog.append,
+    init(control: WindowControlling, log: @escaping (String) -> Void = DebugEventLog.switcher,
          queue: @escaping WorkExecutor = DispatchScheduler.shared.executor(.switcher),
          main: @escaping WorkExecutor = DispatchScheduler.shared.executor(.main),
          timing: Timing = Timing(),
@@ -94,7 +94,9 @@ final class WindowSwitcher: WindowSwitching {
         var trace = Trace(start: now(), now: now)
         frontedHook = onFronted
         landed = nil
+        let signpost = Signposts.beginSwitch(window.windowID)
         let outcome = perform(window, ticket: ticket, trace: &trace)
+        Signposts.endSwitch(signpost, outcome: "\(outcome)")
         fronted()
         // A miss: per-display Spaces after the attempt, to compare with the round lines (07-11).
         if outcome == .appOnly || outcome == .unverified {
@@ -192,6 +194,8 @@ final class WindowSwitcher: WindowSwitching {
     private func runRound(_ context: RoundContext, element current: inout AXUIElement, ticket: Int,
                           trace: inout Trace) -> RoundResult {
         let (round, goal, start) = (context.round, context.goal, context.start)
+        let signpost = Signposts.beginRound(round)
+        defer { Signposts.endRound(signpost) }
         let (target, pid) = (goal.id, goal.pid)
         let origin = OriginSpace(space: control.activeSpace(), frontPID: start.frontPID, target: start)
         guard isCurrent(ticket) else { return .stop(.superseded) }
@@ -219,11 +223,7 @@ final class WindowSwitcher: WindowSwitching {
     private var landed: (id: CGWindowID, element: AXUIElement?)?
 
     /// Runs the pending `onFronted` once.
-    private func fronted() {
-        let hook = frontedHook
-        frontedHook = nil
-        hook?()
-    }
+    private func fronted() { let hook = frontedHook; frontedHook = nil; hook?() }
 
     private func isCurrent(_ ticket: Int) -> Bool { requests.isCurrent(ticket) }
 
