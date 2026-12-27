@@ -18,7 +18,9 @@ Decimal phases appear between their surrounding integers in numeric order.
 - [x] **Phase 4: Documentation** - Complete architecture diagrams, docstrings, and developer docs
 - [x] **Phase 5: Build & Assets** - Professional CI/CD pipeline and app icon design
 - [x] **Phase 6: Core Switcher Correctness** - Fix what is broken in the core loop (ARCH-REVIEW P0: R1-R4, R13) and reach 60% coverage
-- [ ] **Phase 7: Window Tree** - Own, maintain and groom the window model: app→windows tree + window recency order, all windows (every Space, hidden, minimized, fullscreen), activation across Spaces
+- [x] **Phase 7: Window Tree** - Own, maintain and groom the window model: app→windows tree + window recency order, all windows (every Space, hidden, minimized, fullscreen), activation across Spaces
+
+- [ ] **Phase 8: macOS Behaviour Harness** - Record real macOS API behaviour (AX, CGWindowList, Spaces, SkyLight) from the running app, replay it as behavioural tests, add live canary checks of our assumptions; strict native standards
 
 ## Phase Details
 
@@ -148,6 +150,12 @@ Plans:
 - [x] 07-01: WindowTree model, facts, reconcile (pure, tested)
 - [ ] 07-02: WindowStore + event seam + tracker wiring (after steering)
 - [ ] 07-03: migrate callers, delete old scans and switcher load queue (after steering)
+
+### Phase 8: macOS Behaviour Harness
+**Goal**: Every change and every reported failure leaves a replayable record of how macOS really behaved, so an OS/API change shows up as failing tests, not as a mystery.
+**Direction (founder, 2026-12-27)**: harvest data from every change; turn it into behavioural tests; strictest native application standards; "the day macOS changes is coming".
+**Success Criteria** (draft, to steer): structured trace capture at the system seams (Debug); trace -> fixture -> replay tests through the real adapters; every Phase 7 founder failure replayed as a fixture; opt-in live canary suite for the macOS assumptions in ADR 0002/0003; strict build settings (Swift 6 strict concurrency, sanitizers) where the APIs allow.
+**Plans**: TBD (design 08-CONTEXT first)
 
 ## Progress
 
