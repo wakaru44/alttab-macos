@@ -3,7 +3,7 @@ gsd_state_version: 1.0
 milestone: v1.0
 milestone_name: milestone
 status: executing
-stopped_at: Phases 1-6 complete; Phase 7 Window Tree in progress
+stopped_at: Phases 1-8 complete; presentation (portfolio) pending founder
 last_updated: "2026-12-21T16:00:00.000Z"
 last_activity: 2026-12-21
 progress:
@@ -21,7 +21,7 @@ progress:
 See: .planning/PROJECT.md (updated 2026-04-16)
 
 **Core value:** Reliable window switching powered by maintainable, testable, well-documented code
-**Current focus:** Phase 07 — window tree (07-01 done; 07-02+ waiting on founder steering dashboard)
+**Current focus:** done for now: Phase 8 complete; open items are founder UAT (07/08) and the portfolio page
 
 ## Current Position
 

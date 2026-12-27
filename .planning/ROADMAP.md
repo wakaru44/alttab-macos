@@ -20,7 +20,7 @@ Decimal phases appear between their surrounding integers in numeric order.
 - [x] **Phase 6: Core Switcher Correctness** - Fix what is broken in the core loop (ARCH-REVIEW P0: R1-R4, R13) and reach 60% coverage
 - [x] **Phase 7: Window Tree** - Own, maintain and groom the window model: app→windows tree + window recency order, all windows (every Space, hidden, minimized, fullscreen), activation across Spaces
 
-- [ ] **Phase 8: macOS Behaviour Harness** - Record real macOS API behaviour (AX, CGWindowList, Spaces, SkyLight) from the running app, replay it as behavioural tests, add live canary checks of our assumptions; strict native standards
+- [x] **Phase 8: macOS Behaviour Harness** - Record real macOS API behaviour (AX, CGWindowList, Spaces, SkyLight) from the running app, replay it as behavioural tests, add live canary checks of our assumptions; strict native standards
 
 ## Phase Details
 
@@ -155,7 +155,7 @@ Plans:
 **Goal**: Every change and every reported failure leaves a replayable record of how macOS really behaved, so an OS/API change shows up as failing tests, not as a mystery.
 **Direction (founder, 2026-12-27)**: harvest data from every change; turn it into behavioural tests; strictest native application standards; "the day macOS changes is coming".
 **Success Criteria** (draft, to steer): structured trace capture at the system seams (Debug); trace -> fixture -> replay tests through the real adapters; every Phase 7 founder failure replayed as a fixture; opt-in live canary suite for the macOS assumptions in ADR 0002/0003; strict build settings (Swift 6 strict concurrency, sanitizers) where the APIs allow.
-**Plans**: TBD (design 08-CONTEXT first)
+**Plans**: 6/6 complete (08-01 replay spike, 08-02 recorder, 08-03 fixtures, 08-04 canaries, 08-05 Swift 6, 08-06 observability/CI). Known gaps: sanitizers blocked by toolchain (macOS 26.7.3 + Xcode 26.2, retry on Xcode update); XCUITest smoke not added (launches the app).
 
 ## Progress
 
@@ -170,4 +170,5 @@ Phases execute in numeric order: 1 → 2 → 3 → 4 → 5 → 6 → 7 (04-02 do
 | 4. Documentation | 2/2 | Complete | 2026-12-21 |
 | 5. Build & Assets | 1/1 | Complete (05-02 descoped: no distribution) | 2026-12-21 |
 | 6. Core Switcher Correctness | 5/5 | Complete (human UAT pending, 06-HUMAN-UAT.md) | 2026-12-21 |
-| 7. Window Tree | 1/3+ | In progress (07-01 done; on hold for steering) | - |
+| 8. macOS Behaviour Harness | 6/6 | Complete (sanitizers blocked by toolchain) | 2026-12-28 |
+| 7. Window Tree | 12/12 | Complete (human UAT pending) | 2026-12-27 |
