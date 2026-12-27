@@ -8,3 +8,4 @@ Format: title, context, decision, consequence. Glossary: [CONTEXT.md](../../CONT
 | [0002](0002-public-api-first-for-spaces.md) | Public API first for Spaces; private SPI only on proven gaps |
 | [0003](0003-grooming-never-trims-unseen-windows.md) | Grooming never trims windows it has not seen die |
 | [0004](0004-window-recency-order.md) | One global window recency; per-app order derived |
+- [0005. Record and replay macOS behaviour at the seams](0005-record-and-replay-macos-behaviour.md)
