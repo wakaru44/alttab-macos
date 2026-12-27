@@ -1,0 +1,58 @@
+AltTab/AltTab.xcodeproj/project.pbxproj
+  s_8e554e22b09609::t_b74aaf8e87d933 10-14,113-117,228-238,407-408,519,578-581
+AltTab/AltTabTests/CanaryExpectations/macos-26.json
+  s_8e554e22b09609::t_446aa68fd3e62b 1-66
+AltTab/AltTabTests/Canaries/CanaryWindows.swift
+  s_8e554e22b09609::t_395995259d6b5f 90-91
+  s_8e554e22b09609::t_e45ada3bb61bde 54-59,64
+  s_8e554e22b09609::t_55d8bae50a5a6f 1-53,60-63,65-89,92-98,106-117,119-123,125-129,131-134
+  s_8e554e22b09609::t_e7c111e0cf9b61 124
+  s_8e554e22b09609::t_1b5647aea3ee16 130
+  s_8e554e22b09609::t_db78c1e0a70b8a 99-105
+  s_8e554e22b09609::t_46573d9d11890b 118
+.planning/phases/08-macos-behaviour-harness/08-04-PLAN.md
+  s_8e554e22b09609::t_afb01d4238f406 1-32
+docs/trace/trace-schema-v1.json
+  s_8e554e22b09609::t_18fd934f9c21c5 131-132
+.planning/phases/08-macos-behaviour-harness/08-04-SUMMARY.md
+  s_8e554e22b09609::t_f819eef5f88b6b 1-94
+AltTab/AltTabTests/Canaries/CanaryContractTests.swift
+  s_8e554e22b09609::t_ca437226d7a60b 1-68
+AltTab/AltTabTests/Canaries/README.md
+  s_8e554e22b09609::t_1bf5eee69080a2 1-32
+AltTab/AltTabTests/Canaries/CanaryTests.swift
+  s_8e554e22b09609::t_4c3c9e67aabca7 1-18,21,24-73,77-90,92,94,96-114,116-120,129-142,158,160,162-163,167-175,178,181-187,189-191,193-207,209-226,228,230-232,234-246,248-250,252-254,256-289,291-325
+  s_8e554e22b09609::t_8302af9fb2a111 143-149,153,164-166
+  s_8e554e22b09609::t_2127797527f65c 150-152,154-157
+  s_8e554e22b09609::t_3908497cc6361f 91,93,95,159,161,188,192,227,247,251,290
+  s_8e554e22b09609::t_ba21b9d81f9191 74-76
+  s_8e554e22b09609::t_ea4574144f2dc4 208,229,233,255
+  s_8e554e22b09609::t_171c4af595dfdc 19-20,22-23
+  s_8e554e22b09609::t_368fedf7f0c6fa 115
+  s_8e554e22b09609::t_7b7935406b7409 121-128
+  s_8e554e22b09609::t_99c960f5a7f366 176-177,179-180
+AltTab/AltTabTests/Canaries/Canary.swift
+  s_8e554e22b09609::t_59e593c3888b3c 1-140
+AltTab/AltTab/TraceSchema.swift
+  s_8e554e22b09609::t_83592b0a82f485 111-112
+Makefile
+  s_8e554e22b09609::t_974b82bdb84104 116-126,128-129
+  s_8e554e22b09609::t_c69e6c43302da6 29
+  s_8e554e22b09609::t_38c283481a23a8 127
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "d20f7c6fbbada3bc6087737da760288b1d454fee",
+  "prompts": {},
+  "sessions": {
+    "s_8e554e22b09609": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "ffbd4192-3c90-4790-bedc-839d602a787c",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Wakaru Himura <wakaru44@gmail.com>"
+    }
+  }
+}
