@@ -1,0 +1,30 @@
+AltTab/AltTab.xcodeproj/project.pbxproj
+  s_a84f7f78ebf711::t_f23eb0c71f0655 10,91,347,495
+README.md
+  s_a84f7f78ebf711::t_c75b5c88abcdea 81
+  s_a84f7f78ebf711::t_1240a53fe875b6 9-11
+AltTab/AltTabTests/Integration/SwitcherScreenshotTests.swift
+  s_a84f7f78ebf711::t_9d9db08aae18bc 134,151-152,154
+  s_a84f7f78ebf711::t_f23eb0c71f0655 1-133,135-150,153,155-158
+AltTab/AltTab/WindowModel.swift
+  s_a84f7f78ebf711::t_fdcc107471c144 24-25,32-33
+Makefile
+  s_a84f7f78ebf711::t_8804d1d0567895 29,125-133
+  s_a84f7f78ebf711::t_78d7412a5d7b14 134
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "4185f101279ea0c27d5597b09886c623205bd2c2",
+  "prompts": {},
+  "sessions": {
+    "s_a84f7f78ebf711": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "7dd2740f-3388-4426-8013-980a5c083974",
+        "model": "claude-sonnet-5-5"
+      },
+      "human_author": "Wakaru Himura <wakaru44@gmail.com>"
+    }
+  }
+}
