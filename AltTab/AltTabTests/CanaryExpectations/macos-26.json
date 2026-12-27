@@ -1,0 +1,66 @@
+{
+  "macos": 26,
+  "recorded": "Written 2026-12-27 by lane harness from the Phase 7 findings (founder's machine: macOS 26.7.3 (25G342), Mac14,6, two displays). Values are AltTab's current beliefs; the first make canary run confirms or corrects them.",
+  "assumptions": {
+    "A1": {
+      "title": "AX kAXWindows lists only current-Space windows",
+      "depends": "ADR 0003 (a window AX stops listing is not removed), WindowTree.reconcile",
+      "expect": {"listedAfterMove": false, "inCGAfterMove": true}
+    },
+    "A2": {
+      "title": "CGWindowListCopyWindowInfo(.optionAll) lists minimized windows and windows of hidden apps",
+      "depends": "ADR 0002 liveness, WindowTree.keepOnly(alive:)",
+      "expect": {"minimizedListed": true, "hiddenListed": true}
+    },
+    "A3": {
+      "title": "a destroyed window leaves CG quickly; window IDs are not reused within a session",
+      "depends": "ADR 0003 evidence-only removal, liveness by ID",
+      "expect": {"max_goneMs": 1000, "idReused": false}
+    },
+    "A4": {
+      "title": "after a fullscreen transition the AX element still resolves to the window (its ID may be new)",
+      "depends": "07-08 re-created IDs, WindowTree rekey (07-12 N1)",
+      "expect": {"elementResolves": true}
+    },
+    "A5": {
+      "title": "_AXUIElementCreateWithRemoteToken (pid, 0, 0x636f636f, element id) finds an other-Space window",
+      "depends": "07-07 deep discovery (RemoteTokenWindowDiscovery)",
+      "expect": {"found": true}
+    },
+    "A6": {
+      "title": "_SLPSSetFrontProcessWithOptions, SLPSPostEventRecordTo, SLSSpaceSetFrontPSN resolve; setFront returns 0",
+      "depends": "07-08/07-10/07-11 switch (SkyLightWindowFocus, origin repair)",
+      "expect": {"symbolsResolved": true, "setFrontCode": 0}
+    },
+    "A7": {
+      "title": "CGSCopyManagedDisplaySpaces / CGSCopySpacesForWindows / CGSCopyWindowsWithOptionsAndTags shapes parse",
+      "depends": "SpaceSnapshot placement (07-12 #3), switch verification",
+      "expect": {"layoutParses": true, "ownWindowMembershipKnown": true}
+    },
+    "A8": {
+      "title": "on a Space change activeSpaceDidChange arrives; the CG on-screen bit may lag (bounded)",
+      "depends": "07-05 settle rescan (1 s)",
+      "expect": {"notified": true, "max_onScreenLagMs": 1000}
+    },
+    "A9": {
+      "title": "without Screen Recording kCGWindowName is empty for other apps' windows",
+      "depends": "WindowTree.namesAvailable, candidate filter",
+      "expect": {"otherAppNamesEmpty": true}
+    },
+    "A10": {
+      "title": "an AX call to a stopped process returns within the messaging timeout (1 s), not forever",
+      "depends": "06-05 F5 hang safety (AccessibilityService messaging timeout)",
+      "expect": {"max_stoppedCallMs": 1500}
+    },
+    "A11": {
+      "title": "the make-key record pair (0xF8 bytes, kinds 0x01/0x02) makes the window key",
+      "depends": "07-10 WindowFocusEvent",
+      "expect": {"keyWindowChanged": true}
+    },
+    "A12": {
+      "title": "setting kAXMinimized=false restores the window and keeps its ID",
+      "depends": "07-09 restore step",
+      "expect": {"restored": true, "sameID": true}
+    }
+  }
+}

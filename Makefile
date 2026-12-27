@@ -26,7 +26,7 @@ XC_FILTER := 'error:|warning:|Test Suite .* (passed|failed)|\*\* .* (SUCCEEDED|F
 # never run this Makefile's targets in parallel, even under `make -j` or MAKEFLAGS=-jN.
 .NOTPARALLEL:
 
-.PHONY: help build build-release build-debug test test-coverage coverage-check analyze lint ci release-symbols fixture fixture-check fixture-corpus install run run-release run-debug logs clean icon screenshots
+.PHONY: help build build-release build-debug test test-coverage coverage-check analyze lint ci release-symbols fixture fixture-check fixture-corpus canary install run run-release run-debug logs clean icon screenshots
 
 help: ##@Helper Display all commands and descriptions
 	@printf "\n"
@@ -112,6 +112,20 @@ fixture-corpus: ##@Testing Rebuild the reconstructed Phase 7 switch fixtures fro
 	@for log in scripts/corpus/*.log; do name=$$(basename "$$log" .log); \
 		$(PY) scripts/fixture.py from-event-log --log "$$log" --name "$$name" --keep-docs \
 			--note "reconstructed Phase 7 case, see scripts/corpus/README.md"; done
+
+# Live macOS canaries (08-04): opt-in, never in test/ci. Own windows only. Separate derived data (never AltTab/build,
+# where the founder's app runs); signed like build-debug so the Accessibility grant of the local identity applies.
+CANARY_DD ?= $(or $(TMPDIR),/tmp/)alttab-canary-dd
+
+canary: ##@Testing Live macOS assumption checks A1-A12 (DISRUPTIVE=1 adds focus/fullscreen/Space; CANARY_EXPECTATIONS=<file>)
+	@echo "Running macOS canaries (derived data: $(CANARY_DD))..."
+	@mkdir -p $(LOG_DIR)
+	@cd AltTab && rc=0; TEST_RUNNER_ALTTAB_CANARY=1 TEST_RUNNER_ALTTAB_CANARY_DISRUPTIVE=$(DISRUPTIVE) \
+		TEST_RUNNER_ALTTAB_CANARY_EXPECTATIONS=$(CANARY_EXPECTATIONS) TEST_RUNNER_ALTTAB_CANARY_LOG_DIR=$(CANARY_LOG_DIR) \
+		xcodebuild -project AltTab.xcodeproj -scheme AltTab -derivedDataPath $(CANARY_DD) test -configuration Debug \
+		-destination 'platform=macOS' $(SIGN_ARGS) -only-testing:AltTabTests/CanaryTests > $(XC_LOG) 2>&1 || rc=$$?; \
+		grep -E 'MACOS CHANGED|canary (setup|inconclusive):|Test Case .* (passed|failed|skipped)|Executed [0-9]+ tests|error:' $(XC_LOG) || true; \
+		echo "Canary traces: ~/Library/Logs/AltTab/canary/"; exit $$rc
 
 install: ##@App Install the app
 	./build.sh install

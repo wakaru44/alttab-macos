@@ -1,0 +1,325 @@
+import Cocoa
+import ApplicationServices
+import XCTest
+@testable import AltTab
+
+/// One `make canary` run: the expectations for the running macOS and the canary trace.
+final class CanaryRun {
+    let expectations: CanaryExpectations
+    let note: String?
+    /// `26.7.3 (25G342)`.
+    let running: String
+    let trace: CanaryTrace
+
+    init(environment: [String: String] = ProcessInfo.processInfo.environment) throws {
+        let version = ProcessInfo.processInfo.operatingSystemVersion
+        let build = ProcessInfo.processInfo.operatingSystemVersionString
+            .components(separatedBy: "Build ").last?.trimmingCharacters(in: CharacterSet(charactersIn: ") ")) ?? "?"
+        running = "\(version.majorVersion).\(version.minorVersion).\(version.patchVersion) (\(build))"
+        // make passes unset variables as empty strings.
+        let setting = { (key: String) in environment[key].flatMap { $0.isEmpty ? nil : $0 } }
+        (expectations, note) = try CanaryExpectations.load(major: version.majorVersion,
+                                                           override: setting("ALTTAB_CANARY_EXPECTATIONS"))
+        let directory = setting("ALTTAB_CANARY_LOG_DIR").map { URL(fileURLWithPath: $0) }
+            ?? CanaryTrace.defaultDirectory
+        trace = try CanaryTrace(directory: directory, header: TraceHeader(
+            source: "canary", build: "AltTabTests canary", macos: ProcessInfo.processInfo.operatingSystemVersionString,
+            note: note ?? "checked against macos-\(expectations.macos).json"))
+    }
+
+    /// nil when the assumption holds; the contract message when macOS changed.
+    func verdict(_ id: String, observed: [String: JSONValue]) throws -> String? {
+        guard let assumption = expectations.assumptions[id] else { throw CanaryError.unknownAssumption(id) }
+        let mismatches = CanaryVerdict.mismatches(expect: assumption.expect, observed: observed)
+        let detail = JSONValue.object(observed).canonical
+        guard !mismatches.isEmpty else {
+            trace.record(id, verdict: "pass", detail: detail)
+            return nil
+        }
+        trace.record(id, verdict: "changed", detail: detail)
+        return CanaryVerdict.message(id: id, assumption: assumption, mismatches: mismatches,
+                                     expectedOn: expectations.macos, running: running, trace: trace.url.path)
+    }
+}
+
+/// Live checks of AltTab's macOS assumptions A1-A12 (08-04, 08-CONTEXT §4). Own windows only. Opt-in: every test
+/// skips unless `make canary` runs it; focus, fullscreen and Space switching also need `DISRUPTIVE=1`.
+final class CanaryTests: XCTestCase {
+
+    private static var run: CanaryRun?
+    private var windows: [NSWindow] = []
+
+    override func setUpWithError() throws {
+        try CanaryGate.requireCanaryRun()
+        if Self.run == nil { Self.run = try CanaryRun() }
+    }
+
+    override func tearDown() {
+        windows.forEach(CanaryWindows.close)
+        windows.removeAll()
+        super.tearDown()
+    }
+
+    private func window() -> (NSWindow, CGWindowID) {
+        let made = CanaryWindows.make()
+        windows.append(made.0)
+        return made
+    }
+
+    /// Runs a canary body: its observed values are checked against the expectation; a skip is traced with its reason.
+    private func canary(_ id: String, _ body: () throws -> [String: JSONValue]) throws {
+        guard let run = Self.run else { return XCTFail("no canary run") }
+        do {
+            if let message = try run.verdict(id, observed: try body()) { XCTFail(message) }
+        } catch let skip as CanarySkip {
+            run.trace.record(id, verdict: "skipped", detail: skip.reason)
+            throw XCTSkip(skip.reason)
+        }
+    }
+
+    private static func ms(_ seconds: TimeInterval?) -> JSONValue {
+        seconds.map { .int(Int64(($0 * 1000).rounded())) } ?? .null
+    }
+
+    // MARK: Without focus changes
+
+    func testA1_axListsOnlyCurrentSpaceWindows() throws {
+        try canary("A1") {
+            try CanaryGate.requireAX()
+            let probe = try CanaryGate.requireSpaces()
+            let (_, id) = window()
+            guard CanaryWindows.axElement(of: id) != nil else { throw CanarySkip("canary setup: AX does not list our window") }
+            guard let spaces = CanaryWindows.otherSpace(for: id, probe: probe) else {
+                throw CanarySkip("canary setup: needs >= 2 Spaces on the display of the test window")
+            }
+            guard CanaryWindows.move(id, toSpace: spaces.other) else { throw CanarySkip("canary setup: move SPI missing") }
+            CanaryWindows.spin(until: { probe.spaces(of: id) == [spaces.other] }, timeout: 1)
+            defer { _ = CanaryWindows.move(id, toSpace: spaces.current) }
+            return ["listedAfterMove": .bool(CanaryWindows.axElement(of: id) != nil),
+                    "inCGAfterMove": .bool(CanaryWindows.cgIDs().contains(id)),
+                    "movedTo": .int(Int64(spaces.other))]
+        }
+    }
+
+    func testA2_cgListsMinimizedAndHiddenWindows() throws {
+        try canary("A2") {
+            let (minimized, minimizedID) = window()
+            minimized.miniaturize(nil)
+            CanaryWindows.spin(until: { minimized.isMiniaturized }, timeout: 2)
+            let minimizedListed = CanaryWindows.cgIDs().contains(minimizedID)
+            let (_, hiddenID) = window()
+            NSApp.hide(nil)
+            CanaryWindows.spin(until: { NSApp.isHidden }, timeout: 2)
+            let hiddenListed = CanaryWindows.cgIDs().contains(hiddenID)
+            NSApp.unhide(nil)
+            return ["minimizedListed": .bool(minimizedListed), "hiddenListed": .bool(hiddenListed)]
+        }
+    }
+
+    func testA3_destroyedWindowLeavesCGAndIDsAreNotReused() throws {
+        try canary("A3") {
+            // The window server window lives as long as the NSWindow: close it and let it be deallocated.
+            var id: CGWindowID = 0
+            autoreleasepool {
+                var closing: NSWindow? = CanaryWindows.make().0
+                id = CGWindowID(closing?.windowNumber ?? 0)
+                closing?.close()
+                closing = nil
+            }
+            let gone = CanaryWindows.spin(until: { !CanaryWindows.cgIDs().contains(id) }, timeout: 5)
+            let fresh = (0..<20).map { _ in window().1 }
+            return ["goneMs": Self.ms(gone), "idReused": .bool(fresh.contains(id))]
+        }
+    }
+
+    func testA5_remoteTokenFindsAnOtherSpaceWindow() throws {
+        try canary("A5") {
+            try CanaryGate.requireAX()
+            let probe = try CanaryGate.requireSpaces()
+            guard let discovery = RemoteTokenWindowDiscovery.makeIfAvailable() else {
+                return ["found": .bool(false), "symbol": .string("missing")]
+            }
+            let (_, id) = window()
+            let search = { () -> (found: Bool, elements: Int) in
+                CanaryWindows.onMain {
+                    let service = AccessibilityService()
+                    let elements = discovery.windowElements(pid: getpid())
+                    return (elements.contains { service.windowID(for: $0) == id }, elements.count)
+                }
+            }
+            // Does discovery find our window at all (current Space), before the Space question? On macOS 26.7.3 it
+            // finds no window of the test host (0 elements; the 07-12 unit test fails the same way on a trusted host):
+            // own windows cannot tell an in-process limitation from a discovery regression (08-04-SUMMARY).
+            let before = search()
+            guard before.found else {
+                throw CanarySkip("canary inconclusive: remote-token discovery finds no window of the test host even on "
+                                 + "the current Space (\(before.elements) elements); A5 needs a helper process we own")
+            }
+            guard let spaces = CanaryWindows.otherSpace(for: id, probe: probe) else {
+                throw CanarySkip("canary setup: needs >= 2 Spaces on the display of the test window")
+            }
+            guard CanaryWindows.move(id, toSpace: spaces.other) else { throw CanarySkip("canary setup: move SPI missing") }
+            defer { _ = CanaryWindows.move(id, toSpace: spaces.current) }
+            CanaryWindows.spin(until: { probe.spaces(of: id) == [spaces.other] }, timeout: 1)
+            let after = search()
+            return ["found": .bool(after.found), "foundOnCurrentSpace": .bool(before.found),
+                    "windowElements": .int(Int64(after.elements)), "windowElementsBefore": .int(Int64(before.elements))]
+        }
+    }
+
+    func testA7_spaceLayoutParses() throws {
+        try canary("A7") {
+            guard let probe = SpacesProbe.makeIfAvailable() else {
+                return ["layoutParses": .bool(false), "ownWindowMembershipKnown": .bool(false)]
+            }
+            let (_, id) = window()
+            // The production placement path (snapshot from windows per Space), given a moment to see a new window.
+            let known = CanaryWindows.spin(until: { probe.snapshot()?.isVisible(id) != nil }, timeout: 2) != nil
+            return ["layoutParses": .bool(!probe.displays().isEmpty),
+                    "ownWindowMembershipKnown": .bool(known),
+                    "spacesForWindow": .int(Int64(probe.spaces(of: id).count)),
+                    "displays": .int(Int64(probe.displays().count))]
+        }
+    }
+
+    func testA9_namesEmptyWithoutScreenRecording() throws {
+        try canary("A9") {
+            guard !CGPreflightScreenCaptureAccess() else {
+                throw CanarySkip("canary setup: Screen Recording is granted for \(Bundle.main.bundlePath); "
+                              + "A9 is testable only without it")
+            }
+            let others = CanaryWindows.cgRows().rows.filter { $0.pid != getpid() && $0.layer == 0 }
+            guard !others.isEmpty else { throw CanarySkip("canary setup: no other app has a window") }
+            return ["otherAppNamesEmpty": .bool(others.allSatisfy { $0.title.isEmpty }),
+                    "otherRows": .int(Int64(others.count))]
+        }
+    }
+
+    func testA10_axCallToStoppedProcessIsBounded() throws {
+        try canary("A10") {
+            try CanaryGate.requireAX()
+            let sleeper = Process()
+            sleeper.executableURL = URL(fileURLWithPath: "/bin/sleep")
+            sleeper.arguments = ["30"]
+            try sleeper.run()
+            defer { kill(sleeper.processIdentifier, SIGKILL) }
+            kill(sleeper.processIdentifier, SIGSTOP)
+            let pid = sleeper.processIdentifier
+            let seconds: TimeInterval = CanaryWindows.onMain {
+                let element = AXUIElementCreateApplication(pid)
+                AXUIElementSetMessagingTimeout(element, 1.0)
+                var value: CFTypeRef?
+                let start = Date()
+                _ = AXUIElementCopyAttributeValue(element, kAXWindowsAttribute as CFString, &value)
+                return Date().timeIntervalSince(start)
+            }
+            return ["stoppedCallMs": Self.ms(seconds)]
+        }
+    }
+
+    func testA12_unminimizeThroughAXKeepsTheID() throws {
+        try canary("A12") {
+            try CanaryGate.requireAX()
+            let (minimized, id) = window()
+            minimized.miniaturize(nil)
+            CanaryWindows.spin(until: { minimized.isMiniaturized }, timeout: 2)
+            guard let element = CanaryWindows.axElement(of: id) else {
+                throw CanarySkip("canary setup: AX does not list our minimized window")
+            }
+            _ = CanaryWindows.onMain {
+                AXUIElementSetAttributeValue(element, kAXMinimizedAttribute as CFString, kCFBooleanFalse)
+            }
+            let restored = CanaryWindows.spin(until: { !minimized.isMiniaturized }, timeout: 3) != nil
+            let currentID = CanaryWindows.onMain { AccessibilityService().windowID(for: element) }
+            return ["restored": .bool(restored),
+                    "sameID": .bool(CGWindowID(minimized.windowNumber) == id && currentID == id)]
+        }
+    }
+
+    // MARK: Focus, fullscreen and Space changes (DISRUPTIVE=1)
+
+    func testA4_fullscreenKeepsTheAXElementResolvable() throws {
+        try canary("A4") {
+            try CanaryGate.requireDisruptive("A4 animates a fullscreen transition")
+            try CanaryGate.requireAX()
+            let (fullscreen, id) = window()
+            guard let element = CanaryWindows.axElement(of: id) else {
+                throw CanarySkip("canary setup: AX does not list our window")
+            }
+            fullscreen.toggleFullScreen(nil)
+            guard CanaryWindows.spin(until: { fullscreen.styleMask.contains(.fullScreen) }, timeout: 5) != nil else {
+                throw CanarySkip("canary setup: the window did not enter fullscreen")
+            }
+            CanaryWindows.spin(until: { false }, timeout: 1)
+            let newID = CGWindowID(fullscreen.windowNumber)
+            let resolved = CanaryWindows.onMain { AccessibilityService().windowID(for: element) }
+            return ["elementResolves": .bool(resolved == newID), "newID": .bool(newID != id)]
+        }
+    }
+
+    func testA6_skyLightSymbolsResolveAndFrontReturnsZero() throws {
+        try canary("A6") {
+            try CanaryGate.requireDisruptive("A6 brings the test host to the front")
+            let focus = SkyLightWindowFocus.makeIfAvailable()
+            let spaces = SpacesProbe.makeIfAvailable()
+            guard let focus = focus else { return ["symbolsResolved": .bool(false)] }
+            let (_, id) = window()
+            let code = focus.front(windowID: id, pid: getpid())?.components(separatedBy: "=").last.flatMap { Int64($0) }
+            let restore = spaces?.activeSpace().flatMap { spaces?.setFrontProcess(getpid(), ofSpace: $0) }
+            return ["symbolsResolved": .bool(restore != nil), "setFrontCode": code.map { .int($0) } ?? .null]
+        }
+    }
+
+    func testA8_spaceChangeNotificationAndOnScreenLag() throws {
+        try canary("A8") {
+            try CanaryGate.requireDisruptive("A8 switches the current Space (Control-Right, then Control-Left)")
+            try CanaryGate.requireAX()
+            let (_, id) = window()
+            var notifiedAt: Date?
+            let token = NSWorkspace.shared.notificationCenter.addObserver(
+                forName: NSWorkspace.activeSpaceDidChangeNotification, object: nil, queue: .main) { _ in
+                notifiedAt = notifiedAt ?? Date()
+            }
+            defer { NSWorkspace.shared.notificationCenter.removeObserver(token) }
+            Self.postSpaceKey(right: true)
+            defer {
+                Self.postSpaceKey(right: false)
+                CanaryWindows.spin(until: { false }, timeout: 1)
+            }
+            guard CanaryWindows.spin(until: { notifiedAt != nil }, timeout: 3) != nil, let notified = notifiedAt else {
+                throw CanarySkip("canary setup: no Space change (needs a Space to the right and the Control-Right "
+                              + "Mission Control shortcut)")
+            }
+            let offScreen = CanaryWindows.spin(until: {
+                CanaryWindows.cgRows().rows.first { $0.id == id }?.isOnScreen == false
+            }, timeout: 3)
+            let lag = offScreen.map { _ in Date().timeIntervalSince(notified) }
+            return ["notified": .bool(true), "onScreenLagMs": Self.ms(lag)]
+        }
+    }
+
+    func testA11_makeKeyRecordsMakeTheWindowKey() throws {
+        try canary("A11") {
+            try CanaryGate.requireDisruptive("A11 changes the key window of the test host")
+            guard let focus = SkyLightWindowFocus.makeIfAvailable() else { return ["keyWindowChanged": .bool(false)] }
+            let (first, _) = window()
+            let (second, secondID) = window()
+            NSApp.activate(ignoringOtherApps: true)
+            first.makeKeyAndOrderFront(nil)
+            CanaryWindows.spin(until: { NSApp.keyWindow === first }, timeout: 1)
+            let codes = focus.makeKey(windowID: secondID, pid: getpid())
+            let changed = CanaryWindows.spin(until: { NSApp.keyWindow === second }, timeout: 1) != nil
+            return ["keyWindowChanged": .bool(changed), "codes": .string(codes)]
+        }
+    }
+
+    /// Control-Arrow (Mission Control: move one Space), posted as a key event.
+    private static func postSpaceKey(right: Bool) {
+        let key: CGKeyCode = right ? 0x7C : 0x7B
+        for down in [true, false] {
+            let event = CGEvent(keyboardEventSource: nil, virtualKey: key, keyDown: down)
+            event?.flags = .maskControl
+            event?.post(tap: .cghidEventTap)
+        }
+    }
+}

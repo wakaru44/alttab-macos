@@ -128,7 +128,8 @@
         "source": {
           "enum": [
             "recorded",
-            "reconstructed"
+            "reconstructed",
+            "canary"
           ]
         },
         "git": {

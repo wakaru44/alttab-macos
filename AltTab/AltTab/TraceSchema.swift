@@ -108,7 +108,8 @@ enum TraceFile {
 
 /// Where and how a trace was made. Every field but `source` is optional (reconstructed traces lack most).
 struct TraceHeader: Codable, Equatable {
-    /// `recorded` (the app's recorder) or `reconstructed` (lifted from logs or written from a bug report).
+    /// `recorded` (the app's recorder), `reconstructed` (lifted from logs or written from a bug report) or `canary`
+    /// (a live canary run, 08-04).
     let source: String
     var git: String?
     var build: String?
