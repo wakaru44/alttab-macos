@@ -1,0 +1,36 @@
+AltTab/AltTab.xcodeproj/project.pbxproj
+  s_cf40f3307664e1::t_f1f8048fcf79cc 459,542-564,821,847
+AltTab/AltTabTests/Views/SwitcherPanelTests.swift
+  s_cf40f3307664e1::t_5aa16c1cce7aa1 37
+  s_cf40f3307664e1::t_fb9447b155c59d 28-31
+Makefile
+  s_cf40f3307664e1::t_1ba7c2df57f129 11-13
+  s_cf40f3307664e1::t_5c5303ba86f245 57
+AltTab/AltTab/SwitcherPanel.swift
+  s_cf40f3307664e1::t_37e3b152e5e8da 102-104,107-108,114-116
+  s_95f0f385d60126::t_31c46d4713193b 117-118
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "47bd9d7947d013c47a7e2a9a1f19e3592133b332",
+  "prompts": {},
+  "sessions": {
+    "s_95f0f385d60126": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "4da0103b-1535-4680-b03e-8a064161e2bb",
+        "model": "claude-sonnet-5-6"
+      },
+      "human_author": "Wakaru Himura <wakaru44@gmail.com>"
+    },
+    "s_cf40f3307664e1": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "036424fd-f5fc-4db3-9bd9-534efe651b01",
+        "model": "claude-sonnet-5-5"
+      },
+      "human_author": "Wakaru Himura <wakaru44@gmail.com>"
+    }
+  }
+}
