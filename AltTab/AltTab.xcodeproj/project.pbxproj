@@ -73,6 +73,7 @@
 		A624C01C37E54ED6B5001AEA /* WindowFocusEventTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1B4E84A5526654FB017DD845 /* WindowFocusEventTests.swift */; };
 		57FA11A435A16C788F0FC0E5 /* WindowSwitchTypes.swift in Sources */ = {isa = PBXBuildFile; fileRef = 586DCF3F654A4D3D742CA838 /* WindowSwitchTypes.swift */; };
 		40B17E67D40EBD5A9C0CCEDF /* SwitchRequests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9BAD5358C115914748307017 /* SwitchRequests.swift */; };
+		8F97EEAA93C04D5386C532A4 /* WindowTreeTypes.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4A538D000B186B60472B3B2D /* WindowTreeTypes.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -157,6 +158,7 @@
 		1B4E84A5526654FB017DD845 /* WindowFocusEventTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WindowFocusEventTests.swift; sourceTree = "<group>"; };
 		586DCF3F654A4D3D742CA838 /* WindowSwitchTypes.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WindowSwitchTypes.swift; sourceTree = "<group>"; };
 		9BAD5358C115914748307017 /* SwitchRequests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SwitchRequests.swift; sourceTree = "<group>"; };
+		4A538D000B186B60472B3B2D /* WindowTreeTypes.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WindowTreeTypes.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -214,6 +216,7 @@
 		A50000020000000000000002 /* AltTab */ = {
 			isa = PBXGroup;
 			children = (
+				4A538D000B186B60472B3B2D /* WindowTreeTypes.swift */,
 				9BAD5358C115914748307017 /* SwitchRequests.swift */,
 				586DCF3F654A4D3D742CA838 /* WindowSwitchTypes.swift */,
 				F22E87AC498684C1217DF26B /* WindowFocusEvent.swift */,
@@ -438,6 +441,7 @@
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				8F97EEAA93C04D5386C532A4 /* WindowTreeTypes.swift in Sources */,
 				40B17E67D40EBD5A9C0CCEDF /* SwitchRequests.swift in Sources */,
 				57FA11A435A16C788F0FC0E5 /* WindowSwitchTypes.swift in Sources */,
 				9E5D61CCAE71C2FC4B3B24EA /* WindowFocusEvent.swift in Sources */,

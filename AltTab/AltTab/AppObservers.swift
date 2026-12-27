@@ -64,7 +64,10 @@ final class AppObservers {
     // Main-thread only. An entry exists only after a registration succeeded and was attached.
     private var observers: [pid_t: AnyObject] = [:]
     // Pids whose registration is in flight on the worker; prevents duplicate registrations.
-    private var pending = Set<pid_t>()
+    /// Registrations in flight, each with its own token (07-12): `forget` cancels one, and a stale completion
+    /// (cancelled, or superseded by a newer registration of the same pid) neither attaches nor clears the marker.
+    private var pending: [pid_t: Int] = [:]
+    private var nextToken = 0
     /// Bumped on every start/stop; worker results from another generation are discarded.
     private var generation = 0
     private(set) var isActive = false
@@ -108,9 +111,13 @@ final class AppObservers {
     /// (grant, activation) retries it.
     func observe(pids: [pid_t]) {
         guard isActive else { return }
-        let targets = pids.filter { $0 != selfPID && observers[$0] == nil && !pending.contains($0) }
-        guard !targets.isEmpty else { return }
-        pending.formUnion(targets)
+        let pids = pids.filter { $0 != selfPID && observers[$0] == nil && pending[$0] == nil }
+        guard !pids.isEmpty else { return }
+        let targets = pids.map { pid -> (pid_t, Int) in
+            nextToken += 1
+            pending[pid] = nextToken
+            return (pid, nextToken)
+        }
 
         let expected = generation
         let context = Unmanaged.passUnretained(self).toOpaque()
@@ -118,10 +125,12 @@ final class AppObservers {
         let worker = self.worker
         worker { [main = self.main, applyTimeout = self.applyTimeout] in
             applyTimeout()
-            let results = targets.map { ($0, registrar.register(pid: $0, context: context)) }
+            let results = targets.map { pid, token in
+                Registration(pid: pid, token: token, observer: registrar.register(pid: pid, context: context))
+            }
             main { [weak self] in
                 guard let self = self else {
-                    Self.discard(results, registrar: registrar, worker: worker)
+                    Self.discard(results.map { ($0.pid, $0.observer) }, registrar: registrar, worker: worker)
                     return
                 }
                 self.finish(results, generation: expected)
@@ -131,6 +140,7 @@ final class AppObservers {
 
     /// Stops observing one app: detach on main first (no more callbacks), unregister on the worker (IPC).
     func forget(pid: pid_t) {
+        pending.removeValue(forKey: pid)   // a registration still in flight is cancelled: it will not attach
         guard let observer = observers.removeValue(forKey: pid) else { return }
         registrar.detach(observer)
         let registrar = self.registrar
@@ -153,12 +163,21 @@ final class AppObservers {
 
     // MARK: - Private
 
-    private func finish(_ results: [(pid_t, AnyObject?)], generation expected: Int) {
+    /// One registration result: the app, its token, the observer (nil when registration failed).
+    private struct Registration {
+        let pid: pid_t
+        let token: Int
+        let observer: AnyObject?
+    }
+
+    private func finish(_ results: [Registration], generation expected: Int) {
         var stale: [(pid_t, AnyObject?)] = []
-        for (pid, observer) in results {
-            pending.remove(pid)
+        for result in results {
+            let (pid, observer) = (result.pid, result.observer)
+            let current = pending[pid] == result.token
+            if current { pending.removeValue(forKey: pid) }
             guard let observer = observer else { continue }
-            if expected == generation && isActive && observers[pid] == nil {
+            if current && expected == generation && isActive && observers[pid] == nil {
                 registrar.attach(observer)
                 observers[pid] = observer
             } else {

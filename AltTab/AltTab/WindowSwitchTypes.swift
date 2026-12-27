@@ -76,6 +76,8 @@ enum Verification {
 struct Wait {
     let deadline: TimeInterval
     var giveUpEarly: ((SwitchObservation, TimeInterval) -> Bool)?
+    /// A re-press may end this wait only when another round can still be scheduled (07-12, Codex 5).
+    var acceptsRePress = false
 }
 
 /// Where the switch started, for upstream's origin-Space repair (`Window.swift` 393-404, 460, 592-597).
@@ -128,8 +130,9 @@ protocol WindowControlling: AnyObject {
     /// Public activation; used only when SkyLight is unavailable.
     func activate(_ pid: pid_t) -> Bool
     /// App-level fallback for windows without an AX element (e.g. Steam/CEF): reopen the app like a Dock click
-    /// (restores a minimized window), else activate all its windows. Returns whether a request was made.
-    func reopen(_ pid: pid_t) -> Bool
+    /// (restores a minimized window), else activate all its windows. The deferred activation runs only while
+    /// `stillWanted()` (07-12: never after a newer switch). Returns whether a request was made.
+    func reopen(_ pid: pid_t, stillWanted: @escaping () -> Bool) -> Bool
     /// Reacquires the window's AX element: AXWindows, then focused/main window, then remote-token discovery.
     func acquireElement(for windowID: CGWindowID, pid: pid_t) -> AXUIElement?
     /// The element's current CGWindowID; nil when the element is stale.
@@ -139,8 +142,10 @@ protocol WindowControlling: AnyObject {
     /// Live `kAXMinimized`.
     func isMinimized(_ element: AXUIElement) -> Bool
     func unminimize(_ element: AXUIElement) -> Bool
-    /// SkyLight: front exactly this window by ID and make it key (switches Space, fullscreen included).
-    func focusWindow(_ windowID: CGWindowID, pid: pid_t) -> FocusAttempt
+    /// SkyLight step 1: front the process with exactly this window (switches Space, fullscreen included).
+    func frontProcess(_ windowID: CGWindowID, pid: pid_t) -> FocusAttempt
+    /// SkyLight step 2: the make-key down/up records; returns their raw result codes for the log.
+    func makeKey(_ windowID: CGWindowID, pid: pid_t) -> String
     /// `kAXRaiseAction` only.
     @discardableResult func raise(_ element: AXUIElement) -> Bool
     /// Samples focus, presentation and Spaces for the window.
@@ -158,7 +163,15 @@ protocol WindowControlling: AnyObject {
 protocol WindowSwitching: AnyObject {
     /// `onFronted` runs on main once the target has been fronted (or the switch ended without fronting): the
     /// switcher panel is ordered out then, as upstream does (`TilesPanel.orderOutOnceFronted`).
-    func switchTo(_ window: WindowInfo, onFronted: @escaping () -> Void, completion: @escaping (SwitchOutcome) -> Void)
+    func switchTo(_ window: WindowInfo, onFronted: @escaping () -> Void, completion: @escaping (SwitchReport) -> Void)
+}
+
+/// What a switch reports to its caller: the outcome and, when it landed, the landed window in store terms (its
+/// current CGWindowID and AX element), so the store can rekey a re-created window (07-12 item 9).
+struct SwitchReport {
+    let outcome: SwitchOutcome
+    var landedID: CGWindowID?
+    var element: AXUIElement?
 }
 
 /// Timestamped steps of one switch, for the log.
@@ -177,4 +190,42 @@ struct Trace {
     }
 
     var text: String { steps.joined(separator: "; ") }
+}
+
+// MARK: - Switch internals
+
+extension WindowSwitcher {
+
+    struct Timing {
+        /// Sample period while verifying.
+        var poll: TimeInterval = 0.1
+        /// How long one round may take to land (Space animation included).
+        var verifyDeadline: TimeInterval = 1.5
+        /// How long unhide or unminimize may take to be observed.
+        var restoreDeadline: TimeInterval = 1.0
+        /// Shorter verification for a window without an AX element before the app-level fallback.
+        var elementlessDeadline: TimeInterval = 0.6
+        /// Cross-Space target: if no Space move has started by then, the next round goes now, not after the
+        /// full deadline (07-11: a round 1.5 s later never moved the Space; a fresh request ~0.5 s later did).
+        var earlyRetry: TimeInterval = 0.3
+        /// Ceiling on rounds per switch, re-presses included.
+        var maxRounds = 4
+    }
+
+    enum RoundResult {
+        case stop(SwitchOutcome)
+        case next(Verification)
+    }
+
+    /// One round's inputs: its number, whether it is the last allowed one (it then waits the full deadline: the
+    /// retry gets time to land), the window, and the fresh observation it starts from.
+    struct RoundContext {
+        let round: Int
+        let isLast: Bool
+        let goal: Goal
+        let start: SwitchObservation
+    }
+
+    /// The window to land: its current ID and owning PID.
+    typealias Goal = (id: CGWindowID, pid: pid_t)
 }

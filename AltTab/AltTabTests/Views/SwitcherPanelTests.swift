@@ -48,9 +48,27 @@ final class SwitcherPanelTests: XCTestCase {
         let frames = cells().map { $0.frame }
         XCTAssertEqual(frames[1].minY, frames[0].minY, "row-major: next cell on the same row")
         XCTAssertGreaterThan(frames[panel.columnCount].minY, frames[0].minY, "then the next row")
-        if !panel.layout.scrolls {
-            XCTAssertTrue(frames.allSatisfy { $0.maxY <= panel.layout.contentSize.height + 0.5 })
-        }
+        // 07-12 (Codex 8): check the real clip, not the layout's own numbers.
+        XCTAssertFalse(panel.layout.scrolls, "20 windows fit without scrolling on a normal screen")
+        let visible = clipBounds()
+        XCTAssertTrue(frames.allSatisfy { visible.insetBy(dx: -0.5, dy: -0.5).contains($0) },
+                      "every cell inside the visible clip \(visible): \(frames.filter { !visible.contains($0) })")
+    }
+
+    func testOverflowingGrid_scrollsTheSelectedLastRowIntoView() {
+        let count = 400
+        panel.show(windows: WindowInfoFactory.makeList(count: count), selectedIndex: count - 1)
+        XCTAssertTrue(panel.layout.scrolls, "400 windows cannot fit at the minimum size")
+        let last = cells()[count - 1].frame
+        XCTAssertTrue(clipBounds().insetBy(dx: -0.5, dy: -0.5).contains(last),
+                      "the selected last cell \(last) is scrolled into the clip \(clipBounds())")
+        XCTAssertFalse(clipBounds().contains(cells()[0].frame), "and the first row is scrolled out")
+    }
+
+    /// The scroll view's visible document rect: what the user actually sees.
+    private func clipBounds() -> CGRect {
+        let scroll = allSubviews(of: panel.contentView).compactMap { $0 as? NSScrollView }.first
+        return scroll?.contentView.documentVisibleRect ?? .zero
     }
 
     func testShowAgain_replacesCells() {

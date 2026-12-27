@@ -129,7 +129,7 @@ final class WindowTreeReconcileTests: XCTestCase {
                     TreeFacts.cg($0, pid: owner($0), onScreen: Bool.random(using: &rng), title: "w\($0)")
                 }
                 tree.apply(.scanned(TreeFacts.scan(apps, cg: cg, full: Bool.random(using: &rng))))
-                if Bool.random(using: &rng) { tree.apply(.alive(Set(ids))) }
+                if Bool.random(using: &rng) { tree.apply(.alive(Set(ids), sampledAt: EvidenceClock.next())) }
                 XCTAssertEqual(Set(tree.windows.keys), start, "round \(round) step \(step): a window was removed")
                 XCTAssertEqual(tree.violations(), [])
             }
@@ -286,17 +286,17 @@ final class WindowTreeReconcileTests: XCTestCase {
     func testOtherSpaceWindow_survivesLivenessAndFullScan() {
         // Window 1 confirmed on Space 1; the user is now on Space 2 where AX lists only window 3.
         apply(TreeFacts.scan([appScan(10, [TreeFacts.ax(1, pid: 10)])], cg: [TreeFacts.cg(1, pid: 10)]))
-        tree.apply(.alive([1, 3]))
+        tree.apply(.alive([1, 3], sampledAt: EvidenceClock.next()))
         apply(TreeFacts.scan([appScan(10, [TreeFacts.ax(3, pid: 10)])],
                              cg: [TreeFacts.cg(3, pid: 10), TreeFacts.cg(1, pid: 10, onScreen: false)]))
-        tree.apply(.alive([1, 3]))
+        tree.apply(.alive([1, 3], sampledAt: EvidenceClock.next()))
         XCTAssertEqual(Set(tree.recency), [1, 3])
         XCTAssertEqual(tree.placement(of: 1), .elsewhere)
     }
 
     func testEmptyLiveness_changesNothing() {
         apply(TreeFacts.scan([appScan(10, [TreeFacts.ax(1, pid: 10)])], cg: [TreeFacts.cg(1, pid: 10)]))
-        tree.apply(.alive([]))
+        tree.apply(.alive([], sampledAt: EvidenceClock.next()))
         XCTAssertEqual(tree.recency, [1])
     }
 
@@ -355,6 +355,133 @@ final class WindowTreeReconcileTests: XCTestCase {
         apply(TreeFacts.scan([appScan(10, [TreeFacts.ax(4, pid: 10), TreeFacts.ax(5, pid: 10)])],
                              cg: [TreeFacts.cg(4, pid: 10), TreeFacts.cg(5, pid: 10)]))
         XCTAssertEqual(tree.recency, [5, 4])
+    }
+}
+
+
+/// 07-12 Codex 1, 3, 6: negative evidence is sequenced; placement comes from Space membership; no resurrection.
+final class WindowTreeEvidenceTests: XCTestCase {
+    private var tree = WindowTree(excludedPID: 1)
+
+    private func apply(_ event: WindowEvent, file: StaticString = #filePath, line: UInt = #line) {
+        tree.apply(event)
+        XCTAssertEqual(tree.violations(), [], file: file, line: line)
+    }
+
+    private func appScan(_ pid: pid_t, _ ax: [AXWindowFact]?) -> AppScan {
+        AppScan(app: TreeFacts.app(pid), axWindows: ax)
+    }
+
+    // MARK: Codex 1 (blocker): stale negative evidence
+
+    func testDelayedLiveness_olderThanANewWindow_doesNotRemoveIt() {
+        apply(.appLaunched(TreeFacts.app(10)))
+        let sampled = EvidenceClock.next()                       // liveness sampled now, window 5 not yet there
+        apply(.windowCreated(TreeFacts.ax(5, pid: 10)))          // window 5 learned after the sample
+        apply(.alive([99], sampledAt: sampled))                  // the older sample arrives late
+        XCTAssertEqual(tree.recency, [5], "a sample older than the window's evidence cannot remove it")
+        apply(.alive([99], sampledAt: EvidenceClock.next()))     // a newer sample without 5: evidence it is gone
+        XCTAssertTrue(tree.windows.isEmpty)
+    }
+
+    func testDelayedScan_olderThanANewWindowOfAnotherApp_doesNotRemoveIt() {
+        apply(.appLaunched(TreeFacts.app(10)))
+        apply(.appLaunched(TreeFacts.app(20)))
+        let cgStamp = EvidenceClock.next()                       // partial scan of app 10 samples CG now
+        apply(.windowCreated(TreeFacts.ax(7, pid: 20)))          // app 20's new window, learned after that sample
+        apply(.scanned(SystemScan(apps: [appScan(10, [])], cgWindows: [TreeFacts.cg(50, pid: 99)], isFull: false,
+                                  cgStamp: cgStamp)))
+        XCTAssertEqual(tree.recency, [7], "a partial scan's older sample does not judge another app's newer window")
+    }
+
+    func testValidIDWithUnparseableMetadata_countsAsAlive() {
+        apply(.scanned(TreeFacts.scan([appScan(10, [TreeFacts.ax(1, pid: 10)])], cg: [TreeFacts.cg(1, pid: 10)])))
+        // Window 1's row lost its owner/layer keys: not parsed, but its ID is in the sample.
+        let rows: [[String: Any]] = [[kCGWindowNumber as String: CGWindowID(1)],
+                                     [kCGWindowNumber as String: CGWindowID(50), kCGWindowOwnerPID as String: pid_t(99),
+                                      kCGWindowLayer as String: 0]]
+        let sample = SystemWindowFacts.sample(rows, stamp: EvidenceClock.next())
+        XCTAssertEqual(sample.ids, [1, 50])
+        XCTAssertEqual(sample.rows.map { $0.id }, [50])
+        apply(.scanned(SystemScan(apps: [appScan(10, [])], cgWindows: sample.rows, isFull: false, cgIDs: sample.ids,
+                                  cgStamp: sample.stamp)))
+        XCTAssertEqual(tree.recency, [1])
+    }
+
+    // MARK: Codex 6: in-flight results do not resurrect
+
+    func testActivationResultAcquiredBeforeTermination_doesNotReaddTheApp() {
+        apply(.appLaunched(TreeFacts.app(10)))
+        let staleApp = TreeFacts.app(10)                         // acquired on the worker...
+        let staleFocus = TreeFacts.ax(3, pid: 10)
+        apply(.appTerminated(10))                                // ...then the app quit before it was applied
+        apply(.appLaunched(staleApp))
+        apply(.focused(staleFocus))
+        XCTAssertNil(tree.apps[10])
+        XCTAssertTrue(tree.windows.isEmpty)
+    }
+
+    func testScanAcquiredBeforeDestroy_doesNotReinsertTheClosedWindow() {
+        apply(.appLaunched(TreeFacts.app(10)))
+        let element = TreeFacts.element(3)
+        apply(.windowCreated(TreeFacts.ax(3, pid: 10, element: element)))
+        let staleScan = TreeFacts.scan([appScan(10, [TreeFacts.ax(3, pid: 10, element: element)])],
+                                       cg: [TreeFacts.cg(3, pid: 10, title: "x")], full: false)
+        apply(.elementDestroyed(element))
+        apply(.scanned(staleScan))
+        XCTAssertTrue(tree.windows.isEmpty, "neither the AX fact nor the CG candidate predates the destroy")
+    }
+
+    func testFactsNewerThanTheTombstone_areApplied() {
+        apply(.appLaunched(TreeFacts.app(10)))
+        apply(.appTerminated(10))
+        apply(.appLaunched(TreeFacts.app(10)))                   // a genuinely newer fact (acquired after)
+        XCTAssertNotNil(tree.apps[10])
+    }
+
+    // MARK: Codex 3: placement from Space membership
+
+    func testHiddenSpaceWithStaleOnScreenBit_isElsewhere() {
+        // Window 9 lives on Space 1459 (not visible); visible are 6 and 11 (two displays); CG still says on screen.
+        let spaces = SpaceSnapshot(visible: [6, 11], membership: [9: [1459], 2: [11]])
+        apply(.scanned(SystemScan(apps: [appScan(10, [TreeFacts.ax(9, pid: 10), TreeFacts.ax(2, pid: 10)])],
+                                  cgWindows: [TreeFacts.cg(9, pid: 10, onScreen: true), TreeFacts.cg(2, pid: 10)],
+                                  isFull: true, spaces: spaces)))
+        XCTAssertEqual(tree.placement(of: 9), .elsewhere, "membership beats the stale CG bit")
+        XCTAssertEqual(tree.placement(of: 2), .onCurrentSpace, "Space 11 is visible on the second display")
+    }
+
+    func testSpacesEvent_updatesEveryKnownWindow_minimizedKeepsPrecedence_unknownKeepsFallback() {
+        apply(.scanned(TreeFacts.scan([appScan(10, [TreeFacts.ax(1, pid: 10), TreeFacts.ax(2, pid: 10, minimized: true),
+                                                    TreeFacts.ax(3, pid: 10)])],
+                                      cg: [TreeFacts.cg(1, pid: 10), TreeFacts.cg(2, pid: 10, onScreen: false),
+                                           TreeFacts.cg(3, pid: 10)])))
+        apply(.spaces(SpaceSnapshot(visible: [7], membership: [1: [6], 2: [6]])))
+        XCTAssertEqual(tree.placement(of: 1), .elsewhere, "moved off the visible Space")
+        XCTAssertEqual(tree.placement(of: 2), .minimized)
+        XCTAssertEqual(tree.placement(of: 3), .onCurrentSpace, "unknown membership: last placement stays")
+    }
+
+    func testNewAXFact_takesPlacementFromTheSnapshot() {
+        apply(.appLaunched(TreeFacts.app(10)))
+        apply(.spaces(SpaceSnapshot(visible: [7], membership: [4: [6]])))
+        apply(.windowCreated(TreeFacts.ax(4, pid: 10)))
+        XCTAssertEqual(tree.placement(of: 4), .elsewhere, "not assumed to be on the current Space")
+        apply(.windowChanged(TreeFacts.ax(4, pid: 10, minimized: true)))
+        apply(.windowChanged(TreeFacts.ax(4, pid: 10)))
+        XCTAssertEqual(tree.placement(of: 4), .elsewhere, "deminimized onto its (hidden) Space")
+    }
+
+    // MARK: Item 9: rekey through the switch report
+
+    func testSwitchLanded_rekeysAndFronts() {
+        let element = TreeFacts.element(3)
+        apply(.appLaunched(TreeFacts.app(10)))
+        apply(.windowCreated(TreeFacts.ax(3, pid: 10, element: element)))
+        apply(.windowCreated(TreeFacts.ax(4, pid: 10)))
+        apply(.switchLanded(requested: 3, landed: 8518, element: element))
+        XCTAssertEqual(tree.recency, [8518, 4], "one node, under the landed ID, in front")
+        XCTAssertNotNil(tree.windows[8518]?.membership.element)
     }
 }
 

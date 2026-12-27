@@ -179,7 +179,7 @@ final class WindowTreeTests: XCTestCase {
         step { $0.apply(.windowCreated(TreeFacts.ax(1, pid: 10))) }
         step { $0.apply(.windowCreated(TreeFacts.ax(2, pid: 10))) }
         step { $0.apply(.windowCreated(TreeFacts.ax(3, pid: 10))) }
-        step { $0.apply(.alive([2, 3, 99])) }
+        step { $0.apply(.alive([2, 3, 99], sampledAt: EvidenceClock.next())) }
         XCTAssertEqual(order, [2, 3], "the liveness pass on switcher open drops dead IDs, adds nothing")
     }
 
@@ -228,6 +228,17 @@ final class WindowTreeTests: XCTestCase {
                                                 cg: [TreeFacts.cg(8518, pid: 10, size: 2056)]))) }
         XCTAssertNil(tree.windows[8421], "the old ID is gone: CG no longer has it")
         XCTAssertNotNil(tree.windows[8518]?.membership.element, "the new ID is confirmed, not a candidate")
+    }
+
+    // MARK: 07-12 item 9 (ARCH-DEEPEN N1): a re-created window is rekeyed, never twinned
+
+    func testSameElementUnderANewID_rekeysTheNode_noTwin() {
+        let chrome = TreeFacts.element(88)
+        step { $0.apply(.appLaunched(TreeFacts.app(10))) }
+        step { $0.apply(.windowCreated(TreeFacts.ax(3, pid: 10, element: chrome))) }
+        step { $0.apply(.focused(TreeFacts.ax(8518, pid: 10, element: chrome))) }
+        step { $0.apply(.switchConfirmed(3)) }
+        XCTAssertEqual(tree.orderedWindows().map { $0.windowID }, [8518], "one node, under the current ID")
     }
 
     // MARK: I11 presentation

@@ -256,7 +256,7 @@ final class WindowSwitcherTests: XCTestCase {
         let queue = ManualExecutor(), main = ManualExecutor()
         let async = make(queue: queue.executor, main: main.executor)
         var outcomes: [SwitchOutcome] = []
-        async.switchTo(window(.onCurrentSpace, element: element), onFronted: {}) { outcomes.append($0) }
+        async.switchTo(window(.onCurrentSpace, element: element), onFronted: {}) { outcomes.append($0.outcome) }
         XCTAssertTrue(writes.isEmpty, "nothing on the caller's thread")
         queue.runAll()
         XCTAssertTrue(outcomes.isEmpty)
@@ -269,9 +269,9 @@ final class WindowSwitcherTests: XCTestCase {
         let async = make(queue: queue.executor)
         control.tag(TreeFacts.element(4), "W4", id: 4)
         var outcomes: [SwitchOutcome] = []
-        async.switchTo(window(.onCurrentSpace, element: element), onFronted: {}) { outcomes.append($0) }
+        async.switchTo(window(.onCurrentSpace, element: element), onFronted: {}) { outcomes.append($0.outcome) }
         async.switchTo(window(.onCurrentSpace, element: TreeFacts.element(4), id: 4), onFronted: {}) {
-            outcomes.append($0)
+            outcomes.append($0.outcome)
         }
         queue.runAll()
         XCTAssertEqual(outcomes, [.superseded, .switched], "the older request stops before touching anything")
@@ -327,8 +327,8 @@ final class WindowSwitcherTests: XCTestCase {
         scriptSpaceMovesOnlyAfter(focuses: 3)
         var outcomes: [SwitchOutcome] = []
         var fronted = 0
-        async.switchTo(window(.elsewhere, element: element), onFronted: { fronted += 1 }) { outcomes.append($0) }
-        async.switchTo(window(.elsewhere, element: element), onFronted: { fronted += 1 }) { outcomes.append($0) }
+        async.switchTo(window(.elsewhere, element: element), onFronted: { fronted += 1 }) { outcomes.append($0.outcome) }
+        async.switchTo(window(.elsewhere, element: element), onFronted: { fronted += 1 }) { outcomes.append($0.outcome) }
         XCTAssertEqual(queue.pending.count, 1, "joined, not queued as a new switch")
         queue.runAll()
         XCTAssertEqual(outcomes, [.switched, .switched], "no silent loss of the committed switch")
@@ -398,9 +398,159 @@ final class WindowSwitcherTests: XCTestCase {
         let line = logged[0]
         XCTAssertTrue(line.hasPrefix("switch 3 TestApp pid 10 placement=elsewhere confirmed: +0ms axPid=10 hidden=false "
                                      + "minimized=false; +0ms before: front=99"), line)
-        XCTAssertTrue(line.contains("round 1 skylight setFront=0 makeKey=[0, 0]; input: ctx; +0ms raise=true; "
+        XCTAssertTrue(line.contains("round 1 skylight setFront=0 makeKey=[0, 0]; raise=true; input: ctx; "
                                     + "+0ms landed: front=10 focused=3"), line)
         XCTAssertTrue(line.hasSuffix("-> switched"), line)
+    }
+
+    // MARK: 07-12 Codex 2: upstream first-attempt order, no diagnostics inside, fresh origin on retry
+
+    func testRound_frontThenPanelThenKeyThenRaise_noDiagnosticsBetween() {
+        var order: [String] = []
+        _ = switcher.switchNow(window(.elsewhere, element: element)) { order = self.control.sequence + ["fronted"] }
+        XCTAssertEqual(order, ["front 3", "fronted"], "the panel is dismissed right after the front call")
+        XCTAssertEqual(control.sequence, ["front 3", "key 3", "raise W3"])
+    }
+
+    func testRetry_capturesAFreshOrigin_doesNotReplayTheOldRepair() {
+        // Herdr (20) was front on Space 11; after round 1 the target's app (10) is front: round 2 must not restore 20.
+        control.active = 11
+        control.observation = { [unowned self] _, log, wid, pid in
+            let fronts = log.filter { $0.hasPrefix("focus") }.count
+            if fronts >= 2 { return self.observation(front: pid, focused: wid, onScreen: true, windowSpaces: [1459],
+                                                     visible: [1459, 6]) }
+            return self.observation(front: fronts == 0 ? 20 : pid, focused: fronts == 0 ? nil : wid, onScreen: false,
+                                    windowSpaces: [1459], visible: [11, 6])
+        }
+        XCTAssertEqual(switcher.switchNow(window(.elsewhere, element: element)), .switched)
+        XCTAssertEqual(writes.filter { $0.hasPrefix("restoreFront") }, ["restoreFront 20 space 11"],
+                       "repaired once, by round 1; round 2's fresh origin has the target's app in front")
+        XCTAssertTrue(logged[0].contains("round 2 re-observed: front=10"), logged[0])
+    }
+
+    // MARK: 07-12 Codex 4: superseded work never writes or publishes success
+
+    func testSupersededBeforeStart_writesNothing() {
+        control.hidden = true
+        control.minimizedElements = [element]
+        XCTAssertEqual(switcher.switchNow(window(.minimized, element: element), generation: 999), .superseded)
+        XCTAssertTrue(writes.isEmpty, "no unhide, unminimize or front for an obsolete request")
+    }
+
+    func testSupersededDuringObserve_doesNotReturnSwitched() {
+        let queue = ManualExecutor()
+        let async = make(queue: queue.executor)
+        control.tag(TreeFacts.element(4), "W4", id: 4)
+        var newer = false
+        control.observation = { [unowned self] _, log, wid, pid in
+            if log.contains("focus 3"), !newer {
+                newer = true   // a newer request arrives while the landed sample is being read
+                async.switchTo(self.window(.onCurrentSpace, element: TreeFacts.element(4), id: 4), onFronted: {}) { _ in }
+            }
+            return self.observation(front: pid, focused: wid, onScreen: log.contains("focus \(wid)"))
+        }
+        var first: SwitchReport?
+        async.switchTo(window(.elsewhere, element: element), onFronted: {}) { first = $0 }
+        queue.runAll()
+        XCTAssertEqual(first?.outcome, .superseded, "the landed sample belongs to an obsolete request")
+    }
+
+    func testElementless_supersededBeforeReopen_noReopen_andDeferredActivationGated() {
+        control.observation = { [unowned self] _, _, _, _ in self.observation(front: 99, focused: nil, onScreen: false) }
+        control.skyLightFocuses = false
+        _ = switcher.switchNow(window(.elsewhere))
+        let gate = try? XCTUnwrap(control.reopenStillWanted)
+        XCTAssertEqual(gate?(), true, "current request: the deferred activation may run")
+        switcher.switchTo(window(.onCurrentSpace, element: element, id: 3), onFronted: {}) { _ in }
+        XCTAssertEqual(gate?(), false, "after a newer request the deferred activation must not run")
+    }
+
+    func testPublicPath_superseded_noActivation() {
+        control.skyLightFocuses = false
+        XCTAssertEqual(switcher.switchNow(window(.onCurrentSpace, element: element), generation: 999), .superseded)
+        XCTAssertFalse(writes.contains("activate 10"))
+    }
+
+    // MARK: 07-12 Codex 5: re-presses only where a round can follow; atomic terminal decision
+
+    func testRePressAtTheRoundCap_doesNotCutVerificationShort() {
+        let queue = ManualExecutor()
+        let capped = WindowSwitcher.Timing(poll: 0.1, verifyDeadline: 1.5, restoreDeadline: 1.0,
+                                           elementlessDeadline: 0.6, earlyRetry: 0.3, maxRounds: 1)
+        let single = WindowSwitcher(control: control, log: { [unowned self] in self.logged.append($0) },
+                                    queue: queue.executor, main: Executors.immediate, timing: capped,
+                                    sleep: { [unowned self] in self.clock.addTimeInterval($0) },
+                                    now: { [unowned self] in self.clock })
+        control.observation = { [unowned self] sample, _, wid, pid in
+            self.observation(front: pid, focused: wid, onScreen: sample >= 5)   // lands at the 5th sample
+        }
+        var outcomes: [SwitchOutcome] = []
+        single.switchTo(window(.elsewhere, element: element), onFronted: {}) { outcomes.append($0.outcome) }
+        single.switchTo(window(.elsewhere, element: element), onFronted: {}) { outcomes.append($0.outcome) }
+        queue.runAll()
+        XCTAssertEqual(outcomes, [.switched, .switched], "no round left: the re-press waits for the same verification")
+        XCTAssertEqual(focusCount, 1)
+    }
+
+    func testRePressDuringPublicPath_doesNotEndItAsUnverified() {
+        let queue = ManualExecutor()
+        let async = make(queue: queue.executor)
+        control.skyLightFocuses = false
+        control.observation = { [unowned self] sample, _, wid, pid in
+            self.observation(front: pid, focused: wid, onScreen: sample >= 4)
+        }
+        var outcomes: [SwitchOutcome] = []
+        async.switchTo(window(.onCurrentSpace, element: element), onFronted: {}) { outcomes.append($0.outcome) }
+        async.switchTo(window(.onCurrentSpace, element: element), onFronted: {}) { outcomes.append($0.outcome) }
+        queue.runAll()
+        XCTAssertEqual(outcomes, [.switched, .switched])
+    }
+
+    func testRePressAtTheTerminalDecision_buysOneMoreRound() {
+        // The re-press is pending when the last allowed round misses: it is consumed atomically, one more round runs.
+        let queue = ManualExecutor()
+        let async = make(queue: queue.executor)
+        var pressed = false
+        control.observation = { [unowned self] _, log, wid, pid in
+            let fronts = log.filter { $0.hasPrefix("focus") }.count
+            if fronts == 2, !pressed {   // during round 2 (the last allowed), the user presses again
+                pressed = true
+                async.switchTo(self.window(.elsewhere, element: self.element), onFronted: {}) { _ in }
+            }
+            return self.observation(front: pid, focused: wid, onScreen: fronts >= 3, windowSpaces: [6],
+                                    visible: fronts >= 3 ? [6] : [7])
+        }
+        var outcome: SwitchOutcome?
+        async.switchTo(window(.elsewhere, element: element), onFronted: {}) { outcome = $0.outcome }
+        queue.runAll()
+        XCTAssertEqual(outcome, .switched)
+        XCTAssertEqual(focusCount, 3)
+    }
+
+    // MARK: 07-12 Codex 7: a cover that persists is not a switch
+
+    func testCoverPersistsAfterRefusedReRaise_notSwitched() {
+        control.refuseRaise = ["W3"]
+        control.observation = { [unowned self] _, _, wid, pid in
+            self.observation(front: pid, focused: wid, onScreen: true, covered: true)
+        }
+        XCTAssertEqual(switcher.switchNow(window(.onCurrentSpace, element: element)), .appOnly)
+        XCTAssertTrue(logged[0].contains("covered: re-raise=false"), logged[0])
+    }
+
+    // MARK: 07-12 item 9: the report carries the landed window in store terms
+
+    func testReport_landedIDAndElement_afterRecreation() {
+        control.currentIDs = [(element, 8518)]
+        control.observation = { [unowned self] _, log, _, pid in
+            self.observation(front: pid, focused: 8518, onScreen: log.contains("focus 8518"))
+        }
+        let report = switcher.switchReport(window(.elsewhere, element: element))
+        XCTAssertEqual(report.outcome, .switched)
+        XCTAssertEqual(report.landedID, 8518)
+        XCTAssertTrue(report.element.map { CFEqual($0, element) } ?? false)
+        control.running = []
+        XCTAssertNil(switcher.switchReport(window(.elsewhere, element: element)).landedID)
     }
 
     // MARK: System adapter (pure parts, smoke)
@@ -433,17 +583,18 @@ final class WindowSwitcherTests: XCTestCase {
         XCTAssertFalse(system.isAppHidden(-1))
         XCTAssertFalse(system.unhide(-1))
         XCTAssertFalse(system.activate(-1))
-        XCTAssertFalse(system.reopen(-1))
+        XCTAssertFalse(system.reopen(-1, stillWanted: { true }))
         XCTAssertNil(system.acquireElement(for: 1, pid: own))
         XCTAssertNil(system.windowID(of: TreeFacts.element(1)))
         XCTAssertEqual(system.elementPID(TreeFacts.element(1)), 900_001)
         XCTAssertFalse(system.isMinimized(TreeFacts.element(1)))
         XCTAssertFalse(system.unminimize(TreeFacts.element(1)))
         XCTAssertFalse(system.raise(TreeFacts.element(1)))
-        XCTAssertEqual(system.focusWindow(1, pid: own), .unavailable)
+        XCTAssertEqual(system.frontProcess(1, pid: own), .unavailable)
+        XCTAssertEqual(system.makeKey(1, pid: own), "makeKey=unavailable")
         XCTAssertFalse(system.observe(0, pid: own).onScreen)
         XCTAssertEqual(SystemWindowControl(accessibilityService: MockAccessibilityService())
-            .focusWindow(1, pid: -1), .unavailable, "no process, no PSN")
+            .frontProcess(1, pid: -1), .unavailable, "no process, no PSN")
     }
 
     func testRemoteToken_layout() {
@@ -455,11 +606,19 @@ final class WindowSwitcherTests: XCTestCase {
         XCTAssertEqual(Array(token[12..<20]), [7, 0, 0, 0, 0, 0, 0, 0])
     }
 
-    func testRemoteTokenDiscovery_realSPI_smoke() {
-        // Against the test host itself (no windows in a test host): must not crash, finds nothing or windows only.
-        guard let discovery = RemoteTokenWindowDiscovery.makeIfAvailable(maxElementID: 50, budget: 0.05) else {
-            return   // SPI missing on this macOS: the public behaviour applies
-        }
-        _ = discovery.windowElements(pid: ProcessInfo.processInfo.processIdentifier)
+    func testRemoteTokenDiscovery_findsAKnownWindowOfThisProcess() throws {
+        // A real window of the test host is the known fixture (07-12, Codex 8): the discovery must return an element
+        // for it. Skipped, explicitly, when the SPI is missing or AX is not trusted for the test host.
+        let discovery = try XCTUnwrap(RemoteTokenWindowDiscovery.makeIfAvailable(maxElementID: 2000, budget: 1.0),
+                                      "remote-token SPI missing on this macOS")
+        try XCTSkipUnless(AXIsProcessTrusted(), "AX not trusted for the test host: cannot read its window elements")
+        let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 200, height: 200), styleMask: [.titled],
+                              backing: .buffered, defer: false)
+        window.orderFrontRegardless()
+        defer { window.orderOut(nil) }
+        let wid = CGWindowID(window.windowNumber)
+        let service = AccessibilityService()
+        let elements = discovery.windowElements(pid: ProcessInfo.processInfo.processIdentifier)
+        XCTAssertTrue(elements.contains { service.windowID(for: $0) == wid }, "the fixture window was not found")
     }
 }

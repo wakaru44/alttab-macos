@@ -413,8 +413,9 @@ private final class RecordingFacts: WindowFactsProviding {
     }
     func runningApps() -> [AppFact] { record(Thread.isMainThread); return base.runningApps() }
     func app(pid: pid_t) -> AppFact? { base.app(pid: pid) }
-    func cgWindows() -> [CGWindowFact]? { base.cgWindows() }
-    func liveWindowIDs() -> Set<CGWindowID>? { base.liveWindowIDs() }
+    func cgSample() -> CGSample? { base.cgSample() }
+    func liveWindowIDs() -> (ids: Set<CGWindowID>, stamp: UInt64)? { base.liveWindowIDs() }
+    func spaceSnapshot() -> SpaceSnapshot? { base.spaceSnapshot() }
     func axWindows(of app: AppFact) -> [AXWindowFact]? { base.axWindows(of: app) }
     func fact(for element: AXUIElement, pid: pid_t) -> AXWindowFact? { base.fact(for: element, pid: pid) }
     func focusedWindow(of pid: pid_t) -> AXWindowFact? { base.focusedWindow(of: pid) }

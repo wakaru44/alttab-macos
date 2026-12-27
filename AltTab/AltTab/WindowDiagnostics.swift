@@ -11,7 +11,7 @@ enum WindowDiagnostics {
     /// Gathers the CG rows and writes the dump on a utility queue: never on the hotkey path.
     static func dump(store: WindowStore, facts: WindowFactsProviding, to url: URL = defaultURL) {
         DispatchQueue.global(qos: .utility).async {
-            let report = makeReport(tree: store.snapshot, cgRows: facts.cgWindows(),
+            let report = makeReport(tree: store.snapshot, cgRows: facts.cgSample()?.rows,
                                     runningApps: facts.runningApps(), date: Date())
             guard let data = try? JSONSerialization.data(withJSONObject: report,
                                                          options: [.prettyPrinted, .sortedKeys]) else { return }

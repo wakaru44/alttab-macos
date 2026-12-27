@@ -110,19 +110,21 @@ final class SkyLightWindowFocus {
                                    postEvent: unsafeBitCast(postEvent, to: PostEventRecordTo.self))
     }
 
-    /// Fronts `windowID` of `pid` as alt-tab-macos `Window.focus()` does: PSN, `_SLPSSetFrontProcessWithOptions`
-    /// with `kCPSUserGenerated`, then both make-key event records. Like alt-tab-macos, the SkyLight return codes do
-    /// not gate the sequence (07-08: a non-zero code made AltTab fall back to app activation, which fronts the
-    /// app's other, non-fullscreen window). Returns the result codes, or nil when the process has no PSN.
-    func focus(windowID: CGWindowID, pid: pid_t) -> String? {
+    /// Step 1 of alt-tab-macos `applyFocus`: PSN, then `_SLPSSetFrontProcessWithOptions(wid, kCPSUserGenerated)`.
+    /// The return code does not gate the switch (07-08). Returns the code, or nil when the process has no PSN.
+    func front(windowID: CGWindowID, pid: pid_t) -> String? {
         var psn = ProcessSerialNumber()
-        let status = getProcess(pid, &psn)
-        guard status == noErr else { return nil }
-        let front = setFront(&psn, windowID, Self.userGenerated)
-        // Sampled once; the mask stays on both edges (WindowFocusEvent).
+        guard getProcess(pid, &psn) == noErr else { return nil }
+        return "setFront=\(setFront(&psn, windowID, Self.userGenerated))"
+    }
+
+    /// Step 2: the `WindowFocusEvent` down/up records, left button sampled once (07-10). Returns the codes.
+    func makeKey(windowID: CGWindowID, pid: pid_t) -> String {
+        var psn = ProcessSerialNumber()
+        guard getProcess(pid, &psn) == noErr else { return "makeKey=no PSN" }
         let leftButton = CGEventSource.buttonState(.combinedSessionState, button: .left)
         let keys = WindowFocusEvent.post(windowID: windowID, leftButtonDown: leftButton) { postEvent(&psn, $0) }
-        return "setFront=\(front) makeKey=\(keys) leftButtonDown=\(leftButton)"
+        return "makeKey=\(keys) leftButtonDown=\(leftButton)"
     }
 }
 
@@ -137,6 +139,9 @@ final class SpacesProbe {
     private typealias CopyManagedDisplaySpaces = @convention(c) (UInt32) -> Unmanaged<CFArray>?
     private typealias CopySpacesForWindows = @convention(c) (UInt32, Int32, CFArray) -> Unmanaged<CFArray>?
     private typealias GetActiveSpace = @convention(c) (UInt32) -> UInt64
+    private typealias CopyWindowsWithOptionsAndTags = @convention(c) (UInt32, Int, CFArray, Int,
+                                                                      UnsafeMutablePointer<Int>,
+                                                                      UnsafeMutablePointer<Int>) -> Unmanaged<CFArray>?
     private typealias SpaceSetFrontPSN = @convention(c) (UInt32, UInt64, ProcessSerialNumber) -> Int32
     private typealias GetProcessForPID = @convention(c) (pid_t, UnsafeMutablePointer<ProcessSerialNumber>) -> OSStatus
 
@@ -147,6 +152,7 @@ final class SpacesProbe {
     private let copyDisplaySpaces: CopyManagedDisplaySpaces
     private let copySpacesForWindows: CopySpacesForWindows
     private let getActiveSpace: GetActiveSpace?
+    private var copyWindowsInSpaces: CopyWindowsWithOptionsAndTags?
     private let spaceSetFrontPSN: SpaceSetFrontPSN?
     private let getProcess: GetProcessForPID?
 
@@ -159,6 +165,8 @@ final class SpacesProbe {
         self.getActiveSpace = getActiveSpace
         self.spaceSetFrontPSN = spaceSetFrontPSN
         self.getProcess = getProcess
+        copyWindowsInSpaces = dlsym(rtldDefault, "CGSCopyWindowsWithOptionsAndTags")
+            .map { unsafeBitCast($0, to: CopyWindowsWithOptionsAndTags.self) }
     }
 
     /// nil when a symbol is missing.
@@ -200,6 +208,31 @@ final class SpacesProbe {
             return DisplaySpaces(display: display["Display Identifier"] as? String ?? "?", current: current,
                                  spaces: spaces)
         }
+    }
+
+    /// Window IDs on one Space (upstream `CGSCallScheduler.windowsInSpaces`, options bit 1: include windows of apps
+    /// assigned to all Spaces). Empty when unavailable.
+    func windows(inSpace space: UInt64) -> [CGWindowID] {
+        guard let copy = copyWindowsInSpaces else { return [] }
+        var setTags = 0
+        var clearTags = 0
+        let spaces = [NSNumber(value: space)] as CFArray
+        guard let ids = copy(connection, 0, spaces, 1 << 1, &setTags, &clearTags)?.takeRetainedValue()
+            as? [NSNumber] else { return [] }
+        return ids.map { CGWindowID($0.uint32Value) }
+    }
+
+    /// Visible Spaces and per-window membership, sampled together (07-12; upstream `Spaces.query` with the window
+    /// map, one query per Space). nil when the layout or the membership could not be read.
+    func snapshot() -> SpaceSnapshot? {
+        let layout = displays()
+        guard !layout.isEmpty, copyWindowsInSpaces != nil else { return nil }
+        var membership: [CGWindowID: [UInt64]] = [:]
+        for space in layout.flatMap({ $0.spaces }) {
+            for id in windows(inSpace: space) { membership[id, default: []].append(space) }
+        }
+        guard !membership.isEmpty else { return nil }
+        return SpaceSnapshot(visible: Set(layout.map { $0.current }), membership: membership)
     }
 
     /// The active Space (the one with keyboard focus); nil when the SPI is missing.

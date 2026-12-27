@@ -187,4 +187,33 @@ final class AppObserversTests: XCTestCase {
         XCTAssertEqual(received.map { $0.0 }, [.windowCreated])
         XCTAssertEqual(received.map { $0.1 }, [4321], "pid read locally from the element")
     }
+
+    // MARK: 07-12 Codex 6: per-registration tokens
+
+    func testForgetWhileRegistering_cancelsTheRegistration() {
+        let worker = ManualExecutor()
+        observers = make(worker: worker.executor)
+        observers.start()
+        observers.observe(pids: [4001])
+        observers.forget(pid: 4001)                    // the app quit while registration is in flight
+        worker.runAll()
+        worker.runAll()
+        XCTAssertTrue(observers.observedPIDs.isEmpty, "never attached after quit")
+        XCTAssertEqual(registrar.unregistered, [4001], "and unregistered")
+    }
+
+    func testStaleCompletion_doesNotClearANewerRegistration() {
+        let worker = ManualExecutor()
+        observers = make(worker: worker.executor)
+        observers.start()
+        observers.observe(pids: [4001])                // registration A
+        observers.forget(pid: 4001)                    // cancelled
+        observers.observe(pids: [4001])                // registration B (the app came back / a retry)
+        XCTAssertEqual(registrar.registerAttempts, [], "both still queued")
+        worker.runAll()                                // A and B complete, in order
+        worker.runAll()
+        XCTAssertEqual(observers.observedPIDs, [4001], "B is attached; A's late completion neither attached nor "
+                       + "cleared B's marker")
+        XCTAssertEqual(registrar.attached.count, 1)
+    }
 }

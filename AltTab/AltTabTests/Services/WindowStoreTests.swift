@@ -28,7 +28,7 @@ final class WindowStoreTests: XCTestCase {
         var reported: [Set<CGWindowID>] = []
         store.onWindowsRemoved = { reported.append($0) }
         store.send(.switchConfirmed(2))
-        store.send(.alive([2]))
+        store.send(.alive([2], sampledAt: EvidenceClock.next()))
         store.send(.appTerminated(10))
         XCTAssertEqual(reported, [[1], [2]], "no call when nothing died")
     }
@@ -39,7 +39,7 @@ final class WindowStoreTests: XCTestCase {
             if index % 3 == 0 {
                 store.send(.focused(TreeFacts.ax(id, pid: 10)))
             } else if index % 3 == 1 {
-                store.send(.alive(Set((1...119).map { CGWindowID($0) })))
+                store.send(.alive(Set((1...119).map { CGWindowID($0) }), sampledAt: EvidenceClock.next()))
             } else {
                 _ = store.orderedWindows()
             }

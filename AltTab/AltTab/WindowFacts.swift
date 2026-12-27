@@ -6,11 +6,33 @@ import ApplicationServices
 // Facts are what the system says at one moment. They are gathered on the tracker worker (AX IPC, CG calls)
 // and applied to the `WindowTree` on main. Plain values: no behaviour, safe to pass across threads.
 
+/// Monotonic acquisition stamps (07-12). Every fact is stamped when it is read from the system, so the reducer can
+/// tell newer evidence from older: absence in a sample removes only windows whose last positive evidence is older
+/// than that sample, and results acquired before an app quit or a window was destroyed cannot resurrect it.
+enum EvidenceClock {
+    private static var value: UInt64 = 0
+    private static let lock = NSLock()
+
+    /// The next stamp; strictly increasing across threads.
+    static func next() -> UInt64 {
+        lock.withLock {
+            value += 1
+            return value
+        }
+    }
+}
+
 /// One running regular app.
 struct AppFact: Equatable {
     let pid: pid_t
     let name: String
     let isHidden: Bool
+    /// When it was read (`EvidenceClock`).
+    var stamp: UInt64 = EvidenceClock.next()
+
+    static func == (lhs: AppFact, rhs: AppFact) -> Bool {
+        lhs.pid == rhs.pid && lhs.name == rhs.name && lhs.isHidden == rhs.isHidden
+    }
 }
 
 /// One window as its app lists it through AX (`kAXWindowsAttribute` or a notification element).
@@ -21,6 +43,8 @@ struct AXWindowFact {
     let title: String
     let isMinimized: Bool
     let element: AXUIElement
+    /// When it was read (`EvidenceClock`).
+    var stamp: UInt64 = EvidenceClock.next()
 }
 
 /// One row of `CGWindowListCopyWindowInfo([.optionAll, .excludeDesktopElements])`.
@@ -42,12 +66,53 @@ struct AppScan {
     let axWindows: [AXWindowFact]?
 }
 
+/// Which Spaces are visible and which Spaces hold each window, sampled together (07-12). Placement comes from this
+/// (upstream `Windows.isShowing`: a window shows when one of its Spaces is visible); CG's on-screen bit is only the
+/// fallback for windows whose membership is unknown.
+struct SpaceSnapshot: Equatable {
+    /// The current Space of every display.
+    let visible: Set<UInt64>
+    /// Window → the Spaces holding it. Windows absent here have unknown membership.
+    let membership: [CGWindowID: [UInt64]]
+
+    /// true/false when the window's membership is known, nil otherwise.
+    func isVisible(_ id: CGWindowID) -> Bool? {
+        guard let spaces = membership[id], !spaces.isEmpty else { return nil }
+        return !visible.isDisjoint(with: spaces)
+    }
+}
+
+/// One CGWindowList sample: when it was taken, every window ID it returned (rows whose metadata does not parse
+/// still count as alive), and the parsed rows.
+struct CGSample {
+    let stamp: UInt64
+    let ids: Set<CGWindowID>
+    let rows: [CGWindowFact]
+}
+
 /// A reconciliation input: some or all apps, and the whole CG window list (front to back).
 struct SystemScan {
     let apps: [AppScan]
+    /// Parsed rows (metadata for admission, bounds, titles).
     let cgWindows: [CGWindowFact]
     /// True when `apps` holds every running regular app: apps absent from it have quit.
     let isFull: Bool
+    /// Every window ID of the CG sample, parsed or not: the liveness evidence (07-12).
+    let cgIDs: Set<CGWindowID>
+    /// When the CG sample was taken (before the AX sweep of the same scan).
+    let cgStamp: UInt64
+    /// Space visibility and membership, when available.
+    let spaces: SpaceSnapshot?
+
+    init(apps: [AppScan], cgWindows: [CGWindowFact], isFull: Bool, cgIDs: Set<CGWindowID>? = nil,
+         cgStamp: UInt64 = EvidenceClock.next(), spaces: SpaceSnapshot? = nil) {
+        self.apps = apps
+        self.cgWindows = cgWindows
+        self.isFull = isFull
+        self.cgIDs = cgIDs ?? Set(cgWindows.map { $0.id })
+        self.cgStamp = cgStamp
+        self.spaces = spaces
+    }
 }
 
 // MARK: - Provider
@@ -58,10 +123,12 @@ protocol WindowFactsProviding: AnyObject {
     func runningApps() -> [AppFact]
     /// The app with this PID if it is a running regular app.
     func app(pid: pid_t) -> AppFact?
-    /// The whole CG window list, front to back; nil when the window server did not answer.
-    func cgWindows() -> [CGWindowFact]?
-    /// IDs of every window the window server has (liveness only); nil on failure.
-    func liveWindowIDs() -> Set<CGWindowID>?
+    /// The whole CG window list, front to back, stamped before the call; nil when the window server did not answer.
+    func cgSample() -> CGSample?
+    /// IDs of every window the window server has (liveness only), stamped; nil on failure or an empty answer.
+    func liveWindowIDs() -> (ids: Set<CGWindowID>, stamp: UInt64)?
+    /// Space visibility and per-window membership (SkyLight); nil when unavailable.
+    func spaceSnapshot() -> SpaceSnapshot?
     /// The app's AX windows; nil when AX fails.
     func axWindows(of app: AppFact) -> [AXWindowFact]?
     /// Facts of one AX window element (from a notification); nil when its ID cannot be resolved.
@@ -79,7 +146,9 @@ extension WindowFactsProviding {
     /// did not list and the store has not confirmed (`confirmed`), also run deep discovery, so windows on other
     /// Spaces get an element and a title without being visited.
     func scan(pids: [pid_t]? = nil, deep: Bool = false, confirmed: Set<CGWindowID> = []) -> SystemScan? {
-        guard let rows = cgWindows(), !rows.isEmpty else { return nil }
+        guard let sample = cgSample(), !sample.ids.isEmpty else { return nil }
+        let rows = sample.rows
+        let spaces = spaceSnapshot()
         let namesAvailable = WindowTree.namesAvailable(in: rows)
         let apps = pids.map { $0.compactMap { app(pid: $0) } } ?? runningApps()
         let scans = apps.map { app -> AppScan in
@@ -92,7 +161,8 @@ extension WindowFactsProviding {
             if deep && unconfirmed { listed += discoverWindows(of: app, excluding: known) }
             return AppScan(app: app, axWindows: listed)
         }
-        return SystemScan(apps: scans, cgWindows: rows, isFull: pids == nil)
+        return SystemScan(apps: scans, cgWindows: rows, isFull: pids == nil, cgIDs: sample.ids,
+                          cgStamp: sample.stamp, spaces: spaces)
     }
 }
 
@@ -102,15 +172,18 @@ final class SystemWindowFacts: WindowFactsProviding {
 
     private let accessibilityService: AccessibilityProviding
     private let discovery: RemoteTokenWindowDiscovery?
+    private let spaces: SpacesProbe?
     private let selfPID = ProcessInfo.processInfo.processIdentifier
 
     /// - Parameters:
     ///   - accessibilityService: AX access (timeout applied before each app scan).
     ///   - discovery: Deep discovery through remote tokens (SPI); nil keeps public behaviour.
     init(accessibilityService: AccessibilityProviding,
-         discovery: RemoteTokenWindowDiscovery? = RemoteTokenWindowDiscovery.makeIfAvailable()) {
+         discovery: RemoteTokenWindowDiscovery? = RemoteTokenWindowDiscovery.makeIfAvailable(),
+         spaces: SpacesProbe? = SpacesProbe.makeIfAvailable()) {
         self.accessibilityService = accessibilityService
         self.discovery = discovery
+        self.spaces = spaces
     }
 
     func discoverWindows(of app: AppFact, excluding: Set<CGWindowID>) -> [AXWindowFact] {
@@ -137,19 +210,33 @@ final class SystemWindowFacts: WindowFactsProviding {
         return AppFact(pid: app.processIdentifier, name: app.localizedName ?? "Unknown", isHidden: app.isHidden)
     }
 
-    func cgWindows() -> [CGWindowFact]? {
+    func cgSample() -> CGSample? {
+        // Stamped before the call: anything learned after this stamp is newer than the sample.
+        let stamp = EvidenceClock.next()
         // No `.optionOnScreenOnly`: that option is what hid other Spaces, hidden apps and fullscreen windows.
         guard let rows = CGWindowListCopyWindowInfo([.optionAll, .excludeDesktopElements], kCGNullWindowID)
             as? [[String: Any]] else { return nil }
-        return rows.compactMap(Self.parse)
+        return Self.sample(rows, stamp: stamp)
     }
 
-    func liveWindowIDs() -> Set<CGWindowID>? {
+    func liveWindowIDs() -> (ids: Set<CGWindowID>, stamp: UInt64)? {
+        let stamp = EvidenceClock.next()
         // `CGWindowListCreate` would be cheaper, but its array holds raw IDs, not CFNumbers, which Swift cannot
         // bridge safely; reading only kCGWindowNumber from the info list costs one window-server round trip.
         guard let rows = CGWindowListCopyWindowInfo([.optionAll, .excludeDesktopElements], kCGNullWindowID)
-            as? [[String: Any]], !rows.isEmpty else { return nil }
-        return Set(rows.compactMap { $0[kCGWindowNumber as String] as? CGWindowID })
+            as? [[String: Any]] else { return nil }
+        let ids = Self.sample(rows, stamp: stamp).ids
+        return ids.isEmpty ? nil : (ids, stamp)
+    }
+
+    func spaceSnapshot() -> SpaceSnapshot? {
+        spaces?.snapshot()
+    }
+
+    /// Raw IDs from every row with a window number, parsed rows where the metadata parses. Pure (tests).
+    static func sample(_ rows: [[String: Any]], stamp: UInt64) -> CGSample {
+        CGSample(stamp: stamp, ids: Set(rows.compactMap { $0[kCGWindowNumber as String] as? CGWindowID }),
+                 rows: rows.compactMap(parse))
     }
 
     func axWindows(of app: AppFact) -> [AXWindowFact]? {

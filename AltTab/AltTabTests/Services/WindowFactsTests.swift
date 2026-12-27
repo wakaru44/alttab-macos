@@ -134,7 +134,8 @@ final class WindowFactsTests: XCTestCase {
         let own = ProcessInfo.processInfo.processIdentifier
         XCTAssertFalse(facts.runningApps().contains { $0.pid == own })
         XCTAssertNil(facts.app(pid: own))
-        _ = facts.cgWindows()
+        _ = facts.cgSample()
+        _ = facts.spaceSnapshot()
         _ = facts.liveWindowIDs()
         XCTAssertNil(facts.focusedWindow(of: own), "the mock AX has no focused window")
     }
@@ -154,8 +155,18 @@ final class StubFacts: WindowFactsProviding {
 
     func runningApps() -> [AppFact] { apps }
     func app(pid: pid_t) -> AppFact? { apps.first { $0.pid == pid } }
-    func cgWindows() -> [CGWindowFact]? { cg }
-    func liveWindowIDs() -> Set<CGWindowID>? { live }
+    /// Window IDs the CG sample returns whose metadata does not parse (07-12).
+    var unparsedIDs = Set<CGWindowID>()
+    var spaces: SpaceSnapshot?
+    func cgSample() -> CGSample? {
+        guard let rows = cg else { return nil }
+        return CGSample(stamp: EvidenceClock.next(), ids: Set(rows.map { $0.id }).union(unparsedIDs), rows: rows)
+    }
+    func liveWindowIDs() -> (ids: Set<CGWindowID>, stamp: UInt64)? {
+        guard let live = live, !live.isEmpty else { return nil }
+        return (live, EvidenceClock.next())
+    }
+    func spaceSnapshot() -> SpaceSnapshot? { spaces }
     func focusedWindow(of pid: pid_t) -> AXWindowFact? { focused[pid] }
     /// Windows deep discovery finds per app (other Spaces); calls are recorded.
     var discoverable: [pid_t: [AXWindowFact]] = [:]

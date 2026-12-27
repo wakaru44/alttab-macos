@@ -41,11 +41,12 @@ final class SystemWindowControl: WindowControlling {
         NSRunningApplication(processIdentifier: pid)?.activate() ?? false
     }
 
-    func reopen(_ pid: pid_t) -> Bool {
+    func reopen(_ pid: pid_t, stillWanted: @escaping () -> Bool) -> Bool {
         guard let app = NSRunningApplication(processIdentifier: pid) else { return false }
         guard let bundleURL = app.bundleURL else { return app.activate(options: .activateAllWindows) }
         NSWorkspace.shared.openApplication(at: bundleURL, configuration: NSWorkspace.OpenConfiguration()) { opened, _ in
-            if opened == nil { app.activate(options: .activateAllWindows) }
+            // Deferred: only while this switch is still the newest request (07-12, Codex 4).
+            if opened == nil, stillWanted() { app.activate(options: .activateAllWindows) }
         }
         return true
     }
@@ -77,9 +78,13 @@ final class SystemWindowControl: WindowControlling {
         AXUIElementSetAttributeValue(element, kAXMinimizedAttribute as CFString, false as CFTypeRef) == .success
     }
 
-    func focusWindow(_ windowID: CGWindowID, pid: pid_t) -> FocusAttempt {
-        guard let detail = skyLight?.focus(windowID: windowID, pid: pid) else { return .unavailable }
+    func frontProcess(_ windowID: CGWindowID, pid: pid_t) -> FocusAttempt {
+        guard let detail = skyLight?.front(windowID: windowID, pid: pid) else { return .unavailable }
         return .ran(detail: detail)
+    }
+
+    func makeKey(_ windowID: CGWindowID, pid: pid_t) -> String {
+        skyLight?.makeKey(windowID: windowID, pid: pid) ?? "makeKey=unavailable"
     }
 
     func raise(_ element: AXUIElement) -> Bool {

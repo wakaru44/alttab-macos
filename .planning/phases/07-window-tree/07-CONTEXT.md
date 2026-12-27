@@ -300,6 +300,31 @@ switch supersedes a pending one.
   holds the target's Space, the mouse location and the time since the last input. Misses log the same after the
   attempt.
 
+### 9.2 Evidence, placement and switch hardening (07-12; Codex review 2, ARCH-DEEPEN N1)
+
+- **Sequenced evidence.** Every fact carries a monotonic acquisition stamp (`EvidenceClock`): AX facts and app facts
+  when read, CG samples before the call. Each window keeps the stamp of its newest positive evidence (`lastSeen`).
+  Absence in a CG sample (`.scanned`, `.alive`) removes a window only if its `lastSeen` is older than the sample.
+  Liveness uses the raw ID set: a row whose metadata does not parse still counts as alive.
+- **No resurrection.** `.appTerminated` and `.elementDestroyed` leave tombstones with their event stamp. App facts,
+  AX facts and CG candidates acquired before the tombstone are ignored. Each AX observer registration has its own
+  token, so a cancelled registration never attaches, and a stale completion never clears a newer marker.
+- **Placement from Spaces.** A `SpaceSnapshot` (visible Space of each display, plus window → Spaces from
+  `CGSCopyWindowsWithOptionsAndTags` per Space) comes with every scan and every liveness pass, and on display
+  topology changes. It sets the placement of all known windows. Minimized takes precedence. CG's on-screen bit is
+  only the fallback for unknown membership.
+- **Rekey (N1).** The same AX element under a new CGWindowID (a re-created window) rekeys the node: same recency
+  position, no twin. A verified switch reports the landed ID and element (`SwitchReport`), and the store applies
+  `.switchLanded(requested:landed:element:)`. A rekey is not a removal (ADR 0003).
+- **Switch.**
+  - Each round runs upstream's order with nothing in between: front, panel dismissal, make-key, raise, origin
+    repair. Diagnostics are read after the round.
+  - A retry re-observes and captures a fresh origin.
+  - The ticket is checked at entry, after blocking reads, before every write and before publishing success, and
+    the deferred reopen activation is gated on it.
+  - Re-presses are consumed only where a round can follow, and the terminal decision is atomic with joins.
+  - A covered window needs an uncovered sample before it counts as switched.
+
 ## 10. Invariants (each has an event-sequence test)
 
 | # | Invariant |
@@ -310,7 +335,7 @@ switch supersedes a pending one.
 | I4 | After `.focused(f)` or `.switchConfirmed(w)`, `recency[0] == w` (also for a window first seen in the event) |
 | I5 | Focus within one app reorders that app's windows (w2 then w1 → w1, w2) |
 | I6 | `.appTerminated(p)` removes every window of p; a later fact for p does not resurrect it |
-| I7 | Reconcile keeps AX-listed windows and every known window CG still has (on or off screen); it drops only windows absent from both. Property test: random scans without evidence never remove a window (07-06) |
+| I7 | Reconcile keeps AX-listed windows and every known window CG still has (on or off screen); it drops only windows absent from both whose newest evidence is older than the sample (07-12). Property test: random scans without evidence never remove a window (07-06) |
 | I8 | Reconcile is idempotent and preserves relative recency of surviving windows |
 | I9 | Hide/unhide never drops windows |
 | I10 | `.elementDestroyed` removes exactly its window and returns its pid for a rescan |

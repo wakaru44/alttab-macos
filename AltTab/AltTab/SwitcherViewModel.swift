@@ -115,8 +115,11 @@ final class SwitcherViewModel {
         selectedIndex = 0
         // Recency records the switch only once the window was verified on screen (07-09).
         let store = self.store
-        switcher.switchTo(window, onFronted: { [weak self] in self?.onUpdate?() }, completion: { outcome in
-            if outcome == .switched { store.send(.switchConfirmed(window.windowID)) }
+        // The landed window comes back in store terms: a re-created window is rekeyed, not twinned (07-12 item 9).
+        switcher.switchTo(window, onFronted: { [weak self] in self?.onUpdate?() }, completion: { report in
+            guard report.outcome == .switched else { return }
+            store.send(.switchLanded(requested: window.windowID, landed: report.landedID ?? window.windowID,
+                                     element: report.element))
         })
     }
 

@@ -19,6 +19,8 @@ final class WindowTracker: WindowTrackingService {
     private let observers: AppObservers
     private let runningAppPIDs: () -> [pid_t]
     private let notificationCenter: NotificationCenter
+    private let appCenter: NotificationCenter
+    private var appTokens: [NSObjectProtocol] = []
     private let worker: WorkExecutor
     private let liveness: WorkExecutor
     private let settle: WorkExecutor
@@ -37,6 +39,7 @@ final class WindowTracker: WindowTrackingService {
     ///   - facts: Scans and per-element facts (system implementation by default).
     ///   - runningAppPIDs: Source of regular app PIDs (main thread).
     ///   - notificationCenter: Where workspace notifications are observed (injectable for tests).
+    ///   - appCenter: Where app-level notifications (display topology) are observed.
     ///   - worker: Runs AX IPC off main (serial `axQueue` by default).
     ///   - liveness: Runs the CG liveness pass (a utility queue by default: never queued behind AX IPC).
     ///   - settle: Runs the follow-up scan after a Space change or wake, once the transition has settled
@@ -49,6 +52,7 @@ final class WindowTracker: WindowTrackingService {
          facts: WindowFactsProviding? = nil,
          runningAppPIDs: @escaping () -> [pid_t] = WindowTracker.regularAppPIDs,
          notificationCenter: NotificationCenter = NSWorkspace.shared.notificationCenter,
+         appCenter: NotificationCenter = .default,
          worker: @escaping WorkExecutor = { WindowTracker.axQueue.async(execute: $0) },
          liveness: @escaping WorkExecutor = { DispatchQueue.global(qos: .utility).async(execute: $0) },
          settle: @escaping WorkExecutor = { DispatchQueue.main.asyncAfter(deadline: .now() + 1, execute: $0) },
@@ -61,6 +65,7 @@ final class WindowTracker: WindowTrackingService {
                                       worker: worker, main: main)
         self.runningAppPIDs = runningAppPIDs
         self.notificationCenter = notificationCenter
+        self.appCenter = appCenter
         self.worker = worker
         self.liveness = liveness
         self.settle = settle
@@ -103,6 +108,8 @@ final class WindowTracker: WindowTrackingService {
     func stopTracking() {
         workspaceTokens.forEach { notificationCenter.removeObserver($0) }
         workspaceTokens.removeAll()
+        appTokens.forEach { appCenter.removeObserver($0) }
+        appTokens.removeAll()
         observers.stop()
         generation += 1
         isTracking = false
@@ -122,8 +129,13 @@ final class WindowTracker: WindowTrackingService {
         let expected = generation
         let facts = self.facts
         liveness { [main = self.main] in
-            guard let ids = facts.liveWindowIDs() else { return }
-            main { [weak self] in self?.send(.alive(ids), generation: expected) }
+            let live = facts.liveWindowIDs()
+            let spaces = facts.spaceSnapshot()
+            main { [weak self] in
+                if let live = live { self?.send(.alive(live.ids, sampledAt: live.stamp), generation: expected) }
+                // Placement for every known window on every open (07-12): Space moves and topology changes too.
+                if let spaces = spaces { self?.send(.spaces(spaces), generation: expected) }
+            }
         }
     }
 
@@ -150,6 +162,13 @@ final class WindowTracker: WindowTrackingService {
         // Space changes and wake have no app: AX now sees a different set of windows, so groom everything, and
         // once more after the transition settles (CG can report the windows of the Space just left as on screen
         // for a moment, which keeps never-confirmed candidates out of the first scan).
+        // Display topology changed (a display added, removed or rearranged): Spaces and placement change (07-12).
+        let topology: (Notification) -> Void = { [weak self] _ in
+            self?.log("screen parameters changed")
+            self?.spaceOrWakeChanged()
+        }
+        appTokens.append(appCenter.addObserver(forName: NSApplication.didChangeScreenParametersNotification,
+                                               object: nil, queue: .main, using: topology))
         for name in [NSWorkspace.activeSpaceDidChangeNotification, NSWorkspace.didWakeNotification] {
             let rescan: (Notification) -> Void = { [weak self] _ in
                 self?.log(name.rawValue)

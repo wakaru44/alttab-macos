@@ -44,7 +44,19 @@ final class RecordingWindowControl: WindowControlling {
     func isAppHidden(_ pid: pid_t) -> Bool { hidden }
     func unhide(_ pid: pid_t) -> Bool { log.append("unhide \(pid)"); hidden = false; return true }
     func activate(_ pid: pid_t) -> Bool { log.append("activate \(pid)"); return !refuseActivation }
-    func reopen(_ pid: pid_t) -> Bool { log.append("reopen \(pid)"); return reopenWorks }
+    /// The last reopen's "still wanted" gate (tests check it after superseding).
+    private(set) var reopenStillWanted: (() -> Bool)?
+    func reopen(_ pid: pid_t, stillWanted: @escaping () -> Bool) -> Bool {
+        log.append("reopen \(pid)")
+        reopenStillWanted = stillWanted
+        return reopenWorks
+    }
+    /// Every SkyLight/AX step in order, including make-key (not in `log`, to keep write expectations short).
+    private(set) var sequence: [String] = []
+    func makeKey(_ windowID: CGWindowID, pid: pid_t) -> String {
+        sequence.append("key \(windowID)")
+        return "makeKey=[0, 0]"
+    }
     func acquireElement(for windowID: CGWindowID, pid: pid_t) -> AXUIElement? { lookup[windowID] }
     func windowID(of element: AXUIElement) -> CGWindowID? { currentIDs.last { CFEqual($0.0, element) }?.1 }
     func elementPID(_ element: AXUIElement) -> pid_t? { 10 }
@@ -56,12 +68,14 @@ final class RecordingWindowControl: WindowControlling {
         if let newID = idAfterUnminimize { currentIDs.append((element, newID)) }
         return true
     }
-    func focusWindow(_ windowID: CGWindowID, pid: pid_t) -> FocusAttempt {
+    func frontProcess(_ windowID: CGWindowID, pid: pid_t) -> FocusAttempt {
         log.append("focus \(windowID)")
-        return skyLightFocuses ? .ran(detail: "setFront=0 makeKey=[0, 0]") : .unavailable
+        sequence.append("front \(windowID)")
+        return skyLightFocuses ? .ran(detail: "setFront=0") : .unavailable
     }
     func raise(_ element: AXUIElement) -> Bool {
         log.append("raise \(name(element))")
+        sequence.append("raise \(name(element))")
         return !refuseRaise.contains(name(element))
     }
     func observe(_ windowID: CGWindowID, pid: pid_t) -> SwitchObservation {
@@ -81,11 +95,13 @@ final class RecordingWindowControl: WindowControlling {
 final class MockWindowSwitcher: WindowSwitching {
     var outcome: SwitchOutcome = .switched
     private(set) var switched: [CGWindowID] = []
+    /// The landed ID to report (a re-created window); nil = the requested one.
+    var landedID: CGWindowID?
     func switchTo(_ window: WindowInfo, onFronted: @escaping () -> Void,
-                  completion: @escaping (SwitchOutcome) -> Void) {
+                  completion: @escaping (SwitchReport) -> Void) {
         switched.append(window.windowID)
         onFronted()
-        completion(outcome)
+        completion(SwitchReport(outcome: outcome, landedID: landedID ?? window.windowID, element: window.axElement))
     }
 }
 
