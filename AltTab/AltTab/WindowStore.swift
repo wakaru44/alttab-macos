@@ -19,10 +19,19 @@ final class WindowStore: WindowStoring {
 
     private var tree: WindowTree
     private let lock = NSLock()
+    private let clock: EvidenceClock
 
     /// - Parameter excludedPID: never tracked (AltTab itself by default).
-    init(excludedPID: pid_t = ProcessInfo.processInfo.processIdentifier) {
-        tree = WindowTree(excludedPID: excludedPID)
+    convenience init(excludedPID: pid_t = ProcessInfo.processInfo.processIdentifier) {
+        self.init(tree: WindowTree(excludedPID: excludedPID))
+    }
+
+    /// - Parameters:
+    ///   - tree: the starting tree (empty in the app; a trace checkpoint in replay).
+    ///   - clock: stamps each event when it is applied (the shared clock in the app; a virtual one in replay).
+    init(tree: WindowTree, clock: EvidenceClock = .shared) {
+        self.tree = tree
+        self.clock = clock
     }
 
     func orderedWindows() -> [WindowInfo] {
@@ -35,7 +44,7 @@ final class WindowStore: WindowStoring {
     func send(_ event: WindowEvent) -> pid_t? {
         lock.lock()
         let before = Set(tree.windows.keys)
-        let rescan = tree.apply(event)
+        let rescan = tree.apply(event, at: clock.tick())
         let removed = before.subtracting(tree.windows.keys)
         lock.unlock()
         if !removed.isEmpty { onWindowsRemoved?(removed) }

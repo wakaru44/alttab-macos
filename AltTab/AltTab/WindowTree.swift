@@ -353,3 +353,17 @@ struct WindowTree {
         rows.contains { !$0.title.isEmpty }
     }
 }
+
+extension WindowTree {
+    /// A tree restored from a trace checkpoint (08-01 replay). No event is replayed: the parts are taken as they are.
+    init(excludedPID: pid_t, apps: [pid_t: AppNode], windows: [CGWindowID: WindowNode], recency: [CGWindowID],
+         terminated: [pid_t: UInt64], destroyed: [CGWindowID: UInt64], spaces: SpaceSnapshot?) {
+        self.excludedPID = excludedPID
+        self.apps = apps
+        self.windows = windows
+        self.recency = recency
+        self.terminated = terminated
+        self.destroyed = destroyed
+        self.spaces = spaces
+    }
+}

@@ -1,0 +1,190 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "alttab-trace-v1",
+  "title": "AltTab macOS behaviour trace, one JSONL line (schema v1)",
+  "description": "Twin of AltTab/AltTab/TraceSchema.swift and TraceCheckpoint.swift (ADR 0005, phase 8). Each line of a trace is one object of this schema. Additive fields keep v1; a breaking change bumps v.",
+  "type": "object",
+  "required": ["v", "kind"],
+  "properties": {
+    "v": {"const": 1},
+    "kind": {"enum": ["header", "checkpoint", "call", "notif", "mark", "event"]}
+  },
+  "oneOf": [
+    {"$ref": "#/$defs/header"},
+    {"$ref": "#/$defs/checkpoint"},
+    {"$ref": "#/$defs/call"},
+    {"$ref": "#/$defs/notif"},
+    {"$ref": "#/$defs/mark"},
+    {"$ref": "#/$defs/event"}
+  ],
+  "$defs": {
+    "u32": {"type": "integer", "minimum": 0, "maximum": 4294967295},
+    "u64": {"type": "integer", "minimum": 0},
+    "pid": {"type": "integer"},
+    "tNs": {"description": "Nanoseconds since the trace started (mach continuous time when recorded).", "$ref": "#/$defs/u64"},
+    "rect": {"description": "[x, y, width, height]", "type": "array", "items": {"type": "number"}, "minItems": 4, "maxItems": 4},
+    "title": {
+      "description": "A redacted title: length and a keyed hash (per-trace salt, not stored). len 0 = empty (no Screen Recording).",
+      "type": "object",
+      "required": ["len", "h"],
+      "properties": {"len": {"type": "integer", "minimum": 0}, "h": {"type": "string"}},
+      "additionalProperties": false
+    },
+    "token": {"description": "An AX element token from the recorder's identity table, e.g. e17.", "type": "string", "pattern": "^e[0-9]+$"},
+    "spaces": {
+      "type": "object",
+      "required": ["visible", "membership"],
+      "properties": {
+        "visible": {"type": "array", "items": {"$ref": "#/$defs/u64"}},
+        "membership": {"type": "object", "additionalProperties": {"type": "array", "items": {"$ref": "#/$defs/u64"}}}
+      }
+    },
+    "header": {
+      "properties": {
+        "kind": {"const": "header"},
+        "source": {"enum": ["recorded", "reconstructed"]},
+        "git": {"type": "string"},
+        "build": {"type": "string"},
+        "macos": {"type": "string"},
+        "hardware": {"type": "string"},
+        "displays": {"type": "array", "items": {"$ref": "#/$defs/rect"}},
+        "tcc": {"type": "object", "additionalProperties": {"type": "boolean"}},
+        "spi": {"type": "object", "additionalProperties": {"type": "boolean"}},
+        "note": {"type": "string"}
+      },
+      "required": ["source"]
+    },
+    "checkpoint": {
+      "properties": {
+        "kind": {"const": "checkpoint"},
+        "seq": {"type": "integer"},
+        "t_ns": {"$ref": "#/$defs/tNs"},
+        "clock": {"description": "EvidenceClock value: the last stamp handed out.", "$ref": "#/$defs/u64"},
+        "tracker": {"description": "How replay brings the tracker up. v1: start.", "enum": ["start"]},
+        "tree": {"$ref": "#/$defs/tree"}
+      },
+      "required": ["seq", "t_ns", "clock", "tracker", "tree"]
+    },
+    "tree": {
+      "type": "object",
+      "required": ["excludedPID", "apps", "windows", "recency", "terminated", "destroyed"],
+      "properties": {
+        "excludedPID": {"$ref": "#/$defs/pid"},
+        "apps": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["pid", "name", "hidden"],
+            "properties": {
+              "pid": {"$ref": "#/$defs/pid"},
+              "name": {"description": "Bundle ID, or unbundled:<hash>.", "type": "string"},
+              "hidden": {"type": "boolean"}
+            }
+          }
+        },
+        "windows": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["id", "pid", "title", "state", "bounds", "lastSeen"],
+            "properties": {
+              "id": {"$ref": "#/$defs/u32"},
+              "pid": {"$ref": "#/$defs/pid"},
+              "title": {"$ref": "#/$defs/title"},
+              "element": {"description": "Absent = CG-only candidate.", "$ref": "#/$defs/token"},
+              "state": {"enum": ["onCurrentSpace", "minimized", "elsewhere"]},
+              "bounds": {"$ref": "#/$defs/rect"},
+              "lastSeen": {"$ref": "#/$defs/u64"}
+            }
+          }
+        },
+        "recency": {"type": "array", "items": {"$ref": "#/$defs/u32"}},
+        "terminated": {"type": "object", "additionalProperties": {"$ref": "#/$defs/u64"}},
+        "destroyed": {"type": "object", "additionalProperties": {"$ref": "#/$defs/u64"}},
+        "spaces": {"$ref": "#/$defs/spaces"}
+      }
+    },
+    "call": {
+      "description": "One seam call. args/result shapes per fn: facts.runningApps -> [app]; facts.app {pid} -> app|null; facts.cgSample -> {ids, rows}|null; facts.liveWindowIDs -> [u32]|null; facts.spaceSnapshot -> spaces|null; facts.axWindows {pid} -> [axWindow]|null; facts.fact {element, pid} -> axWindow|null; facts.focusedWindow {pid} -> axWindow|null; facts.discoverWindows {pid} -> [axWindow]; workspace.runningAppPIDs -> [pid].",
+      "properties": {
+        "kind": {"const": "call"},
+        "seq": {"type": "integer"},
+        "t_ns": {"$ref": "#/$defs/tNs"},
+        "seam": {"enum": ["facts", "control", "observers", "workspace"]},
+        "fn": {"type": "string"},
+        "args": {},
+        "result": {},
+        "err": {"description": "Raw AXError / CGError / OSStatus.", "type": "integer"},
+        "dur_us": {"$ref": "#/$defs/u64"},
+        "thread": {"type": "string"}
+      },
+      "required": ["seq", "t_ns", "seam", "fn"]
+    },
+    "app": {
+      "type": "object",
+      "required": ["pid", "name", "hidden"],
+      "properties": {"pid": {"$ref": "#/$defs/pid"}, "name": {"type": "string"}, "hidden": {"type": "boolean"}}
+    },
+    "axWindow": {
+      "type": "object",
+      "required": ["id", "pid", "title", "minimized", "element"],
+      "properties": {
+        "id": {"$ref": "#/$defs/u32"},
+        "pid": {"$ref": "#/$defs/pid"},
+        "title": {"$ref": "#/$defs/title"},
+        "minimized": {"type": "boolean"},
+        "element": {"$ref": "#/$defs/token"}
+      }
+    },
+    "cgRow": {
+      "type": "object",
+      "required": ["id", "pid", "layer", "bounds", "onScreen", "alpha", "title"],
+      "properties": {
+        "id": {"$ref": "#/$defs/u32"},
+        "pid": {"$ref": "#/$defs/pid"},
+        "layer": {"type": "integer"},
+        "bounds": {"$ref": "#/$defs/rect"},
+        "onScreen": {"type": "boolean"},
+        "alpha": {"type": "number"},
+        "title": {"$ref": "#/$defs/title"}
+      }
+    },
+    "notif": {
+      "properties": {
+        "kind": {"const": "notif"},
+        "seq": {"type": "integer"},
+        "t_ns": {"$ref": "#/$defs/tNs"},
+        "name": {"enum": ["activeSpaceDidChange", "didWake", "screenParameters", "didActivateApplication",
+                          "didLaunchApplication", "didTerminateApplication", "didHideApplication",
+                          "didUnhideApplication", "ax"]},
+        "pid": {"$ref": "#/$defs/pid"},
+        "regular": {"type": "boolean"},
+        "ax": {"enum": ["focusedWindowChanged", "windowCreated", "windowMiniaturized", "windowDeminiaturized",
+                        "titleChanged", "elementDestroyed"]},
+        "element": {"$ref": "#/$defs/token"}
+      },
+      "required": ["seq", "t_ns", "name"]
+    },
+    "mark": {
+      "properties": {
+        "kind": {"const": "mark"},
+        "seq": {"type": "integer"},
+        "t_ns": {"$ref": "#/$defs/tNs"},
+        "text": {"type": "string"},
+        "trigger": {"type": "string"}
+      },
+      "required": ["seq", "t_ns", "text"]
+    },
+    "event": {
+      "properties": {
+        "kind": {"const": "event"},
+        "seq": {"type": "integer"},
+        "t_ns": {"$ref": "#/$defs/tNs"},
+        "event": {"type": "string"},
+        "windows": {"type": "array", "items": {"$ref": "#/$defs/u32"}},
+        "recency": {"type": "array", "items": {"$ref": "#/$defs/u32"}}
+      },
+      "required": ["seq", "t_ns", "event", "windows", "recency"]
+    }
+  }
+}

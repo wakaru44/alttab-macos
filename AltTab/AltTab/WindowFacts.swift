@@ -9,17 +9,32 @@ import ApplicationServices
 /// Monotonic acquisition stamps (07-12). Every fact is stamped when it is read from the system, so the reducer can
 /// tell newer evidence from older: absence in a sample removes only windows whose last positive evidence is older
 /// than that sample, and results acquired before an app quit or a window was destroyed cannot resurrect it.
-enum EvidenceClock {
-    private static var value: UInt64 = 0
-    private static let lock = NSLock()
+/// One clock per process by default (`shared`); replay injects its own so stamps follow recorded order (08-01).
+final class EvidenceClock {
+    /// The process clock: every fact and store event uses it unless a store or replay injects another.
+    static let shared = EvidenceClock()
 
-    /// The next stamp; strictly increasing across threads.
-    static func next() -> UInt64 {
+    private var value: UInt64
+    private let lock = NSLock()
+
+    /// - Parameter value: the last stamp handed out (a replay starts from its checkpoint's value).
+    init(startingAt value: UInt64 = 0) {
+        self.value = value
+    }
+
+    /// The next stamp of this clock; strictly increasing across threads.
+    func tick() -> UInt64 {
         lock.withLock {
             value += 1
             return value
         }
     }
+
+    /// The last stamp handed out (checkpoints).
+    var current: UInt64 { lock.withLock { value } }
+
+    /// The next stamp of the shared clock.
+    static func next() -> UInt64 { shared.tick() }
 }
 
 /// One running regular app.

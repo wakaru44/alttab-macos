@@ -7,6 +7,16 @@
 	objects = {
 
 /* Begin PBXBuildFile section */
+		B8F000020000000000000000 /* Scheduling.swift in Sources */ = {isa = PBXBuildFile; fileRef = A8F000010000000000000000 /* Scheduling.swift */; };
+		B8F000040000000000000000 /* TraceSchema.swift in Sources */ = {isa = PBXBuildFile; fileRef = A8F000030000000000000000 /* TraceSchema.swift */; };
+		B8F000060000000000000000 /* TraceCheckpoint.swift in Sources */ = {isa = PBXBuildFile; fileRef = A8F000050000000000000000 /* TraceCheckpoint.swift */; };
+		D8F000080000000000000000 /* VirtualScheduler.swift in Sources */ = {isa = PBXBuildFile; fileRef = C8F000070000000000000000 /* VirtualScheduler.swift */; };
+		D8F000100000000000000000 /* ReplayWindowFacts.swift in Sources */ = {isa = PBXBuildFile; fileRef = C8F000090000000000000000 /* ReplayWindowFacts.swift */; };
+		D8F000120000000000000000 /* ReplaySession.swift in Sources */ = {isa = PBXBuildFile; fileRef = C8F000110000000000000000 /* ReplaySession.swift */; };
+		D8F000140000000000000000 /* Fixture.swift in Sources */ = {isa = PBXBuildFile; fileRef = C8F000130000000000000000 /* Fixture.swift */; };
+		D8F000160000000000000000 /* FixtureReplayTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = C8F000150000000000000000 /* FixtureReplayTests.swift */; };
+		D8F000180000000000000000 /* ReplayHarnessTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = C8F000170000000000000000 /* ReplayHarnessTests.swift */; };
+		E8F0FIXTURES000000000002 /* Fixtures in Resources */ = {isa = PBXBuildFile; fileRef = E8F0FIXTURES000000000001 /* Fixtures */; };
 		5C5E0002A1B2C3D4E5F60718 /* SwitcherScreenshotTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5C5E0001A1B2C3D4E5F60718 /* SwitcherScreenshotTests.swift */; };
 		E094E41BE81E7732A72232CC /* SanityAppEnvironmentTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = D50C465D3A4CDA0505075918 /* SanityAppEnvironmentTests.swift */; };
 		F76F02767235F0F5E95D0637 /* AppEnvironment.swift in Sources */ = {isa = PBXBuildFile; fileRef = 85B66007127B7D91154984CD /* AppEnvironment.swift */; };
@@ -88,6 +98,16 @@
 /* End PBXContainerItemProxy section */
 
 /* Begin PBXFileReference section */
+		A8F000010000000000000000 /* Scheduling.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Scheduling.swift; sourceTree = "<group>"; };
+		A8F000030000000000000000 /* TraceSchema.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TraceSchema.swift; sourceTree = "<group>"; };
+		A8F000050000000000000000 /* TraceCheckpoint.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TraceCheckpoint.swift; sourceTree = "<group>"; };
+		C8F000070000000000000000 /* VirtualScheduler.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = VirtualScheduler.swift; sourceTree = "<group>"; };
+		C8F000090000000000000000 /* ReplayWindowFacts.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ReplayWindowFacts.swift; sourceTree = "<group>"; };
+		C8F000110000000000000000 /* ReplaySession.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ReplaySession.swift; sourceTree = "<group>"; };
+		C8F000130000000000000000 /* Fixture.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Fixture.swift; sourceTree = "<group>"; };
+		C8F000150000000000000000 /* FixtureReplayTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FixtureReplayTests.swift; sourceTree = "<group>"; };
+		C8F000170000000000000000 /* ReplayHarnessTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ReplayHarnessTests.swift; sourceTree = "<group>"; };
+		E8F0FIXTURES000000000001 /* Fixtures */ = {isa = PBXFileReference; lastKnownFileType = folder; path = Fixtures; sourceTree = "<group>"; };
 		5C5E0001A1B2C3D4E5F60718 /* SwitcherScreenshotTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SwitcherScreenshotTests.swift; sourceTree = "<group>"; };
 		D50C465D3A4CDA0505075918 /* SanityAppEnvironmentTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SanityAppEnvironmentTests.swift; sourceTree = "<group>"; };
 		85B66007127B7D91154984CD /* AppEnvironment.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppEnvironment.swift; sourceTree = "<group>"; };
@@ -181,6 +201,19 @@
 /* End PBXFrameworksBuildPhase section */
 
 /* Begin PBXGroup section */
+		E8F0REPLAYGROUP000000001 /* Replay */ = {
+			isa = PBXGroup;
+			children = (
+				C8F000070000000000000000 /* VirtualScheduler.swift */,
+				C8F000090000000000000000 /* ReplayWindowFacts.swift */,
+				C8F000110000000000000000 /* ReplaySession.swift */,
+				C8F000130000000000000000 /* Fixture.swift */,
+				C8F000150000000000000000 /* FixtureReplayTests.swift */,
+				C8F000170000000000000000 /* ReplayHarnessTests.swift */,
+			);
+			path = Replay;
+			sourceTree = "<group>";
+		};
 		785A62F6730D915597ED2079 /* Views */ = {
 			isa = PBXGroup;
 			children = (
@@ -218,6 +251,9 @@
 		A50000020000000000000002 /* AltTab */ = {
 			isa = PBXGroup;
 			children = (
+				A8F000010000000000000000 /* Scheduling.swift */,
+				A8F000030000000000000000 /* TraceSchema.swift */,
+				A8F000050000000000000000 /* TraceCheckpoint.swift */,
 				4A538D000B186B60472B3B2D /* WindowTreeTypes.swift */,
 				9BAD5358C115914748307017 /* SwitchRequests.swift */,
 				586DCF3F654A4D3D742CA838 /* WindowSwitchTypes.swift */,
@@ -326,6 +362,8 @@
 		TESTGROUP0001 /* AltTabTests */ = {
 			isa = PBXGroup;
 			children = (
+				E8F0REPLAYGROUP000000001 /* Replay */,
+				E8F0FIXTURES000000000001 /* Fixtures */,
 				D50C465D3A4CDA0505075918 /* SanityAppEnvironmentTests.swift */,
 				785A62F6730D915597ED2079 /* Views */,
 				TESTFILE0001 /* SanityTests.swift */,
@@ -434,6 +472,7 @@
 			isa = PBXResourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				E8F0FIXTURES000000000002 /* Fixtures in Resources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -444,6 +483,9 @@
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				B8F000020000000000000000 /* Scheduling.swift in Sources */,
+				B8F000040000000000000000 /* TraceSchema.swift in Sources */,
+				B8F000060000000000000000 /* TraceCheckpoint.swift in Sources */,
 				8F97EEAA93C04D5386C532A4 /* WindowTreeTypes.swift in Sources */,
 				40B17E67D40EBD5A9C0CCEDF /* SwitchRequests.swift in Sources */,
 				57FA11A435A16C788F0FC0E5 /* WindowSwitchTypes.swift in Sources */,
@@ -484,6 +526,12 @@
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				D8F000080000000000000000 /* VirtualScheduler.swift in Sources */,
+				D8F000100000000000000000 /* ReplayWindowFacts.swift in Sources */,
+				D8F000120000000000000000 /* ReplaySession.swift in Sources */,
+				D8F000140000000000000000 /* Fixture.swift in Sources */,
+				D8F000160000000000000000 /* FixtureReplayTests.swift in Sources */,
+				D8F000180000000000000000 /* ReplayHarnessTests.swift in Sources */,
 				A624C01C37E54ED6B5001AEA /* WindowFocusEventTests.swift in Sources */,
 				B4461A8DC18BF66382B37C7C /* SwitcherGridLayoutTests.swift in Sources */,
 				B571CAF8073C0389B6B4D98D /* WindowDiagnosticsTests.swift in Sources */,

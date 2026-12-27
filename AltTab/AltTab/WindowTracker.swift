@@ -14,6 +14,9 @@ final class WindowTracker: WindowTrackingService {
     /// hosts the hotkey event tap. Serial also keeps register/unregister of one pid in order.
     static let axQueue = DispatchQueue(label: "com.alttab.window-tracker.ax", qos: .userInitiated)
 
+    /// How long after a Space change or wake the follow-up scan runs (the transition has settled by then, 07-05).
+    static let settleDelay: TimeInterval = 1
+
     private let store: WindowStoring
     private let facts: WindowFactsProviding
     private let observers: AppObservers
@@ -53,11 +56,11 @@ final class WindowTracker: WindowTrackingService {
          runningAppPIDs: @escaping () -> [pid_t] = WindowTracker.regularAppPIDs,
          notificationCenter: NotificationCenter = NSWorkspace.shared.notificationCenter,
          appCenter: NotificationCenter = .default,
-         worker: @escaping WorkExecutor = { WindowTracker.axQueue.async(execute: $0) },
-         liveness: @escaping WorkExecutor = { DispatchQueue.global(qos: .utility).async(execute: $0) },
-         settle: @escaping WorkExecutor = { DispatchQueue.main.asyncAfter(deadline: .now() + 1, execute: $0) },
+         worker: @escaping WorkExecutor = DispatchScheduler.shared.executor(.tracker),
+         liveness: @escaping WorkExecutor = DispatchScheduler.shared.executor(.liveness),
+         settle: @escaping WorkExecutor = DispatchScheduler.shared.after(WindowTracker.settleDelay, on: .main),
          log: @escaping (String) -> Void = DebugEventLog.append,
-         main: @escaping WorkExecutor = { DispatchQueue.main.async(execute: $0) }) {
+         main: @escaping WorkExecutor = DispatchScheduler.shared.executor(.main)) {
         self.store = store
         self.facts = facts ?? SystemWindowFacts(accessibilityService: accessibilityService)
         self.observers = AppObservers(registrar: registrar,

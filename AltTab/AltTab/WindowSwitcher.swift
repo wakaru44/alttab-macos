@@ -39,11 +39,11 @@ final class WindowSwitcher: WindowSwitching {
     ///   - sleep, now: Clock (injectable for tests).
     ///   - onAppFallback: Called on main after an app-level fallback so the tracker rescans that app.
     init(control: WindowControlling, log: @escaping (String) -> Void = DebugEventLog.append,
-         queue: @escaping WorkExecutor = { WindowSwitcher.queue.async(execute: $0) },
-         main: @escaping WorkExecutor = { DispatchQueue.main.async(execute: $0) },
+         queue: @escaping WorkExecutor = DispatchScheduler.shared.executor(.switcher),
+         main: @escaping WorkExecutor = DispatchScheduler.shared.executor(.main),
          timing: Timing = Timing(),
-         sleep: @escaping (TimeInterval) -> Void = { Thread.sleep(forTimeInterval: $0) },
-         now: @escaping () -> Date = Date.init,
+         sleep: @escaping (TimeInterval) -> Void = DispatchScheduler.shared.sleep,
+         now: @escaping () -> Date = DispatchScheduler.shared.now,
          onAppFallback: @escaping (pid_t) -> Void = { _ in }) {
         self.control = control
         self.log = log
