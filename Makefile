@@ -8,7 +8,9 @@ RESULT_BUNDLE ?= build/coverage.xcresult
 COVERAGE_MIN ?= 75
 RESULT_PATH = $(if $(filter /%,$(RESULT_BUNDLE)),,AltTab/)$(RESULT_BUNDLE)
 COVERAGE_TARGET ?= AltTab.app
-XCODEBUILD := xcodebuild -project AltTab.xcodeproj -scheme AltTab -derivedDataPath $(DERIVED_DATA)
+# Short commit shown in the Debug build label; a `git archive` export has no .git, so pass GIT_COMMIT=<hash>.
+GIT_COMMIT ?= $(shell git rev-parse --short HEAD 2>/dev/null)
+XCODEBUILD :=xcodebuild -project AltTab.xcodeproj -scheme AltTab -derivedDataPath $(DERIVED_DATA)
 # App builds are signed with the local self-signed identity when it is in the keychain, so TCC grants
 # (Accessibility, Screen Recording) survive rebuilds. Without it (CI, other machines) builds stay ad hoc.
 # Tests stay ad hoc. See docs/dev-signing.md.
@@ -52,7 +54,7 @@ build-release: build ##@App Build the app (Release - alias)
 build-debug: ##@App Build the app (Debug)
 	@echo "Building AltTab (Debug)..."
 	@mkdir -p $(dir $(XC_LOG))
-	@cd AltTab && rc=0; $(XCODEBUILD) -configuration Debug $(SIGN_ARGS) build > $(XC_LOG) 2>&1 || rc=$$?; \
+	@cd AltTab && rc=0; $(XCODEBUILD) -configuration Debug $(SIGN_ARGS) ALTTAB_GIT_COMMIT="$(GIT_COMMIT)" build > $(XC_LOG) 2>&1 || rc=$$?; \
 		grep -E $(XC_FILTER) $(XC_LOG) || true; exit $$rc
 	@echo "Debug build complete: $(DERIVED_DATA)/Build/Products/Debug/AltTab.app (relative to AltTab/)"
 

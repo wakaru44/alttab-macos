@@ -99,16 +99,21 @@ final class SwitcherPanel: NSPanel, @preconcurrency SwitcherViewing {
         if let text = Self.debugBuildLabel() { addBuildLabel(text, to: backdrop) }
     }
 
-    /// "Debug build · <version> (<build>)" in Debug builds only (founder answer 3, 08-02); nil in Release, which
-    /// shows no label.
+    /// "Debug · <short hash>[+dirty] · <build date-time>" in Debug builds only (founder answer 3, 08-02); nil in
+    /// Release, which shows no label. Hash and date are stamped into the built Info.plist by the "Stamp build info"
+    /// build phase.
     static func debugBuildLabel(info: [String: Any]? = Bundle.main.infoDictionary) -> String? {
         #if DEBUG
-        let version = info?["CFBundleShortVersionString"] as? String ?? "?"
-        let build = info?["CFBundleVersion"] as? String ?? "?"
-        return "Debug build · \(version) (\(build))"
+        return formatBuildLabel(commit: info?["AltTabGitCommit"] as? String,
+                                date: info?["AltTabBuildDate"] as? String)
         #else
         return nil
         #endif
+    }
+
+    /// Pure formatting of the label text; missing values read "unknown".
+    static func formatBuildLabel(commit: String?, date: String?) -> String {
+        "Debug · \(commit ?? "unknown") · \(date ?? "unknown")"
     }
 
     /// Small secondary text in the bottom-right corner, inside the padding, under the grid.

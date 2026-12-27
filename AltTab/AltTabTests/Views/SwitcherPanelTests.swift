@@ -25,14 +25,16 @@ final class SwitcherPanelTests: XCTestCase {
     }
 
     func testDebugBuild_showsBuildLabelBottomRight() {
-        let info = ["CFBundleShortVersionString": "1.1", "CFBundleVersion": "2"]
-        XCTAssertEqual(SwitcherPanel.debugBuildLabel(info: info), "Debug build · 1.1 (2)")
+        let info = ["AltTabGitCommit": "abc1234+dirty", "AltTabBuildDate": "2026-12-28 10:30"]
+        XCTAssertEqual(SwitcherPanel.debugBuildLabel(info: info), "Debug · abc1234+dirty · 2026-12-28 10:30")
+        XCTAssertEqual(SwitcherPanel.debugBuildLabel(info: [:]), "Debug · unknown · unknown")
+        XCTAssertEqual(SwitcherPanel.formatBuildLabel(commit: "abc1234", date: nil), "Debug · abc1234 · unknown")
         panel.show(windows: (1...3).map { WindowInfoFactory.make(windowID: CGWindowID($0)) }, selectedIndex: 0)
         panel.contentView?.layoutSubtreeIfNeeded()
         let label = allSubviews(of: panel.contentView).compactMap { $0 as? NSTextField }
             .first { $0.accessibilityIdentifier() == "debugBuildLabel" }
         guard let label = label, let content = panel.contentView else { return XCTFail("no build label in Debug") }
-        XCTAssertTrue(label.stringValue.hasPrefix("Debug build · "))
+        XCTAssertTrue(label.stringValue.hasPrefix("Debug · "))
         let frame = label.convert(label.bounds, to: content)
         XCTAssertGreaterThan(frame.midX, content.bounds.midX, "right half")
         XCTAssertLessThan(frame.minY, content.bounds.height / 4, "bottom (unflipped)")
