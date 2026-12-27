@@ -33,9 +33,14 @@ final class VirtualScheduler: Scheduling {
         origin.addingTimeInterval(Double(nowNs) / 1e9)
     }
 
+    /// Called after a sleep moved virtual time: in the app, main keeps running while a switch lane sleeps, so replay
+    /// delivers inputs that fall inside the sleep here (a newer switch request superseding a polling one).
+    var onSleep: ((UInt64) -> Void)?
+
     /// A blocking sleep on a real lane; here it moves virtual time (switch polls).
     func sleep(_ interval: TimeInterval) {
         nowNs += Self.nanoseconds(interval)
+        onSleep?(nowNs)
     }
 
     func executor(_ lane: SchedulerLane) -> WorkExecutor {

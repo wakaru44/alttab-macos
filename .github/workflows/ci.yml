@@ -18,6 +18,8 @@ jobs:
         run: command -v swiftlint >/dev/null || brew install swiftlint
       - name: Lint
         run: make lint
+      - name: Fixtures are scrubbed (allow-list, size) and the fixture tool's tests pass
+        run: make fixture-check
 
   build-test:
     name: Build, analyze, test, coverage

@@ -26,7 +26,7 @@ XC_FILTER := 'error:|warning:|Test Suite .* (passed|failed)|\*\* .* (SUCCEEDED|F
 # never run this Makefile's targets in parallel, even under `make -j` or MAKEFLAGS=-jN.
 .NOTPARALLEL:
 
-.PHONY: help build build-release build-debug test test-coverage coverage-check analyze lint ci release-symbols install run run-release run-debug logs clean icon screenshots
+.PHONY: help build build-release build-debug test test-coverage coverage-check analyze lint ci release-symbols fixture fixture-check fixture-corpus install run run-release run-debug logs clean icon screenshots
 
 help: ##@Helper Display all commands and descriptions
 	@printf "\n"
@@ -83,7 +83,7 @@ lint: ##@Quality Run SwiftLint
 	@echo "Running SwiftLint..."
 	swiftlint lint --config .swiftlint.yml --strict 2>&1
 
-ci: lint analyze test-coverage coverage-check build release-symbols ##@Quality Everything CI runs, in CI order
+ci: lint fixture-check analyze test-coverage coverage-check build release-symbols ##@Quality Everything CI runs, in CI order
 
 RELEASE_APP ?= AltTab/build/Build/Products/Release/AltTab.app
 
@@ -96,6 +96,22 @@ release-symbols: ##@Quality Fail if the Release binary carries Debug trace code 
 		if [ -n "$$found" ]; then echo "$$bin carries trace code:"; echo "$$found" | head -5; exit 1; fi; \
 	done; \
 	echo "release-symbols: no trace code in $$dir"
+
+# Replay fixtures (08-03). Python runs in uv's ephemeral env when uv is installed, else the system python3 (CI).
+PY ?= $(shell command -v uv >/dev/null 2>&1 && echo "uv run --no-project python" || echo python3)
+
+fixture: ##@Testing Import a saved trace as a fixture: make fixture TRACE=<file.jsonl.gz> NAME=<slug>
+	@test -n "$(TRACE)" -a -n "$(NAME)" || { echo "usage: make fixture TRACE=<saved .jsonl.gz> NAME=<slug>"; exit 1; }
+	@$(PY) scripts/fixture.py import --trace "$(TRACE)" --name "$(NAME)"
+
+fixture-check: ##@Quality Scrub every committed fixture (allow-list, size, files) and run the fixture tool's tests
+	@$(PY) scripts/fixture.py check
+	@$(PY) -m unittest discover -s scripts/tests -q
+
+fixture-corpus: ##@Testing Rebuild the reconstructed Phase 7 switch fixtures from scripts/corpus (keeps expect/README)
+	@for log in scripts/corpus/*.log; do name=$$(basename "$$log" .log); \
+		$(PY) scripts/fixture.py from-event-log --log "$$log" --name "$$name" --keep-docs \
+			--note "reconstructed Phase 7 case, see scripts/corpus/README.md"; done
 
 install: ##@App Install the app
 	./build.sh install

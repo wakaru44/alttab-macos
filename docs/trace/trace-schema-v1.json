@@ -450,7 +450,8 @@
             "didTerminateApplication",
             "didHideApplication",
             "didUnhideApplication",
-            "ax"
+            "ax",
+            "switcherOpened"
           ]
         },
         "pid": {

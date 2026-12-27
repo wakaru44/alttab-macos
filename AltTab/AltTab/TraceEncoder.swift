@@ -93,6 +93,7 @@ final class TraceEncoder {
             return TraceNotification(seq: seq, tNs: tNs, name: .didLaunchApplication, pid: pid, regular: regular)
         case .terminated(let pid): return line(.didTerminateApplication, pid)
         case .hidden(let pid, let hidden): return line(hidden ? .didHideApplication : .didUnhideApplication, pid)
+        case .switcherOpened: return line(.switcherOpened)
         case .axNotification(let kind, let element, let pid):
             return TraceNotification(seq: seq, tNs: tNs, name: .axNotification, pid: pid, axName: "\(kind)",
                                      element: token(element))
@@ -173,7 +174,7 @@ enum TraceEventLog {
             case .axNotification:
                 return "input ax \(notif.axName ?? "?") pid \(notif.pid ?? 0) \(notif.element ?? "")"
             default:
-                return "input \(notif.name.rawValue) pid \(notif.pid ?? 0)"
+                return notif.pid.map { "input \(notif.name.rawValue) pid \($0)" } ?? "input \(notif.name.rawValue)"
             }
         case .switchStep(let step):
             if step.phase == "request" {

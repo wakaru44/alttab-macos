@@ -1,0 +1,13 @@
+{
+  "switch": [
+    {
+      "window": 7300,
+      "outcome": "appOnly",
+      "writes": [
+        "frontProcess",
+        "makeKey",
+        "reopen"
+      ]
+    }
+  ]
+}

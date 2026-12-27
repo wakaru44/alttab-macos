@@ -26,7 +26,8 @@ final class ReplayElements {
 /// Matching, by `(seam, fn, args)`: our code makes a call at virtual time `now`, while the next input (a
 /// notification or a switch request) or the next scheduled work is due at `boundary`. The answer is the earliest
 /// unused recorded answer in `[now, boundary)` (a recorded answer comes a little after its cause: worker latency),
-/// else the latest recorded one before `boundary` (the same question asked again). Serving an answer moves virtual
+/// else the latest recorded one before `boundary` (the same question asked again), else the earliest unused one after
+/// `now` (inputs that arrived faster than the worker answered). Serving an answer from the window moves virtual
 /// time to when it was recorded, so deadlines (switch rounds) see the time macOS took. No recorded answer at all
 /// is a divergence. Order of calls is never matched: one extra read by a refactor does not break a fixture.
 final class ReplayAnswers {
@@ -76,6 +77,14 @@ final class ReplayAnswers {
             return answer.result ?? .null
         }
         if let latest = answers[key]?.last(where: { $0.tNs < limit }) { return latest.result ?? .null }
+        // A burst of inputs faster than the worker (six AX title changes in 0.7 ms, answers 5 ms later, founder
+        // trace 2026-12-27): the answer comes after the next input. Take the earliest unused one, without moving
+        // virtual time past that input.
+        if let index = answers[key]?.firstIndex(where: { !$0.used && $0.tNs >= time }),
+           let answer = answers[key]?[index] {
+            answers[key]?[index].used = true
+            return answer.result ?? .null
+        }
         divergences.append(describeDivergence(seam, fn, args, at: time))
         return nil
     }

@@ -359,6 +359,7 @@ extension WindowTracker {
         case .terminated(let pid): appTerminated(pid: pid)
         case .hidden(let pid, let hidden): appHidden(pid: pid, hidden)
         case .axNotification(let kind, let element, let pid): handle(kind, element: element, pid: pid)
+        case .switcherOpened: refreshLiveness()
         }
     }
 }
@@ -373,4 +374,6 @@ enum TrackerInput {
     case terminated(pid_t)
     case hidden(pid_t, Bool)
     case axNotification(AXWindowNotification, AXUIElement, pid_t)
+    /// The switcher opened: the liveness pass (CG IDs + Space placement), which can remove windows (08-03).
+    case switcherOpened
 }

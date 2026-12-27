@@ -127,6 +127,19 @@ struct ReplayHarnessTests {
         #expect(facts.divergences.first?.contains("never recorded") == true)
     }
 
+    @Test("Inputs faster than the worker: an answer after the next input is still served, in order")
+    func burst() {
+        let calls = [5, 6].enumerated().map { index, time in
+            TraceCall(seq: index, tNs: UInt64(time), seam: "workspace", function: "runningAppPIDs",
+                      result: .array([.int(Int64(index))]))
+        }
+        let facts = ReplayWindowFacts(calls: calls, elements: ReplayElements(), clock: EvidenceClock(),
+                                      now: { 1 }, boundary: { 2 })
+        #expect(facts.runningAppPIDs() == [0])
+        #expect(facts.runningAppPIDs() == [1])
+        #expect(facts.divergences.isEmpty)
+    }
+
     @Test("Facts come back with the replay's own stamps, in call order")
     func stamps() throws {
         let clock = EvidenceClock(startingAt: 100)

@@ -14,6 +14,18 @@ final class ReplayWindowControl: WindowControlling {
     private let elements: ReplayElements
     /// Every write our code made, `fn` only, in order.
     private(set) var writes: [String] = []
+    /// Writes per switch: a switch starts with `isRunning(pid)` (after its entry ticket check), so writes go to the
+    /// newest segment. Overlapping switches (a supersede) report out of order; segments keep writes with their switch.
+    private(set) var segments: [(pid: pid_t, writes: [String])] = []
+    private var claimed = Set<Int>()
+
+    /// The writes of the oldest unclaimed switch of `pid` (`[]` when it wrote nothing, e.g. superseded at entry).
+    func claimWrites(pid: pid_t) -> [String] {
+        guard let index = segments.indices.first(where: { !claimed.contains($0) && segments[$0].pid == pid })
+        else { return [] }
+        claimed.insert(index)
+        return segments[index].writes
+    }
 
     init(answers: ReplayAnswers, elements: ReplayElements) {
         self.answers = answers
@@ -21,7 +33,10 @@ final class ReplayWindowControl: WindowControlling {
     }
 
     private func value<T: Decodable>(_ fn: String, _ args: JSONValue?, as type: T.Type) -> T? {
-        if Self.writeFunctions.contains(fn) { writes.append(fn) }
+        if Self.writeFunctions.contains(fn) {
+            writes.append(fn)
+            if !segments.isEmpty { segments[segments.count - 1].writes.append(fn) }
+        }
         return answers.decoded("control", fn, args, as: type)
     }
 
@@ -37,7 +52,10 @@ final class ReplayWindowControl: WindowControlling {
         .object(["window": .int(Int64(id)), "pid": .int(Int64(pid))])
     }
 
-    func isRunning(_ pid: pid_t) -> Bool { flag("isRunning", Self.pid(pid)) }
+    func isRunning(_ pid: pid_t) -> Bool {
+        segments.append((pid, []))
+        return flag("isRunning", Self.pid(pid))
+    }
     func isAppHidden(_ pid: pid_t) -> Bool { flag("isAppHidden", Self.pid(pid)) }
     @discardableResult func unhide(_ pid: pid_t) -> Bool { flag("unhide", Self.pid(pid)) }
     func activate(_ pid: pid_t) -> Bool { flag("activate", Self.pid(pid)) }

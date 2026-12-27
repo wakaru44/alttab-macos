@@ -16,13 +16,22 @@ struct Fixture: Sendable, CustomTestStringConvertible {
               let entries = try? FileManager.default.contentsOfDirectory(at: root, includingPropertiesForKeys: nil)
         else { return [] }
         return entries
-            .filter { FileManager.default.fileExists(atPath: $0.appendingPathComponent("trace.jsonl").path) }
+            .filter { folder in
+                ["trace.jsonl", "trace.jsonl.gz"].contains {
+                    FileManager.default.fileExists(atPath: folder.appendingPathComponent($0).path)
+                }
+            }
             .map { Fixture(slug: $0.lastPathComponent, folder: $0) }
             .sorted { $0.slug < $1.slug }
     }()
 
+    /// `trace.jsonl`, or `trace.jsonl.gz` (imported recorded traces).
     func lines() throws -> [TraceLine] {
-        try TraceFile.decode(Data(contentsOf: folder.appendingPathComponent("trace.jsonl")))
+        let plain = folder.appendingPathComponent("trace.jsonl")
+        if FileManager.default.fileExists(atPath: plain.path) { return try TraceFile.decode(Data(contentsOf: plain)) }
+        let packed = try Data(contentsOf: folder.appendingPathComponent("trace.jsonl.gz"))
+        guard let data = Gzip.decompress(packed) else { throw TraceError.badLine(0, "trace.jsonl.gz is not gzip") }
+        return try TraceFile.decode(data)
     }
 
     func expectation() throws -> FixtureExpectation {

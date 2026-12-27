@@ -51,6 +51,19 @@ struct FixtureReplayTests {
               + "\(session.answers.made.count) calls, \(session.answers.divergences.count) divergences")
     }
 
+    /// Imported (recorded) fixtures are `trace.jsonl.gz`: the loader reads them like plain ones.
+    @Test("A gzipped fixture loads like a plain one")
+    func gzippedFixture() throws {
+        let plain = try #require(Fixture.all.first { $0.slug.hasPrefix("07-05") })
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent("fixture-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let data = try Data(contentsOf: plain.folder.appendingPathComponent("trace.jsonl"))
+        try #require(Gzip.compress(data)).write(to: folder.appendingPathComponent("trace.jsonl.gz"))
+        let packed = Fixture(slug: "packed", folder: folder)
+        #expect(try packed.lines().count == plain.lines().count)
+    }
+
     private static func context(_ fixture: Fixture) throws -> String {
         let header = try fixture.lines().lazy.compactMap { line -> TraceHeader? in
             if case .header(let header) = line { return header }

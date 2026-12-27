@@ -1,0 +1,24 @@
+{
+  "switch": [
+    {
+      "window": 328,
+      "outcome": "superseded",
+      "writes": [
+        "frontProcess",
+        "makeKey",
+        "raise",
+        "restoreFront"
+      ]
+    },
+    {
+      "window": 12261,
+      "outcome": "switched",
+      "writes": [
+        "frontProcess",
+        "makeKey",
+        "raise"
+      ]
+    }
+  ],
+  "recency_head": 12261
+}

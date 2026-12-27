@@ -139,7 +139,7 @@ class AppDelegate: NSObject, NSApplicationDelegate {
 
     /// Every switcher open: liveness pass; in Debug builds also the store dump (`/tmp/alttab-store.json`).
     private func switcherOpened() {
-        windowTracker.refreshLiveness()
+        windowTracker.receive(.switcherOpened)
         #if DEBUG
         WindowDiagnostics.dump(store: windowStore, facts: windowFacts)
         #endif

@@ -149,6 +149,8 @@ struct TraceNotification: Codable, Equatable {
         case activeSpaceDidChange, didWake, screenParameters
         case didActivateApplication, didLaunchApplication, didTerminateApplication
         case didHideApplication, didUnhideApplication
+        /// The switcher opened (the liveness pass runs).
+        case switcherOpened
         /// An AX notification of an observed app (`ax` in JSON): `axName` names it, `element` is the element's token.
         case axNotification = "ax"
     }

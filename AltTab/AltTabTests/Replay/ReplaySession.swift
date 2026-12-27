@@ -20,7 +20,7 @@ final class ReplaySession {
         }
     }
 
-    /// A switch report as replay saw it, with the control writes made since the previous report.
+    /// A switch report as replay saw it, with the control writes that switch made.
     struct Report {
         let window: CGWindowID
         let outcome: String
@@ -65,7 +65,6 @@ final class ReplaySession {
     private let checkpoint: TraceCheckpoint
     private let inputs: [Input]
     private var nextInput = 0
-    private var writesReported = 0
     private let workspaceCenter = NotificationCenter()
     private let appCenter = NotificationCenter()
 
@@ -112,19 +111,18 @@ final class ReplaySession {
                                 scheduler: scheduler)
         switcher = WindowSwitcher(control: control, log: log, scheduler: scheduler,
                                   onAppFallback: { [unowned self] pid in self.tracker.rescan(pid: pid) })
+        scheduler.onSleep = { [unowned self] now in self.injectInputs(upTo: now) }
         switcher.onSwitch = { [unowned self] event in
             guard case .reported(let window, let report) = event else { return }
-            let writes = Array(self.control.writes[self.writesReported...])
-            self.writesReported = self.control.writes.count
             self.reports.append(Report(window: window.windowID, outcome: TraceEncoder.name(report.outcome),
-                                       writes: writes))
+                                       writes: self.control.claimWrites(pid: window.ownerPID)))
         }
     }
 
     /// The next input or scheduled work strictly after virtual now: answers before it belong to the current work.
     private func boundary() -> UInt64 {
         let now = scheduler.nowNs
-        let input = inputs[nextInput...].first { $0.tNs > now }?.tNs
+        let input = inputs.dropFirst(nextInput).first { $0.tNs > now }?.tNs
         return [input, scheduler.nextDue(after: now)].compactMap { $0 }.min() ?? .max
     }
 
@@ -133,14 +131,23 @@ final class ReplaySession {
     func play() -> Bool {
         if checkpoint.tracker == "resume" { tracker.resumeTracking() } else { tracker.startTracking() }
         while nextInput < inputs.count {
-            let input = inputs[nextInput]
-            guard scheduler.run(until: input.tNs) else { return false }
-            nextInput += 1
-            inject(input)
+            let time = inputs[nextInput].tNs
+            guard scheduler.run(until: time) else { return false }
+            // Work run until then may have slept past this input and delivered it already (`onSleep`).
+            injectInputs(upTo: time)
         }
         let drained = scheduler.drain()
         tracker.stopTracking()
         return drained
+    }
+
+    /// Inputs due by `now`, delivered while a lane sleeps (main runs concurrently in the app).
+    private func injectInputs(upTo now: UInt64) {
+        while nextInput < inputs.count, inputs[nextInput].tNs <= now {
+            let input = inputs[nextInput]
+            nextInput += 1
+            inject(input)
+        }
     }
 
     private func inject(_ input: Input) {
@@ -173,6 +180,7 @@ final class ReplaySession {
         case .didTerminateApplication: tracker.receive(.terminated(pid))
         case .didHideApplication: tracker.receive(.hidden(pid, true))
         case .didUnhideApplication: tracker.receive(.hidden(pid, false))
+        case .switcherOpened: tracker.receive(.switcherOpened)
         case .axNotification:
             guard let kind = AXWindowNotification.allCases.first(where: { "\($0)" == notification.axName }),
                   let token = notification.element else {
