@@ -6,7 +6,9 @@
 
 A window switcher for macOS. Cmd-Tab switches between apps. AltTab switches between windows, like Alt-Tab on Windows.
 
-<!-- Screenshot: Screenshots/switcher.png (blurred: app icons visible, window contents and titles not). -->
+![The switcher open over a fake desktop: a grid of windows with app icons and titles](Screenshots/switcher.png)
+
+The screenshot comes from the real panel fed with fake windows (`make screenshots`).
 
 This is a personal tool, forked from [sergio-farfan/alttab-macos](https://github.com/sergio-farfan/alttab-macos). It is not distributed: you build it from source and sign it with your own certificate.
 
@@ -76,6 +78,7 @@ Xcode runs natively on the host. There is no Docker build for an AppKit app.
 | `make run-debug` | Debug build, relaunch, logs in `/tmp/alttab-debug.log` (`make logs` tails it) |
 | `make test` | Unit and integration tests (about 300) |
 | `make coverage-check` | Line coverage of the app target (about 76%, fails below 60%) |
+| `make screenshots` | Render `Screenshots/switcher.png` from the real panel with fake data |
 | `make lint` | SwiftLint, strict |
 | `make analyze` | Xcode static analyzer |
 | `make ci` | Lint, analyze, tests with coverage, coverage check, build. The same steps as GitHub Actions |

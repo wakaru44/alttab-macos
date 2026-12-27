@@ -7,6 +7,7 @@
 	objects = {
 
 /* Begin PBXBuildFile section */
+		5C5E0002A1B2C3D4E5F60718 /* SwitcherScreenshotTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5C5E0001A1B2C3D4E5F60718 /* SwitcherScreenshotTests.swift */; };
 		E094E41BE81E7732A72232CC /* SanityAppEnvironmentTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = D50C465D3A4CDA0505075918 /* SanityAppEnvironmentTests.swift */; };
 		F76F02767235F0F5E95D0637 /* AppEnvironment.swift in Sources */ = {isa = PBXBuildFile; fileRef = 85B66007127B7D91154984CD /* AppEnvironment.swift */; };
 		451E20574FCDBB8143C629AF /* AccessibilityGateTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 006FF07F08BA1EA16758AB86 /* AccessibilityGateTests.swift */; };
@@ -87,6 +88,7 @@
 /* End PBXContainerItemProxy section */
 
 /* Begin PBXFileReference section */
+		5C5E0001A1B2C3D4E5F60718 /* SwitcherScreenshotTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SwitcherScreenshotTests.swift; sourceTree = "<group>"; };
 		D50C465D3A4CDA0505075918 /* SanityAppEnvironmentTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SanityAppEnvironmentTests.swift; sourceTree = "<group>"; };
 		85B66007127B7D91154984CD /* AppEnvironment.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppEnvironment.swift; sourceTree = "<group>"; };
 		006FF07F08BA1EA16758AB86 /* AccessibilityGateTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AccessibilityGateTests.swift; sourceTree = "<group>"; };
@@ -342,6 +344,7 @@
 			children = (
 				CF79A186EA785C22A7F352EE /* WindowTrackerTests.swift */,
 				4CB1ED63DCE99911AA6F1B73 /* AppObserversTests.swift */,
+				5C5E0001A1B2C3D4E5F60718 /* SwitcherScreenshotTests.swift */,
 			);
 			path = Integration;
 			sourceTree = "<group>";
@@ -489,6 +492,7 @@
 				18C86035BA94B3E35BE3A0E6 /* WindowStoreTests.swift in Sources */,
 				A5EC5FB82EFC2649A1E3EF3F /* WindowTrackerTests.swift in Sources */,
 				DD22C70815A4B74B5401DDFD /* AppObserversTests.swift in Sources */,
+				5C5E0002A1B2C3D4E5F60718 /* SwitcherScreenshotTests.swift in Sources */,
 				42039EB45F5EB123F9393B48 /* WindowFactsTests.swift in Sources */,
 				428E5439BFF36C75A256D874 /* WindowTreeReconcileTests.swift in Sources */,
 				5ECFB3D97E22DC0778473D9B /* WindowTreeTests.swift in Sources */,

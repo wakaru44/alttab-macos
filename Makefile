@@ -26,7 +26,7 @@ XC_FILTER := 'error:|warning:|Test Suite .* (passed|failed)|\*\* .* (SUCCEEDED|F
 # never run this Makefile's targets in parallel, even under `make -j` or MAKEFLAGS=-jN.
 .NOTPARALLEL:
 
-.PHONY: help build build-release build-debug test test-coverage coverage-check analyze lint ci install run run-release run-debug logs clean icon
+.PHONY: help build build-release build-debug test test-coverage coverage-check analyze lint ci install run run-release run-debug logs clean icon screenshots
 
 help: ##@Helper Display all commands and descriptions
 	@printf "\n"
@@ -121,6 +121,16 @@ icon: ##@App Regenerate icon PNGs from icon_base.svg (needs rsvg-convert; Conten
 		echo "  Generated $${size}x$${size}"; \
 	done
 	@echo "App icon generated."
+
+SCREENSHOT_DD ?= $(or $(TMPDIR),/tmp)alttab-screenshots-dd
+
+screenshots: ##@Testing Render README screenshots from the real panel with fake data (Screenshots/switcher.png)
+	@echo "Rendering screenshots (scratch derived data: $(SCREENSHOT_DD))..."
+	@mkdir -p $(LOG_DIR) Screenshots
+	@cd AltTab && rc=0; TEST_RUNNER_ALTTAB_SCREENSHOT_DIR=$(CURDIR)/Screenshots \
+		xcodebuild -project AltTab.xcodeproj -scheme AltTab -derivedDataPath $(SCREENSHOT_DD) test \
+		-configuration Debug -destination 'platform=macOS' -only-testing:AltTabTests/SwitcherScreenshotTests \
+		> $(XC_LOG) 2>&1 || rc=$$?; grep -E $(XC_FILTER) $(XC_LOG) || true; exit $$rc
 
 reset-perms: ##@Debug Deep clean TCC cache and build artifacts
 	@echo "Killing AltTab..."

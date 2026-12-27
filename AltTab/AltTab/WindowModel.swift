@@ -21,13 +21,16 @@ struct WindowInfo {
     var axElement: AXUIElement?
     /// Latest captured image, nil until captured (or for minimized windows); the cell falls back to the app icon.
     var thumbnail: NSImage?
+    /// Icon to use instead of the running app's. Only the screenshot test sets it (fake windows have no process).
+    var iconOverride: NSImage?
 
     /// True when the window is in the Dock.
     var isMinimized: Bool { placement == .minimized }
 
     /// Icon of the owning app, looked up on every access (cheap, but not cached; see ARCH-REVIEW P4).
     var appIcon: NSImage {
-        NSRunningApplication(processIdentifier: ownerPID)?.icon
+        iconOverride
+            ?? NSRunningApplication(processIdentifier: ownerPID)?.icon
             ?? NSImage(named: NSImage.applicationIconName) ?? NSImage()
     }
 }
