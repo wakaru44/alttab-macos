@@ -27,6 +27,8 @@ final class WindowSwitcher: WindowSwitching {
     private let onAppFallback: (pid_t) -> Void
 
     private let requests = SwitchRequests()
+    /// Sees every request (caller's thread) and every report (main) (the Debug trace recorder, 08-02).
+    var onSwitch: ((SwitchEvent) -> Void)?
     /// The current switch's `onFronted`, called once (switch queue only).
     private var frontedHook: (() -> Void)?
 
@@ -59,6 +61,7 @@ final class WindowSwitcher: WindowSwitching {
     /// the same outcome) and asks for an immediate extra round. Any other request supersedes the one in flight.
     func switchTo(_ window: WindowInfo, onFronted: @escaping () -> Void,
                   completion: @escaping (SwitchReport) -> Void) {
+        onSwitch?(.requested(window))
         if let ticket = requests.join(window.windowID, completion: completion) {
             log("switch \(window.windowID) re-pressed while in flight: joins request \(ticket) as a retry")
             main(onFronted)
@@ -70,7 +73,10 @@ final class WindowSwitcher: WindowSwitching {
             let report = switchReport(window, generation: ticket) { main(onFronted) }
             _ = requests.closeUnlessRePressed(ticket, canRetry: false)
             let completions = requests.finish(ticket)
-            main { completions.forEach { $0(report) } }
+            main { [onSwitch] in
+                onSwitch?(.reported(window, report))
+                completions.forEach { $0(report) }
+            }
         }
     }
 

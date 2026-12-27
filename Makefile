@@ -26,7 +26,7 @@ XC_FILTER := 'error:|warning:|Test Suite .* (passed|failed)|\*\* .* (SUCCEEDED|F
 # never run this Makefile's targets in parallel, even under `make -j` or MAKEFLAGS=-jN.
 .NOTPARALLEL:
 
-.PHONY: help build build-release build-debug test test-coverage coverage-check analyze lint ci install run run-release run-debug logs clean icon screenshots
+.PHONY: help build build-release build-debug test test-coverage coverage-check analyze lint ci release-symbols install run run-release run-debug logs clean icon screenshots
 
 help: ##@Helper Display all commands and descriptions
 	@printf "\n"
@@ -83,7 +83,19 @@ lint: ##@Quality Run SwiftLint
 	@echo "Running SwiftLint..."
 	swiftlint lint --config .swiftlint.yml --strict 2>&1
 
-ci: lint analyze test-coverage coverage-check build ##@Quality Everything CI runs, in CI order
+ci: lint analyze test-coverage coverage-check build release-symbols ##@Quality Everything CI runs, in CI order
+
+RELEASE_APP ?= AltTab/build/Build/Products/Release/AltTab.app
+
+release-symbols: ##@Quality Fail if the Release binary carries Debug trace code (08-02; RELEASE_APP overrides the path)
+	@dir="$(RELEASE_APP)/Contents/MacOS"; \
+	test -f "$$dir/AltTab" || { echo "no binary at $$dir/AltTab (make build first)"; exit 1; }; \
+	pattern='TraceRecorder|TracingWindow|TraceSession|TraceEncoder|TraceLine|HangWatchdog'; \
+	for bin in "$$dir"/*; do \
+		found=$$( { nm "$$bin" 2>/dev/null; strings "$$bin"; } | grep -E "$$pattern" || true); \
+		if [ -n "$$found" ]; then echo "$$bin carries trace code:"; echo "$$found" | head -5; exit 1; fi; \
+	done; \
+	echo "release-symbols: no trace code in $$dir"
 
 install: ##@App Install the app
 	./build.sh install

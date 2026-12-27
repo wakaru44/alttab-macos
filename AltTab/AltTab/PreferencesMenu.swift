@@ -58,6 +58,14 @@ final class PreferencesMenu {
         menu.addItem(quitItem)
     }
 
+    /// Debug-only items go first, above Settings (Save Trace…, 08-02).
+    func addDebugItem(title: String, target: AnyObject, action: Selector) {
+        let item = NSMenuItem(title: title, action: action, keyEquivalent: "")
+        item.target = target
+        menu.insertItem(NSMenuItem.separator(), at: 0)
+        menu.insertItem(item, at: 0)
+    }
+
     // MARK: - Launch at Login
 
     // The menu checkmark is set once at init; it is not updated when the Settings checkbox changes (Q8).

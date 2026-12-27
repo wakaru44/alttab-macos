@@ -35,6 +35,22 @@ struct FixtureReplayTests {
         }
     }
 
+    /// `TEST_RUNNER_ALTTAB_REPLAY_TRACE=<saved .jsonl.gz or .jsonl>`: replays a trace saved by the Debug app and
+    /// fails on any divergence (the founder-machine round trip of 08-02). Off in normal runs.
+    @Test("A saved trace replays without divergences",
+          .enabled(if: ProcessInfo.processInfo.environment["ALTTAB_REPLAY_TRACE"] != nil))
+    func savedTrace() throws {
+        let path = try #require(ProcessInfo.processInfo.environment["ALTTAB_REPLAY_TRACE"])
+        var data = try Data(contentsOf: URL(fileURLWithPath: path))
+        if path.hasSuffix(".gz") { data = try #require(Gzip.decompress(data), "not gzip: \(path)") }
+        let session = try ReplaySession(lines: TraceFile.decode(data))
+        #expect(session.play(), "replay did not finish")
+        for divergence in session.answers.divergences { Issue.record("divergence: \(divergence)") }
+        let tree = session.store.snapshot
+        print("replayed \(path): \(tree.windows.count) windows, \(session.reports.count) switch reports, "
+              + "\(session.answers.made.count) calls, \(session.answers.divergences.count) divergences")
+    }
+
     private static func context(_ fixture: Fixture) throws -> String {
         let header = try fixture.lines().lazy.compactMap { line -> TraceHeader? in
             if case .header(let header) = line { return header }

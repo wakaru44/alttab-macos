@@ -90,6 +90,33 @@ final class SwitcherPanel: NSPanel, SwitcherViewing {
 
         gridView = FlippedView()
         scrollView.documentView = gridView
+        if let text = Self.debugBuildLabel() { addBuildLabel(text, to: backdrop) }
+    }
+
+    /// "Debug build · <version> (<build>)" in Debug builds only (founder answer 3, 08-02); nil in Release, which
+    /// shows no label.
+    static func debugBuildLabel(info: [String: Any]? = Bundle.main.infoDictionary) -> String? {
+        #if DEBUG
+        let version = info?["CFBundleShortVersionString"] as? String ?? "?"
+        let build = info?["CFBundleVersion"] as? String ?? "?"
+        return "Debug build · \(version) (\(build))"
+        #else
+        return nil
+        #endif
+    }
+
+    /// Small secondary text in the bottom-right corner, inside the padding, under the grid.
+    private func addBuildLabel(_ text: String, to backdrop: NSView) {
+        let label = NSTextField(labelWithString: text)
+        label.font = .systemFont(ofSize: 10)
+        label.textColor = .secondaryLabelColor
+        label.setAccessibilityIdentifier("debugBuildLabel")
+        label.translatesAutoresizingMaskIntoConstraints = false
+        backdrop.addSubview(label)
+        NSLayoutConstraint.activate([
+            label.trailingAnchor.constraint(equalTo: backdrop.trailingAnchor, constant: -10),
+            label.bottomAnchor.constraint(equalTo: backdrop.bottomAnchor, constant: -4)
+        ])
     }
 
     // MARK: - Public API

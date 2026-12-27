@@ -31,6 +31,8 @@ final class WindowTracker: WindowTrackingService {
     private let main: WorkExecutor
 
     private var workspaceTokens: [NSObjectProtocol] = []
+    /// Sees every input before it is handled (the Debug trace recorder, 08-02). Main thread.
+    var onInput: ((TrackerInput) -> Void)?
     /// Bumped on every start/stop; worker results from another generation are discarded.
     private var generation = 0
     private(set) var isTracking = false
@@ -75,7 +77,7 @@ final class WindowTracker: WindowTrackingService {
         self.log = log
         self.main = main
         observers.onNotification = { [weak self] kind, element, pid in
-            self?.handle(kind, element: element, pid: pid)
+            self?.receive(.axNotification(kind, element, pid))
         }
     }
 
@@ -148,35 +150,30 @@ final class WindowTracker: WindowTrackingService {
     // so every token is stored. Forgetting this was bug Q5.
     private func observeWorkspace() {
         observe(NSWorkspace.didActivateApplicationNotification) { tracker, app in
-            tracker.appActivated(pid: app.processIdentifier)
+            tracker.receive(.activated(app.processIdentifier))
         }
         observe(NSWorkspace.didLaunchApplicationNotification) { tracker, app in
-            tracker.appLaunched(pid: app.processIdentifier, isRegular: app.activationPolicy == .regular)
+            tracker.receive(.launched(app.processIdentifier, regular: app.activationPolicy == .regular))
         }
         observe(NSWorkspace.didTerminateApplicationNotification) { tracker, app in
-            tracker.appTerminated(pid: app.processIdentifier)
+            tracker.receive(.terminated(app.processIdentifier))
         }
         observe(NSWorkspace.didHideApplicationNotification) { tracker, app in
-            tracker.appHidden(pid: app.processIdentifier, true)
+            tracker.receive(.hidden(app.processIdentifier, true))
         }
         observe(NSWorkspace.didUnhideApplicationNotification) { tracker, app in
-            tracker.appHidden(pid: app.processIdentifier, false)
+            tracker.receive(.hidden(app.processIdentifier, false))
         }
         // Space changes and wake have no app: AX now sees a different set of windows, so groom everything, and
         // once more after the transition settles (CG can report the windows of the Space just left as on screen
         // for a moment, which keeps never-confirmed candidates out of the first scan).
         // Display topology changed (a display added, removed or rearranged): Spaces and placement change (07-12).
-        let topology: (Notification) -> Void = { [weak self] _ in
-            self?.log("screen parameters changed")
-            self?.spaceOrWakeChanged()
-        }
+        let topology: (Notification) -> Void = { [weak self] _ in self?.receive(.screenParameters) }
         appTokens.append(appCenter.addObserver(forName: NSApplication.didChangeScreenParametersNotification,
                                                object: nil, queue: .main, using: topology))
         for name in [NSWorkspace.activeSpaceDidChangeNotification, NSWorkspace.didWakeNotification] {
-            let rescan: (Notification) -> Void = { [weak self] _ in
-                self?.log(name.rawValue)
-                self?.spaceOrWakeChanged()
-            }
+            let input: TrackerInput = name == NSWorkspace.didWakeNotification ? .wake : .spaceChanged
+            let rescan: (Notification) -> Void = { [weak self] _ in self?.receive(input) }
             workspaceTokens.append(notificationCenter.addObserver(forName: name, object: nil, queue: .main,
                                                                   using: rescan))
         }
@@ -329,4 +326,51 @@ final class WindowTracker: WindowTrackingService {
         guard isTracking, generation == expected else { return }
         store.send(event)
     }
+}
+
+// MARK: - Inputs (08-02)
+
+extension WindowTracker {
+    /// Tracking that continues from a restored store (replay from a mid-session checkpoint, 08-02): observes the
+    /// workspace, but neither registers AX observers (replayed AX notifications arrive through `receive`) nor scans.
+    func resumeTracking() {
+        guard !isTracking else { return }
+        isTracking = true
+        generation += 1
+        observeWorkspace()
+        observers.start()
+    }
+
+    /// Every system input enters here (notification handlers, AX observers, replay): `onInput` sees it first.
+    func receive(_ input: TrackerInput) {
+        onInput?(input)
+        switch input {
+        case .spaceChanged:
+            log(NSWorkspace.activeSpaceDidChangeNotification.rawValue)
+            spaceOrWakeChanged()
+        case .wake:
+            log(NSWorkspace.didWakeNotification.rawValue)
+            spaceOrWakeChanged()
+        case .screenParameters:
+            log("screen parameters changed")
+            spaceOrWakeChanged()
+        case .activated(let pid): appActivated(pid: pid)
+        case .launched(let pid, let regular): appLaunched(pid: pid, isRegular: regular)
+        case .terminated(let pid): appTerminated(pid: pid)
+        case .hidden(let pid, let hidden): appHidden(pid: pid, hidden)
+        case .axNotification(let kind, let element, let pid): handle(kind, element: element, pid: pid)
+        }
+    }
+}
+
+/// A system input of the tracker, as data (08-02): what the recorder writes and replay injects.
+enum TrackerInput {
+    case spaceChanged
+    case wake
+    case screenParameters
+    case activated(pid_t)
+    case launched(pid_t, regular: Bool)
+    case terminated(pid_t)
+    case hidden(pid_t, Bool)
+    case axNotification(AXWindowNotification, AXUIElement, pid_t)
 }

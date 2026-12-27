@@ -16,6 +16,8 @@ final class WindowStore: WindowStoring {
 
     /// Called after a send that removed windows, outside the lock, on the sender's thread.
     var onWindowsRemoved: ((Set<CGWindowID>) -> Void)?
+    /// Called after every send with the event and the tree it produced, outside the lock (Debug trace, 08-02).
+    var onApplied: ((WindowEvent, WindowTree) -> Void)?
 
     private var tree: WindowTree
     private let lock = NSLock()
@@ -46,7 +48,9 @@ final class WindowStore: WindowStoring {
         let before = Set(tree.windows.keys)
         let rescan = tree.apply(event, at: clock.tick())
         let removed = before.subtracting(tree.windows.keys)
+        let after = onApplied == nil ? nil : tree
         lock.unlock()
+        if let after = after { onApplied?(event, after) }
         if !removed.isEmpty { onWindowsRemoved?(removed) }
         return rescan
     }

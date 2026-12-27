@@ -64,15 +64,35 @@ struct FixtureExpectation: Decodable {
         }
     }
 
+    /// One switch report, in request order. `writes`: the control writes of that switch, in order (call order is
+    /// asserted only for the switch sequence, founder answer 5).
+    struct Switch: Decodable {
+        let window: UInt32
+        let outcome: String
+        var writes: [String]?
+    }
+
     var store: Store?
     var recencyHead: UInt32?
     /// `"nil"`: calls the trace never saw answer nil/empty instead of failing the fixture.
     var unrecorded: String?
-    /// Switch outcomes need the replayed control seam (08-02); present here, the fixture fails as unsupported.
-    var switchOutcome: JSONValue?
+    /// `"switch"`: one object or an array, in report order.
+    var switches: [Switch]?
 
     private enum CodingKeys: String, CodingKey {
-        case store, recencyHead = "recency_head", unrecorded, switchOutcome = "switch"
+        case store, recencyHead = "recency_head", unrecorded, switches = "switch"
+    }
+
+    init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        store = try container.decodeIfPresent(Store.self, forKey: .store)
+        recencyHead = try container.decodeIfPresent(UInt32.self, forKey: .recencyHead)
+        unrecorded = try container.decodeIfPresent(String.self, forKey: .unrecorded)
+        if let list = try? container.decodeIfPresent([Switch].self, forKey: .switches) {
+            switches = list
+        } else {
+            switches = try container.decodeIfPresent(Switch.self, forKey: .switches).map { [$0] }
+        }
     }
 }
 
@@ -89,16 +109,15 @@ struct FixtureResult {
         if expectation.unrecorded != "nil" {
             failures += session.facts.divergences.map { "divergence: \($0)" }
         }
-        if expectation.switchOutcome != nil {
-            failures.append("switch expectations need the replayed control seam (08-02)")
-        }
+        failures += Self.check(expectation.switches, reports: session.reports)
         failures += tree.violations().map { "invariant: \($0)" }
         failures += Self.check(expectation.store, tree: tree, removed: session.removed)
         if let head = expectation.recencyHead, tree.recency.first != head {
             failures.append("recency head: expected \(head), got \(tree.recency.first.map(String.init) ?? "none")")
         }
         self.failures = failures
-        digest = Self.digest(tree, removed: session.removed, calls: session.facts.made)
+        digest = Self.digest(tree, removed: session.removed,
+                             calls: session.answers.made + session.reports.map { "report \($0)" })
     }
 
     private static func check(_ store: FixtureExpectation.Store?, tree: WindowTree,
@@ -117,6 +136,24 @@ struct FixtureResult {
         for (key, expected) in (store.placement ?? [:]).sorted(by: { $0.key < $1.key }) {
             let actual = CGWindowID(key).flatMap { tree.placement(of: $0) }.map(Self.name) ?? "not listed"
             if actual != expected { failures.append("placement of \(key): expected \(expected), got \(actual)") }
+        }
+        return failures
+    }
+
+    private static func check(_ switches: [FixtureExpectation.Switch]?, reports: [ReplaySession.Report]) -> [String] {
+        guard let switches = switches else { return [] }
+        var failures: [String] = []
+        if switches.count != reports.count {
+            failures.append("switch: expected \(switches.count) reports, got \(reports.count)")
+        }
+        for (expected, report) in zip(switches, reports) {
+            if expected.window != report.window || expected.outcome != report.outcome {
+                failures.append("switch: expected \(expected.window) \(expected.outcome), got \(report.window) "
+                                + report.outcome)
+            }
+            if let writes = expected.writes, writes != report.writes {
+                failures.append("switch \(report.window) writes: expected \(writes), got \(report.writes)")
+            }
         }
         return failures
     }

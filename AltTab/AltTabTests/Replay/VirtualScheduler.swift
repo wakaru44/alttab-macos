@@ -48,6 +48,11 @@ final class VirtualScheduler: Scheduling {
 
     // MARK: Driving
 
+    /// Moves virtual time forward to `time` (never back): replay serves an answer when macOS gave it.
+    func advance(to time: UInt64) {
+        nowNs = max(nowNs, time)
+    }
+
     /// The earliest due time of pending work strictly after `time`, if any.
     func nextDue(after time: UInt64) -> UInt64? {
         tasks.lazy.map { $0.due }.filter { $0 > time }.min()

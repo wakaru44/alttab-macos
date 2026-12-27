@@ -35,6 +35,8 @@ jobs:
         run: make coverage-check
       - name: Release build
         run: make build
+      - name: Release carries no trace code
+        run: make release-symbols
       - name: Upload logs and result bundle
         if: always()
         uses: actions/upload-artifact@v4

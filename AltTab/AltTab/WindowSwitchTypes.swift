@@ -159,6 +159,23 @@ protocol WindowControlling: AnyObject {
     func restoreFront(_ pid: pid_t, ofSpace space: UInt64) -> Int32?
 }
 
+/// A switch request or its report, as the trace recorder sees it (08-02).
+enum SwitchEvent {
+    case requested(WindowInfo)
+    case reported(WindowInfo, SwitchReport)
+}
+
+extension WindowStoring {
+    /// Records a switch in the store: only a verified landing moves recency; the landed window comes back in store
+    /// terms, so a re-created window is rekeyed, not twinned (07-09, 07-12 item 9). Used by the switcher UI and
+    /// by replay.
+    func recordSwitch(_ report: SwitchReport, for window: WindowInfo) {
+        guard report.outcome == .switched else { return }
+        send(.switchLanded(requested: window.windowID, landed: report.landedID ?? window.windowID,
+                           element: report.element))
+    }
+}
+
 /// Switches to one window. Asynchronous: the outcome is delivered on main once observed.
 protocol WindowSwitching: AnyObject {
     /// `onFronted` runs on main once the target has been fronted (or the switch ended without fronting): the

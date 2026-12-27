@@ -24,6 +24,20 @@ final class SwitcherPanelTests: XCTestCase {
         return view.subviews + view.subviews.flatMap { allSubviews(of: $0) }
     }
 
+    func testDebugBuild_showsBuildLabelBottomRight() {
+        let info = ["CFBundleShortVersionString": "1.1", "CFBundleVersion": "2"]
+        XCTAssertEqual(SwitcherPanel.debugBuildLabel(info: info), "Debug build · 1.1 (2)")
+        panel.show(windows: (1...3).map { WindowInfoFactory.make(windowID: CGWindowID($0)) }, selectedIndex: 0)
+        panel.contentView?.layoutSubtreeIfNeeded()
+        let label = allSubviews(of: panel.contentView).compactMap { $0 as? NSTextField }
+            .first { $0.accessibilityIdentifier() == "debugBuildLabel" }
+        guard let label = label, let content = panel.contentView else { return XCTFail("no build label in Debug") }
+        XCTAssertTrue(label.stringValue.hasPrefix("Debug build · "))
+        let frame = label.convert(label.bounds, to: content)
+        XCTAssertGreaterThan(frame.midX, content.bounds.midX, "right half")
+        XCTAssertLessThan(frame.minY, content.bounds.height / 4, "bottom (unflipped)")
+    }
+
     func testPanel_isNonActivatingFloatingOnAllSpaces() {
         XCTAssertTrue(panel.styleMask.contains(.nonactivatingPanel))
         XCTAssertEqual(panel.level, .floating)

@@ -23,6 +23,7 @@ enum TraceLine {
     case notif(TraceNotification)
     case mark(TraceMark)
     case event(TraceEventDigest)
+    case switchStep(TraceSwitch)
 
     var kind: String {
         switch self {
@@ -32,6 +33,7 @@ enum TraceLine {
         case .notif: return "notif"
         case .mark: return "mark"
         case .event: return "event"
+        case .switchStep: return "switch"
         }
     }
 }
@@ -51,6 +53,7 @@ extension TraceLine: Codable {
         case "notif": self = .notif(try TraceNotification(from: decoder))
         case "mark": self = .mark(try TraceMark(from: decoder))
         case "event": self = .event(try TraceEventDigest(from: decoder))
+        case "switch": self = .switchStep(try TraceSwitch(from: decoder))
         default: throw TraceError.unknownKind(kind)
         }
     }
@@ -66,6 +69,7 @@ extension TraceLine: Codable {
         case .notif(let line): try line.encode(to: encoder)
         case .mark(let line): try line.encode(to: encoder)
         case .event(let line): try line.encode(to: encoder)
+        case .switchStep(let line): try line.encode(to: encoder)
         }
     }
 }
@@ -183,6 +187,28 @@ struct TraceEventDigest: Codable, Equatable {
     private enum CodingKeys: String, CodingKey { case seq, tNs = "t_ns", event, windows, recency }
 }
 
+/// A switch request (the window as the switcher saw it) or its report (the observed outcome).
+struct TraceSwitch: Codable, Equatable {
+    let seq: Int
+    let tNs: UInt64
+    /// `request` or `report`.
+    let phase: String
+    let window: UInt32
+    let pid: Int32
+    /// `onCurrentSpace`, `minimized`, `appHidden` or `elsewhere` (the cached placement).
+    let placement: String
+    var element: String?
+    var title: TraceTitle?
+    /// Reports: `switched`, `appOnly`, `unverified`, `superseded`, `failed:<reason>`.
+    var outcome: String?
+    var landed: UInt32?
+    var landedElement: String?
+
+    private enum CodingKeys: String, CodingKey {
+        case seq, tNs = "t_ns", phase, window, pid, placement, element, title, outcome, landed, landedElement
+    }
+}
+
 // MARK: - Values
 
 /// A frame, `[x, y, width, height]`.
@@ -248,9 +274,28 @@ enum JSONValue: Codable, Equatable {
         }
     }
 
-    /// Any `Encodable` as a JSON value.
+    /// Any `Encodable` as a JSON value (through `JSONSerialization`: no failed decode attempts per node).
     init<T: Encodable>(encoding value: T) throws {
-        self = try JSONDecoder().decode(JSONValue.self, from: JSONEncoder().encode(value))
+        let data = try JSONEncoder().encode(value)
+        self = JSONValue(any: try JSONSerialization.jsonObject(with: data, options: [.fragmentsAllowed]))
+    }
+
+    /// A `JSONSerialization` object as a JSON value.
+    init(any value: Any) {
+        switch value {
+        case let number as NSNumber:
+            if CFGetTypeID(number) == CFBooleanGetTypeID() {
+                self = .bool(number.boolValue)
+            } else if CFNumberIsFloatType(number) {
+                self = .double(number.doubleValue)
+            } else {
+                self = .int(number.int64Value)
+            }
+        case let text as String: self = .string(text)
+        case let list as [Any]: self = .array(list.map(JSONValue.init(any:)))
+        case let object as [String: Any]: self = .object(object.mapValues(JSONValue.init(any:)))
+        default: self = .null
+        }
     }
 
     /// This value as a `Decodable` type.

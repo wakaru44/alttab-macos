@@ -26,7 +26,7 @@ class AppDelegate: NSObject, NSApplicationDelegate {
     private var windowCapture: WindowCapture!
     private var windowSwitcher: WindowSwitcher!
     private var windowStore: WindowStore!
-    private var windowFacts: SystemWindowFacts!
+    private var windowFacts: WindowFactsProviding!
     private var windowTracker: WindowTracker!
     private var switcherViewModel: SwitcherViewModel!
     private var switcherController: SwitcherController!
@@ -41,6 +41,10 @@ class AppDelegate: NSObject, NSApplicationDelegate {
     // Properties are implicitly unwrapped because they are assigned in `applicationDidFinishLaunching`
     // (the system creates the delegate before launch finishes) and are never read earlier.
     private var accessibilityGate: AccessibilityGate!
+    #if DEBUG
+    /// The trace recorder (08-02): Debug builds only, always on.
+    private var traceSession: TraceSession?
+    #endif
 
     // Force unwrap safe: All properties initialized in applicationDidFinishLaunching before any access
 
@@ -57,18 +61,27 @@ class AppDelegate: NSObject, NSApplicationDelegate {
         // Compose dependency graph
         accessibilityService = AccessibilityService()
         windowCapture = WindowCapture()
+        let (control, runningAppPIDs) = makeSeams()
         windowSwitcher = WindowSwitcher(
-            control: SystemWindowControl(accessibilityService: accessibilityService),
+            control: control,
             onAppFallback: { [weak self] pid in self?.windowTracker.rescan(pid: pid) })
         windowStore = WindowStore()
         // The store, not each switcher open, tells the thumbnail module which windows died.
         windowStore.onWindowsRemoved = { [weak self] ids in self?.windowCapture.forget(windowIDs: ids) }
-        windowFacts = SystemWindowFacts(accessibilityService: accessibilityService)
         windowTracker = WindowTracker(
             accessibilityService: accessibilityService,
             store: windowStore,
-            facts: windowFacts
+            facts: windowFacts,
+            runningAppPIDs: runningAppPIDs
         )
+        #if DEBUG
+        if let traceSession = traceSession {
+            traceSession.attach(tracker: windowTracker, store: windowStore, switcher: windowSwitcher)
+            traceSession.start(store: windowStore)
+            preferencesMenu.addDebugItem(title: "Save Trace…", target: traceSession,
+                                         action: #selector(TraceSession.saveInteractively))
+        }
+        #endif
         windowTracker.startTracking()
 
         switcherPanel = SwitcherPanel()
@@ -101,6 +114,22 @@ class AppDelegate: NSObject, NSApplicationDelegate {
         accessibilityGate.start()
     }
 
+    /// The system seams (sets `windowFacts`). Debug: the same seams behind recording decorators (08-02).
+    private func makeSeams() -> (control: WindowControlling, runningAppPIDs: () -> [pid_t]) {
+        let control = SystemWindowControl(accessibilityService: accessibilityService)
+        let facts = SystemWindowFacts(accessibilityService: accessibilityService)
+        #if DEBUG
+        let session = TraceSession.makeForApp(spi: Self.spiAvailability())
+        traceSession = session
+        windowFacts = TracingWindowFacts(wrapping: facts, recorder: session.recorder)
+        return (TracingWindowControl(wrapping: control, recorder: session.recorder),
+                TracingWindowFacts.runningAppPIDs(WindowTracker.regularAppPIDs, recorder: session.recorder))
+        #else
+        windowFacts = facts
+        return (control, WindowTracker.regularAppPIDs)
+        #endif
+    }
+
     /// Everything that needs Accessibility and could not start before the grant.
     /// Idempotent for the tracker, so it is harmless that it also runs when the app was already trusted.
     private func accessibilityDidBecomeAvailable() {
@@ -115,6 +144,15 @@ class AppDelegate: NSObject, NSApplicationDelegate {
         WindowDiagnostics.dump(store: windowStore, facts: windowFacts)
         #endif
     }
+
+    #if DEBUG
+    /// Which SPI symbols resolved on this machine, for the trace header.
+    private static func spiAvailability() -> [String: Bool] {
+        ["remoteTokenDiscovery": RemoteTokenWindowDiscovery.makeIfAvailable() != nil,
+         "spaces": SpacesProbe.makeIfAvailable() != nil,
+         "skyLightFocus": SkyLightWindowFocus.makeIfAvailable() != nil]
+    }
+    #endif
 
     // MARK: - Status Bar
 

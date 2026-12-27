@@ -7,6 +7,13 @@
 	objects = {
 
 /* Begin PBXBuildFile section */
+		B8F200020000000000000000 /* TraceRecorder.swift in Sources */ = {isa = PBXBuildFile; fileRef = A8F200010000000000000000 /* TraceRecorder.swift */; };
+		B8F200040000000000000000 /* TraceEncoder.swift in Sources */ = {isa = PBXBuildFile; fileRef = A8F200030000000000000000 /* TraceEncoder.swift */; };
+		B8F200060000000000000000 /* TraceTaps.swift in Sources */ = {isa = PBXBuildFile; fileRef = A8F200050000000000000000 /* TraceTaps.swift */; };
+		B8F200080000000000000000 /* TraceSession.swift in Sources */ = {isa = PBXBuildFile; fileRef = A8F200070000000000000000 /* TraceSession.swift */; };
+		D8F200100000000000000000 /* ReplayAnswers.swift in Sources */ = {isa = PBXBuildFile; fileRef = C8F200090000000000000000 /* ReplayAnswers.swift */; };
+		D8F200120000000000000000 /* ReplayWindowControl.swift in Sources */ = {isa = PBXBuildFile; fileRef = C8F200110000000000000000 /* ReplayWindowControl.swift */; };
+		D8F200140000000000000000 /* TraceRecorderTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = C8F200130000000000000000 /* TraceRecorderTests.swift */; };
 		B8F000020000000000000000 /* Scheduling.swift in Sources */ = {isa = PBXBuildFile; fileRef = A8F000010000000000000000 /* Scheduling.swift */; };
 		B8F000040000000000000000 /* TraceSchema.swift in Sources */ = {isa = PBXBuildFile; fileRef = A8F000030000000000000000 /* TraceSchema.swift */; };
 		B8F000060000000000000000 /* TraceCheckpoint.swift in Sources */ = {isa = PBXBuildFile; fileRef = A8F000050000000000000000 /* TraceCheckpoint.swift */; };
@@ -98,6 +105,13 @@
 /* End PBXContainerItemProxy section */
 
 /* Begin PBXFileReference section */
+		A8F200010000000000000000 /* TraceRecorder.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TraceRecorder.swift; sourceTree = "<group>"; };
+		A8F200030000000000000000 /* TraceEncoder.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TraceEncoder.swift; sourceTree = "<group>"; };
+		A8F200050000000000000000 /* TraceTaps.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TraceTaps.swift; sourceTree = "<group>"; };
+		A8F200070000000000000000 /* TraceSession.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TraceSession.swift; sourceTree = "<group>"; };
+		C8F200090000000000000000 /* ReplayAnswers.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ReplayAnswers.swift; sourceTree = "<group>"; };
+		C8F200110000000000000000 /* ReplayWindowControl.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ReplayWindowControl.swift; sourceTree = "<group>"; };
+		C8F200130000000000000000 /* TraceRecorderTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TraceRecorderTests.swift; sourceTree = "<group>"; };
 		A8F000010000000000000000 /* Scheduling.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Scheduling.swift; sourceTree = "<group>"; };
 		A8F000030000000000000000 /* TraceSchema.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TraceSchema.swift; sourceTree = "<group>"; };
 		A8F000050000000000000000 /* TraceCheckpoint.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TraceCheckpoint.swift; sourceTree = "<group>"; };
@@ -204,6 +218,9 @@
 		E8F0REPLAYGROUP000000001 /* Replay */ = {
 			isa = PBXGroup;
 			children = (
+				C8F200090000000000000000 /* ReplayAnswers.swift */,
+				C8F200110000000000000000 /* ReplayWindowControl.swift */,
+				C8F200130000000000000000 /* TraceRecorderTests.swift */,
 				C8F000070000000000000000 /* VirtualScheduler.swift */,
 				C8F000090000000000000000 /* ReplayWindowFacts.swift */,
 				C8F000110000000000000000 /* ReplaySession.swift */,
@@ -251,6 +268,10 @@
 		A50000020000000000000002 /* AltTab */ = {
 			isa = PBXGroup;
 			children = (
+				A8F200010000000000000000 /* TraceRecorder.swift */,
+				A8F200030000000000000000 /* TraceEncoder.swift */,
+				A8F200050000000000000000 /* TraceTaps.swift */,
+				A8F200070000000000000000 /* TraceSession.swift */,
 				A8F000010000000000000000 /* Scheduling.swift */,
 				A8F000030000000000000000 /* TraceSchema.swift */,
 				A8F000050000000000000000 /* TraceCheckpoint.swift */,
@@ -483,6 +504,10 @@
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				B8F200020000000000000000 /* TraceRecorder.swift in Sources */,
+				B8F200040000000000000000 /* TraceEncoder.swift in Sources */,
+				B8F200060000000000000000 /* TraceTaps.swift in Sources */,
+				B8F200080000000000000000 /* TraceSession.swift in Sources */,
 				B8F000020000000000000000 /* Scheduling.swift in Sources */,
 				B8F000040000000000000000 /* TraceSchema.swift in Sources */,
 				B8F000060000000000000000 /* TraceCheckpoint.swift in Sources */,
@@ -526,6 +551,9 @@
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				D8F200100000000000000000 /* ReplayAnswers.swift in Sources */,
+				D8F200120000000000000000 /* ReplayWindowControl.swift in Sources */,
+				D8F200140000000000000000 /* TraceRecorderTests.swift in Sources */,
 				D8F000080000000000000000 /* VirtualScheduler.swift in Sources */,
 				D8F000100000000000000000 /* ReplayWindowFacts.swift in Sources */,
 				D8F000120000000000000000 /* ReplaySession.swift in Sources */,
