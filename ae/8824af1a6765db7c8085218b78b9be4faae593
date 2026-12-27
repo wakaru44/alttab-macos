@@ -1,0 +1,131 @@
+AltTab/AltTabTests/Replay/Fixture.swift
+  s_8e554e22b09609::t_cce268fa167caf 19-23,28,30-34
+AltTab/AltTabTests/Fixtures/07-11-cross-space-round-two/trace.jsonl
+  s_8e554e22b09609::t_3a2177716199bb 1-22
+AltTab/AltTabTests/Fixtures/07-12-superseded-write/expect.json
+  s_8e554e22b09609::t_3a2177716199bb 1-24
+AltTab/AltTabTests/Fixtures/07-12-superseded-write/trace.jsonl
+  s_8e554e22b09609::t_3a2177716199bb 1-28
+scripts/corpus/07-08-fullscreen-recreated-id.log
+  s_8e554e22b09609::t_d3caf428d41db0 1
+AltTab/AltTabTests/Replay/FixtureReplayTests.swift
+  s_8e554e22b09609::t_08ba11119ec2f7 54-66
+Makefile
+  s_8e554e22b09609::t_3a2177716199bb 29,86,100-114
+  s_8e554e22b09609::t_c847842ea4617d 115
+AltTab/AltTabTests/Fixtures/07-08-fullscreen-recreated-id/README.md
+  s_8e554e22b09609::t_3a2177716199bb 2,4
+  s_8e554e22b09609::t_ee2cd593f8ca5c 1,3,5-9
+scripts/corpus/07-12-covered-after-raise.log
+  s_8e554e22b09609::t_d3caf428d41db0 1
+AltTab/AltTabTests/Fixtures/07-12-covered-after-raise/expect.json
+  s_8e554e22b09609::t_3a2177716199bb 1-15
+AltTab/AltTab/TraceEncoder.swift
+  s_8e554e22b09609::t_c3a13fb408cfd1 96,177
+scripts/corpus/07-12-superseded-write.log
+  s_8e554e22b09609::t_d3caf428d41db0 1-2
+AltTab/AltTabTests/Replay/ReplayHarnessTests.swift
+  s_8e554e22b09609::t_1a68ba090bf93b 130-142
+AltTab/AltTabTests/Replay/ReplaySession.swift
+  s_8e554e22b09609::t_fab0cb1dd8ce61 134-137
+  s_8e554e22b09609::t_c3a13fb408cfd1 183
+  s_8e554e22b09609::t_59513fbef516f8 23
+  s_8e554e22b09609::t_cce268fa167caf 114,144-150
+  s_8e554e22b09609::t_7b6e4dc61346f0 125
+  s_8e554e22b09609::t_4c3e4edf426888 118
+  s_8e554e22b09609::t_79a63d2d9e4457 151-152
+.planning/phases/08-macos-behaviour-harness/08-03-PLAN.md
+  s_8e554e22b09609::t_9bd472544802bd 1-33
+AltTab/AltTabTests/Fixtures/07-12-placement-stale-onscreen/README.md
+  s_8e554e22b09609::t_e3ad7caca90842 1-9
+.planning/phases/08-macos-behaviour-harness/08-03-SUMMARY.md
+  s_8e554e22b09609::t_ca708c50492595 1-109
+AltTab/AltTabTests/Fixtures/07-12-covered-after-raise/README.md
+  s_8e554e22b09609::t_7ba0836f74d36a 1,3,5-9
+  s_8e554e22b09609::t_3a2177716199bb 2,4
+scripts/tests/test_fixture.py
+  s_8e554e22b09609::t_2945d9ec4b0c8d 1-142
+AltTab/AltTabTests/Replay/ReplayAnswers.swift
+  s_8e554e22b09609::t_b3064d1c79a074 29-30
+  s_8e554e22b09609::t_d7780453d41ffc 80-87
+AltTab/AltTabTests/Fixtures/07-09-steam-axless-minimized/trace.jsonl
+  s_8e554e22b09609::t_3a2177716199bb 1-16
+scripts/corpus/07-11-cross-space-round-two.log
+  s_8e554e22b09609::t_d3caf428d41db0 1
+AltTab/AltTabTests/Fixtures/07-08-fullscreen-recreated-id/expect.json
+  s_8e554e22b09609::t_426d5030156827 6,9-12
+  s_8e554e22b09609::t_3a2177716199bb 1-5,7-8,13-14
+AltTab/AltTabTests/Replay/VirtualScheduler.swift
+  s_8e554e22b09609::t_cce268fa167caf 36-39,43
+AltTab/AltTabTests/Fixtures/07-09-false-success-after-spi/trace.jsonl
+  s_8e554e22b09609::t_3a2177716199bb 1-25
+.github/workflows/ci.yml
+  s_8e554e22b09609::t_87a42f46f672ad 21-22
+AltTab/AltTabTests/Fixtures/07-12-superseded-write/README.md
+  s_8e554e22b09609::t_3a2177716199bb 2,4
+  s_8e554e22b09609::t_004395173ea1f1 1,3,5-8
+AltTab/AltTabTests/Fixtures/07-09-steam-axless-minimized/README.md
+  s_8e554e22b09609::t_3a2177716199bb 2,4
+  s_8e554e22b09609::t_29da2e61562771 1,3,5-9
+AltTab/AltTab/AppDelegate.swift
+  s_8e554e22b09609::t_c3a13fb408cfd1 142
+AltTab/AltTabTests/Replay/ReplayWindowControl.swift
+  s_8e554e22b09609::t_03935b3b435a57 17-28
+  s_8e554e22b09609::t_0383d2d42dfdae 36-39
+  s_8e554e22b09609::t_015fedb0356f14 55-58
+AltTab/AltTabTests/Fixtures/07-09-false-success-after-spi/README.md
+  s_8e554e22b09609::t_0c5a03f3c8fefb 1,3,5-9
+  s_8e554e22b09609::t_3a2177716199bb 2,4
+AltTab/AltTabTests/Fixtures/07-05-space-change-stale-onscreen/trace.jsonl
+  s_8e554e22b09609::t_671c9c71bca350 4,7-8,10,14-15,19
+AltTab/AltTabTests/Fixtures/07-12-covered-after-raise/trace.jsonl
+  s_8e554e22b09609::t_3a2177716199bb 1-17
+AltTab/AltTab/TraceSchema.swift
+  s_8e554e22b09609::t_c3a13fb408cfd1 152-153
+AltTab/AltTabTests/Fixtures/07-09-false-success-after-spi/expect.json
+  s_8e554e22b09609::t_3a2177716199bb 1-17
+AltTab/AltTabTests/Fixtures/07-12-placement-stale-onscreen/trace.jsonl
+  s_8e554e22b09609::t_e3ad7caca90842 1-14
+scripts/corpus/07-09-steam-axless-minimized.log
+  s_8e554e22b09609::t_d3caf428d41db0 1
+scripts/corpus/README.md
+  s_8e554e22b09609::t_d3caf428d41db0 1-8
+AltTab/AltTabTests/Fixtures/07-11-cross-space-round-two/README.md
+  s_8e554e22b09609::t_da11c32ab44d28 1,3,5-9
+  s_8e554e22b09609::t_3a2177716199bb 2,4
+AltTab/AltTab/WindowTracker.swift
+  s_8e554e22b09609::t_c3a13fb408cfd1 362,377-378
+AltTab/AltTabTests/Fixtures/07-09-steam-axless-minimized/expect.json
+  s_8e554e22b09609::t_3a2177716199bb 1-13
+docs/trace/trace-schema-v1.json
+  s_8e554e22b09609::t_c3a13fb408cfd1 453-454
+scripts/fixture.py
+  s_8e554e22b09609::t_078132d52518ad 1-125,127,130-136,141-146,150-220,223-251,253-302,306-349,351-353,355-378,380-410,412-417,419-432
+  s_8e554e22b09609::t_eacb057c4d3e66 411
+  s_8e554e22b09609::t_99eff73c018c52 147-149
+  s_8e554e22b09609::t_3a2177716199bb 126,128-129,137-140,221-222,252,303-305,350,354,379,418
+AltTab/AltTabTests/Fixtures/07-12-placement-stale-onscreen/expect.json
+  s_8e554e22b09609::t_e3ad7caca90842 1-7
+AltTab/AltTabTests/Fixtures/07-08-fullscreen-recreated-id/trace.jsonl
+  s_8e554e22b09609::t_3a2177716199bb 1-16
+scripts/corpus/07-09-false-success-after-spi.log
+  s_8e554e22b09609::t_d3caf428d41db0 1
+AltTab/AltTabTests/Fixtures/07-11-cross-space-round-two/expect.json
+  s_8e554e22b09609::t_3a2177716199bb 1-17
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "ae8824af1a6765db7c8085218b78b9be4faae593",
+  "prompts": {},
+  "sessions": {
+    "s_8e554e22b09609": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "ffbd4192-3c90-4790-bedc-839d602a787c",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Wakaru Himura <wakaru44@gmail.com>"
+    }
+  }
+}
