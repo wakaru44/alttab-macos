@@ -1,0 +1,17 @@
+{
+  "switch": [
+    {
+      "window": 5426,
+      "outcome": "appOnly",
+      "writes": [
+        "frontProcess",
+        "makeKey",
+        "raise",
+        "restoreFront",
+        "frontProcess",
+        "makeKey",
+        "raise"
+      ]
+    }
+  ]
+}

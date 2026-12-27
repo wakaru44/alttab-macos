@@ -1,0 +1,14 @@
+{
+  "switch": [
+    {
+      "window": 8421,
+      "outcome": "switched",
+      "writes": ["frontProcess", "makeKey", "raise", "restoreFront"]
+    }
+  ],
+  "store": {
+    "contains": [8518],
+    "absent": [8421]
+  },
+  "recency_head": 8518
+}

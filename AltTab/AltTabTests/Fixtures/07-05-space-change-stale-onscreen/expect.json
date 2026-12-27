@@ -1,0 +1,7 @@
+{
+  "store": {
+    "contains": [11, 12, 21, 22],
+    "never_removed": [11, 12, 21],
+    "placement": {"11": "elsewhere", "12": "elsewhere", "21": "elsewhere", "22": "onCurrentSpace"}
+  }
+}

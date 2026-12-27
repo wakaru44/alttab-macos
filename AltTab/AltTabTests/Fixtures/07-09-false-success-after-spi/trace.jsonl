@@ -1,0 +1,25 @@
+{"kind":"header","note":"reconstructed Phase 7 case, see scripts/corpus/README.md","source":"reconstructed","v":1}
+{"clock":1000,"kind":"checkpoint","seq":1,"t_ns":0,"tracker":"resume","tree":{"apps":[{"hidden":false,"name":"unbundled:340f46","pid":2210}],"destroyed":{},"excludedPID":1,"recency":[5426],"terminated":{},"windows":[{"bounds":[0,0,800,600],"element":"e1","id":5426,"lastSeen":1,"pid":2210,"state":"elsewhere","title":{"h":"","len":0}}]},"v":1}
+{"element":"e1","kind":"switch","phase":"request","pid":2210,"placement":"elsewhere","seq":2,"t_ns":1000000000,"v":1,"window":5426}
+{"args":{"pid":2210},"fn":"isRunning","kind":"call","result":true,"seam":"control","seq":3,"t_ns":1000000000,"v":1}
+{"args":{"element":"e1"},"fn":"windowID","kind":"call","result":5426,"seam":"control","seq":4,"t_ns":1000000000,"v":1}
+{"args":{"element":"e1"},"fn":"elementPID","kind":"call","result":2210,"seam":"control","seq":5,"t_ns":1000000000,"v":1}
+{"args":{"pid":2210},"fn":"isAppHidden","kind":"call","result":false,"seam":"control","seq":6,"t_ns":1000000000,"v":1}
+{"args":{"element":"e1"},"fn":"isMinimized","kind":"call","result":false,"seam":"control","seq":7,"t_ns":1000000000,"v":1}
+{"args":{"pid":2210,"window":5426},"fn":"observe","kind":"call","result":{"covered":false,"focusedWindow":5426,"frontPID":3485,"mainWindow":5426,"onScreen":false,"visibleSpaces":[5,11],"windowSpaces":[7]},"seam":"control","seq":8,"t_ns":1002000000,"v":1}
+{"args":{"pid":2210,"window":5426},"fn":"frontProcess","kind":"call","result":{"ran":"setFront=0"},"seam":"control","seq":9,"t_ns":1020000000,"v":1}
+{"args":{"pid":2210,"window":5426},"fn":"makeKey","kind":"call","result":"makeKey=[0, 0] leftButtonDown=false","seam":"control","seq":10,"t_ns":1020000000,"v":1}
+{"args":{"element":"e1"},"fn":"raise","kind":"call","result":true,"seam":"control","seq":11,"t_ns":1020000000,"v":1}
+{"args":{"pid":3485,"space":5},"fn":"restoreFront","kind":"call","result":0,"seam":"control","seq":12,"t_ns":1020000000,"v":1}
+{"fn":"activeSpace","kind":"call","result":5,"seam":"control","seq":13,"t_ns":1020000000,"v":1}
+{"args":{"window":5426},"fn":"inputContext","kind":"call","result":"idle=0.050s mouse=(800,400) active=5 display0 current=5 of [5, 7] display1 current=11 of [11] target spaces=[7] on display0","seam":"control","seq":14,"t_ns":1020000000,"v":1}
+{"args":{"pid":2210,"window":5426},"fn":"observe","kind":"call","result":{"covered":false,"focusedWindow":5426,"frontPID":2210,"mainWindow":5426,"onScreen":false,"visibleSpaces":[5,11],"windowSpaces":[7]},"seam":"control","seq":15,"t_ns":1330000000,"v":1}
+{"args":{"pid":2210,"window":5426},"fn":"observe","kind":"call","result":{"covered":false,"focusedWindow":5426,"frontPID":2210,"mainWindow":5426,"onScreen":false,"visibleSpaces":[5,11],"windowSpaces":[7]},"seam":"control","seq":16,"t_ns":1335000000,"v":1}
+{"args":{"pid":2210,"window":5426},"fn":"frontProcess","kind":"call","result":{"ran":"setFront=0"},"seam":"control","seq":17,"t_ns":1350000000,"v":1}
+{"args":{"pid":2210,"window":5426},"fn":"makeKey","kind":"call","result":"makeKey=[0, 0] leftButtonDown=false","seam":"control","seq":18,"t_ns":1350000000,"v":1}
+{"args":{"element":"e1"},"fn":"raise","kind":"call","result":true,"seam":"control","seq":19,"t_ns":1350000000,"v":1}
+{"fn":"activeSpace","kind":"call","result":5,"seam":"control","seq":20,"t_ns":1350000000,"v":1}
+{"args":{"window":5426},"fn":"inputContext","kind":"call","result":"idle=0.350s mouse=(800,400) active=5 display0 current=5 of [5, 7] display1 current=11 of [11] target spaces=[7] on display0","seam":"control","seq":21,"t_ns":1350000000,"v":1}
+{"args":{"pid":2210,"window":5426},"fn":"observe","kind":"call","result":{"covered":false,"focusedWindow":5426,"frontPID":2210,"mainWindow":5426,"onScreen":false,"visibleSpaces":[5,11],"windowSpaces":[7]},"seam":"control","seq":22,"t_ns":2860000000,"v":1}
+{"fn":"activeSpace","kind":"call","result":5,"seam":"control","seq":23,"t_ns":2862000000,"v":1}
+{"args":{"window":5426},"fn":"inputContext","kind":"call","result":"idle=1.860s mouse=(800,400) active=5 display0 current=5 of [5, 7] display1 current=11 of [11] target spaces=[7] on display0","seam":"control","seq":24,"t_ns":2862000000,"v":1}

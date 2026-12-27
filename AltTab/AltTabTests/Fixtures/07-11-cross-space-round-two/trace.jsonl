@@ -1,0 +1,22 @@
+{"kind":"header","note":"reconstructed Phase 7 case, see scripts/corpus/README.md","source":"reconstructed","v":1}
+{"clock":1000,"kind":"checkpoint","seq":1,"t_ns":0,"tracker":"resume","tree":{"apps":[{"hidden":false,"name":"unbundled:0e99a8","pid":3485}],"destroyed":{},"excludedPID":1,"recency":[6476],"terminated":{},"windows":[{"bounds":[0,0,800,600],"element":"e1","id":6476,"lastSeen":1,"pid":3485,"state":"elsewhere","title":{"h":"","len":0}}]},"v":1}
+{"element":"e1","kind":"switch","phase":"request","pid":3485,"placement":"elsewhere","seq":2,"t_ns":1000000000,"v":1,"window":6476}
+{"args":{"pid":3485},"fn":"isRunning","kind":"call","result":true,"seam":"control","seq":3,"t_ns":1000000000,"v":1}
+{"args":{"element":"e1"},"fn":"windowID","kind":"call","result":6476,"seam":"control","seq":4,"t_ns":1000000000,"v":1}
+{"args":{"element":"e1"},"fn":"elementPID","kind":"call","result":3485,"seam":"control","seq":5,"t_ns":1000000000,"v":1}
+{"args":{"pid":3485},"fn":"isAppHidden","kind":"call","result":false,"seam":"control","seq":6,"t_ns":1000000000,"v":1}
+{"args":{"element":"e1"},"fn":"isMinimized","kind":"call","result":false,"seam":"control","seq":7,"t_ns":1000000000,"v":1}
+{"args":{"pid":3485,"window":6476},"fn":"observe","kind":"call","result":{"covered":false,"focusedWindow":12261,"frontPID":3485,"mainWindow":12261,"onScreen":false,"visibleSpaces":[8,11],"windowSpaces":[1459]},"seam":"control","seq":8,"t_ns":1003000000,"v":1}
+{"args":{"pid":3485,"window":6476},"fn":"frontProcess","kind":"call","result":{"ran":"setFront=0"},"seam":"control","seq":9,"t_ns":1022000000,"v":1}
+{"args":{"pid":3485,"window":6476},"fn":"makeKey","kind":"call","result":"makeKey=[0, 0] leftButtonDown=false","seam":"control","seq":10,"t_ns":1022000000,"v":1}
+{"args":{"element":"e1"},"fn":"raise","kind":"call","result":true,"seam":"control","seq":11,"t_ns":1022000000,"v":1}
+{"fn":"activeSpace","kind":"call","result":8,"seam":"control","seq":12,"t_ns":1022000000,"v":1}
+{"args":{"window":6476},"fn":"inputContext","kind":"call","result":"idle=0.070s mouse=(3554,292) active=8 display0 current=8 of [5, 6, 10, 7, 8, 12] display1 current=11 of [1459, 11] target spaces=[1459] on display1","seam":"control","seq":13,"t_ns":1022000000,"v":1}
+{"args":{"pid":3485,"window":6476},"fn":"observe","kind":"call","result":{"covered":false,"focusedWindow":6476,"frontPID":3485,"mainWindow":6476,"onScreen":false,"visibleSpaces":[8,11],"windowSpaces":[1459]},"seam":"control","seq":14,"t_ns":1330000000,"v":1}
+{"args":{"pid":3485,"window":6476},"fn":"observe","kind":"call","result":{"covered":false,"focusedWindow":6476,"frontPID":3485,"mainWindow":6476,"onScreen":false,"visibleSpaces":[8,11],"windowSpaces":[1459]},"seam":"control","seq":15,"t_ns":1334000000,"v":1}
+{"args":{"pid":3485,"window":6476},"fn":"frontProcess","kind":"call","result":{"ran":"setFront=0"},"seam":"control","seq":16,"t_ns":1350000000,"v":1}
+{"args":{"pid":3485,"window":6476},"fn":"makeKey","kind":"call","result":"makeKey=[0, 0] leftButtonDown=false","seam":"control","seq":17,"t_ns":1350000000,"v":1}
+{"args":{"element":"e1"},"fn":"raise","kind":"call","result":true,"seam":"control","seq":18,"t_ns":1350000000,"v":1}
+{"fn":"activeSpace","kind":"call","result":8,"seam":"control","seq":19,"t_ns":1350000000,"v":1}
+{"args":{"window":6476},"fn":"inputContext","kind":"call","result":"idle=0.350s mouse=(3554,292) active=8 display0 current=8 of [5, 6, 10, 7, 8, 12] display1 current=11 of [1459, 11] target spaces=[1459] on display1","seam":"control","seq":20,"t_ns":1350000000,"v":1}
+{"args":{"pid":3485,"window":6476},"fn":"observe","kind":"call","result":{"covered":false,"focusedWindow":6476,"frontPID":3485,"mainWindow":6476,"onScreen":true,"visibleSpaces":[8,1459],"windowSpaces":[1459]},"seam":"control","seq":21,"t_ns":1833000000,"v":1}

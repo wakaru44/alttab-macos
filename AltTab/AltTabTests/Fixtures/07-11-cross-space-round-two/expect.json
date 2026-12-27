@@ -1,0 +1,17 @@
+{
+  "switch": [
+    {
+      "window": 6476,
+      "outcome": "switched",
+      "writes": [
+        "frontProcess",
+        "makeKey",
+        "raise",
+        "frontProcess",
+        "makeKey",
+        "raise"
+      ]
+    }
+  ],
+  "recency_head": 6476
+}
