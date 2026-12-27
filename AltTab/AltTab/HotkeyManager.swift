@@ -84,7 +84,7 @@ final class HotkeyManager {
         let delay = min(Self.baseTapRetryInterval * pow(2.0, Double(tapRetryCount)), 4.0)
         tapRetryCount += 1
         NSLog("AltTab: Will retry event tap in %.1fs (attempt %d/%d)", delay, tapRetryCount, Self.maxTapRetries)
-        DispatchQueue.main.asyncAfter(deadline: .now() + delay) { [weak self] in
+        DispatchQueue.main.asyncAfterHandOff(deadline: .now() + delay) { [weak self] in
             guard let self = self, self.eventTap == nil else { return }
             if self.installEventTap() {
                 NSLog("AltTab: Event tap created on retry %d", self.tapRetryCount)
@@ -143,7 +143,7 @@ final class HotkeyManager {
     /// If the tap was disabled while the switcher was active, we missed the Option release —
     /// force-cancel to prevent the panel from sticking.
     private func startReEnablePolling() {
-        reEnableTimer = Timer.scheduledTimer(withTimeInterval: 2.0, repeats: true) { [weak self] _ in
+        reEnableTimer = Timer.scheduledHandOff(withTimeInterval: 2.0, repeats: true) { [weak self] _ in
             guard let self = self else { return }
 
             // If the tap was never created (e.g. permissions weren't ready at launch),
@@ -194,7 +194,7 @@ final class HotkeyManager {
         let output = serialQueue.sync { machine.handle(input) }
         if let action = output.action {
             // Asynchronous on purpose: the tap callback must not wait for UI or AX work in the delegate.
-            DispatchQueue.main.async { [weak self] in
+            DispatchQueue.main.asyncHandOff { [weak self] in
                 self?.dispatch(action)
             }
         }

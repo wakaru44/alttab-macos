@@ -23,9 +23,10 @@
       "expect": {"elementResolves": true}
     },
     "A5": {
-      "title": "_AXUIElementCreateWithRemoteToken (pid, 0, 0x636f636f, element id) finds an other-Space window",
+      "title": "_AXUIElementCreateWithRemoteToken (pid, 0, 0x636f636f, element id) finds another app's other-Space window",
       "depends": "07-07 deep discovery (RemoteTokenWindowDiscovery)",
-      "expect": {"found": true}
+      "observed": "08-04 on 26.7.3: for the calling process itself remote tokens find 0 window elements (AX to self is answered in-process); AltTab never needs its own windows",
+      "expect": {"found": true, "ownProcessElements": 0}
     },
     "A6": {
       "title": "_SLPSSetFrontProcessWithOptions, SLPSPostEventRecordTo, SLSSpaceSetFrontPSN resolve; setFront returns 0",

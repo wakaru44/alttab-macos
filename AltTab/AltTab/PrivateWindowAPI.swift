@@ -9,7 +9,7 @@ import ApplicationServices
 // (`_AXUIElementGetWindow`, declared in WindowModel.swift since phase 1, is the one SPI linked directly.)
 
 /// `RTLD_DEFAULT`: search every image loaded in the process.
-private let rtldDefault = UnsafeMutableRawPointer(bitPattern: -2)
+private nonisolated(unsafe) let rtldDefault = UnsafeMutableRawPointer(bitPattern: -2)
 
 // MARK: - AX elements of windows on other Spaces
 

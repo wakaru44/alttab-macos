@@ -16,6 +16,8 @@ import Cocoa
 import ServiceManagement
 
 /// The status bar dropdown: Settings, Launch at Login, About, Quit. Owns the lazily created Settings window.
+/// Main actor: menus, alerts and windows (08-05).
+@MainActor
 final class PreferencesMenu {
 
     /// The menu to attach to the status item.

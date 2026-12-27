@@ -42,7 +42,7 @@ final class SwitcherViewModel {
          thumbnailCapture: ThumbnailCapturing,
          switcher: WindowSwitching,
          onOpen: @escaping () -> Void = {},
-         main: @escaping WorkExecutor = { DispatchQueue.main.async(execute: $0) }) {
+         main: @escaping WorkExecutor = { DispatchQueue.main.asyncHandOff($0) }) {
         self.store = store
         self.thumbnailCapture = thumbnailCapture
         self.switcher = switcher

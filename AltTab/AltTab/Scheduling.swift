@@ -25,8 +25,8 @@ protocol Scheduling: AnyObject {
     func after(_ delay: TimeInterval, on lane: SchedulerLane) -> WorkExecutor
 }
 
-/// The app's scheduler: the queues and clock the tracker and switcher always used.
-final class DispatchScheduler: Scheduling {
+/// The app's scheduler: the queues and clock the tracker and switcher always used. Stateless, so Sendable.
+final class DispatchScheduler: Scheduling, Sendable {
 
     static let shared = DispatchScheduler()
 
@@ -38,12 +38,12 @@ final class DispatchScheduler: Scheduling {
 
     func executor(_ lane: SchedulerLane) -> WorkExecutor {
         let queue = Self.queue(lane)
-        return { queue.async(execute: $0) }
+        return { queue.asyncHandOff($0) }
     }
 
     func after(_ delay: TimeInterval, on lane: SchedulerLane) -> WorkExecutor {
         let queue = Self.queue(lane)
-        return { queue.asyncAfter(deadline: .now() + delay, execute: $0) }
+        return { queue.asyncAfterHandOff(deadline: .now() + delay, $0) }
     }
 
     private static func queue(_ lane: SchedulerLane) -> DispatchQueue {

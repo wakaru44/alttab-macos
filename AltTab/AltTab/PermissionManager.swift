@@ -66,7 +66,7 @@ final class PermissionManager: AccessibilityRequesting {
 
     /// Shows the system prompt for Accessibility permission.
     static func promptForAccessibility() {
-        let options = [kAXTrustedCheckOptionPrompt.takeUnretainedValue(): true] as CFDictionary
+        let options = [axTrustedCheckOptionPrompt: true] as CFDictionary
         AXIsProcessTrustedWithOptions(options)
     }
 
@@ -74,7 +74,7 @@ final class PermissionManager: AccessibilityRequesting {
     /// The grant can only be detected by polling: macOS sends no notification for Accessibility trust.
     private func startPolling() {
         guard pollTimer == nil else { return }
-        pollTimer = Timer.scheduledTimer(withTimeInterval: pollInterval, repeats: true) { [weak self] timer in
+        pollTimer = Timer.scheduledHandOff(withTimeInterval: pollInterval, repeats: true) { [weak self] timer in
             guard let self = self, self.isTrusted() else { return }
             timer.invalidate()
             self.pollTimer = nil
@@ -86,7 +86,8 @@ final class PermissionManager: AccessibilityRequesting {
     /// Checked once at first access to avoid re-triggering the macOS 15
     /// "Screen & System Audio Recording" prompt on every Option+Tab.
     /// Currently unused: `hasScreenRecordingPermission` has no caller (ARCH-REVIEW Q6).
-    private static var _screenRecordingCached: Bool?
+    /// Main thread only (no caller today); `nonisolated(unsafe)` states that instead of a lock (08-05).
+    nonisolated(unsafe) private static var _screenRecordingCached: Bool?
 
     static var hasScreenRecordingPermission: Bool {
         if let cached = _screenRecordingCached { return cached }

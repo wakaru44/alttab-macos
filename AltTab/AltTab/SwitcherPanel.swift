@@ -19,7 +19,8 @@ import Cocoa
 
 /// The overlay: a borderless, non-activating floating panel with one `ThumbnailView` per window, in a
 /// row-major grid sized to show every window (cells shrink to fit; past the minimum size it scrolls).
-final class SwitcherPanel: NSPanel, SwitcherViewing {
+/// `@preconcurrency`: the controller calls it on main only; Swift checks that at run time (08-05).
+final class SwitcherPanel: NSPanel, @preconcurrency SwitcherViewing {
 
     /// Called with the index of a clicked cell.
     var onSelect: ((Int) -> Void)?

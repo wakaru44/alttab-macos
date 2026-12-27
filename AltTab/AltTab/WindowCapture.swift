@@ -21,7 +21,7 @@ final class WindowCapture: ThumbnailCapturing {
     ///   - snapshotter: Source of fresh images (ScreenCaptureKit by default).
     ///   - deliver: How to hand the final completion over (main queue by default).
     init(snapshotter: WindowSnapshotting = ScreenCaptureSnapshotter(),
-         deliver: @escaping Deliver = { DispatchQueue.main.async(execute: $0) }) {
+         deliver: @escaping Deliver = { DispatchQueue.main.asyncHandOff($0) }) {
         self.snapshotter = snapshotter
         self.deliver = deliver
     }
@@ -55,20 +55,37 @@ final class WindowCapture: ThumbnailCapturing {
         let capturable = windows.filter { $0.placement == .onCurrentSpace }.map { $0.windowID }
         guard !capturable.isEmpty else { return nil }
 
-        let cache = self.cache
-        let snapshotter = self.snapshotter
-        let deliver = self.deliver
+        // Handed to the capture task (08-05): the cache is behind its lock, the snapshotter is only called from that
+        // task, `deliver` runs `completion` on main, and `withCache` is a copy.
+        let captured = QueueHandOff(work: CaptureWork(cache: cache, snapshotter: snapshotter, deliver: deliver,
+                                                      completion: completion, withCache: withCache))
         // Detached so the work never inherits the main actor; cancellation is checked after the await because
         // the snapshotter may return a partial result when cancelled.
-        let newTask = Task.detached(priority: .userInitiated) {
-            let fresh = await snapshotter.snapshots(of: capturable)
-            // A superseded or cancelled capture must not touch the cache or the UI.
-            guard !Task.isCancelled, cache.store(fresh, generation: generation) else { return }
-            let updated = Self.applying(fresh, to: withCache)
-            deliver { completion(updated) }
+        let newTask = Task.detached(priority: .userInitiated) { @Sendable [captured, capturable, generation] in
+            await WindowCapture.capture(captured, ids: capturable, generation: generation)
         }
         task = newTask
         return newTask
+    }
+
+    /// What one capture task needs.
+    private struct CaptureWork {
+        let cache: ThumbnailCache
+        let snapshotter: WindowSnapshotting
+        let deliver: Deliver
+        let completion: ([WindowInfo]) -> Void
+        let withCache: [WindowInfo]
+    }
+
+    /// The background half of `startCapture`.
+    private static func capture(_ captured: QueueHandOff<CaptureWork>, ids: [CGWindowID], generation: UInt64) async {
+        let work = captured.work
+        let fresh = await work.snapshotter.snapshots(of: ids)
+        // A superseded or cancelled capture must not touch the cache or the UI.
+        guard !Task.isCancelled, work.cache.store(fresh, generation: generation) else { return }
+        let updated = applying(fresh, to: work.withCache)
+        let completion = work.completion
+        work.deliver { completion(updated) }
     }
 
     /// Cancels the background capture; its results are then neither stored nor delivered.

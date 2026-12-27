@@ -44,9 +44,11 @@ final class SystemWindowControl: WindowControlling {
     func reopen(_ pid: pid_t, stillWanted: @escaping () -> Bool) -> Bool {
         guard let app = NSRunningApplication(processIdentifier: pid) else { return false }
         guard let bundleURL = app.bundleURL else { return app.activate(options: .activateAllWindows) }
+        // `stillWanted` reads `SwitchRequests` under its lock: callable from the completion's queue (08-05).
+        let wanted = QueueHandOff(work: stillWanted)
         NSWorkspace.shared.openApplication(at: bundleURL, configuration: NSWorkspace.OpenConfiguration()) { opened, _ in
             // Deferred: only while this switch is still the newest request (07-12, Codex 4).
-            if opened == nil, stillWanted() { app.activate(options: .activateAllWindows) }
+            if opened == nil, wanted.work() { app.activate(options: .activateAllWindows) }
         }
         return true
     }

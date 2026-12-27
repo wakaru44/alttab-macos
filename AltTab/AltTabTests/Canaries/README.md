@@ -28,5 +28,8 @@ Each run writes `~/Library/Logs/AltTab/canary/<time>-canary.jsonl` (trace schema
 ## Limits
 
 - **AX on our own windows is in-process.** AppKit answers it on the calling thread, not through the IPC path AltTab uses for other apps. So A1, A12 and A4 run their AX calls on main. A first version made the calls off main, and AppKit trapped in `-[NSWindow deminiaturize:]`.
-- **A5 is inconclusive with own windows.** On macOS 26.7.3, remote-token discovery finds no window of the test host, even on the current Space (0 elements). The 07-12 unit test `testRemoteTokenDiscovery_findsAKnownWindowOfThisProcess` fails the same way when the host is trusted; it is skipped in normal runs because the default test host is not trusted. Answering A5 needs a helper process we own, or a check against another app.
+- **A5 probes a separate helper process (08-05).** It uses `HelperWindowProcess`: `osascript` running JXA that opens one NSWindow.
+  - Remote tokens find **no** window of the calling process itself (0 elements; AX to self is in-process). That is recorded as `ownProcessElements: 0` in macos-26.json, and AltTab never needs its own windows.
+  - They **do** find the helper's window, once a plain AX read has reached the just-launched helper (10 of 10 runs).
+  - The other-Space half still skips. On macOS 26.7.3 neither the test host nor the helper could put the *helper's* window on another Space with `SLSMoveWindowsToManagedSpace`. The test host can move its own windows (A1); the helper's own call from JXA had no effect.
 - **A10 uses a stopped `/bin/sleep`, not a stopped GUI app.** That proves the call is bounded, but not the slow path of a hung app.

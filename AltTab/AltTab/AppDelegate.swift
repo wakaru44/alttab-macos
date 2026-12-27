@@ -17,7 +17,8 @@ import ServiceManagement
 
 /// Composition root: builds the object graph once at launch (constructor injection, no singletons)
 /// and holds it for the life of the process. Contains no switching logic. Not instantiated when the app
-/// runs as an XCTest host (see `main.swift`).
+/// runs as an XCTest host (see `main.swift`). Main actor: it builds and holds UI (08-05).
+@MainActor
 class AppDelegate: NSObject, NSApplicationDelegate {
 
     // MARK: - Services (created once, injected via constructors)

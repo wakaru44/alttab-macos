@@ -7,6 +7,8 @@
 	objects = {
 
 /* Begin PBXBuildFile section */
+		B8F600010000000000000000 /* QueueHandOff.swift in Sources */ = {isa = PBXBuildFile; fileRef = A8F600010000000000000000 /* QueueHandOff.swift */; };
+		D8F500010000000000000000 /* HelperWindowProcess.swift in Sources */ = {isa = PBXBuildFile; fileRef = C8F500010000000000000000 /* HelperWindowProcess.swift */; };
 		D8F400010000000000000000 /* Canary.swift in Sources */ = {isa = PBXBuildFile; fileRef = C8F400010000000000000000 /* Canary.swift */; };
 		D8F400020000000000000000 /* CanaryWindows.swift in Sources */ = {isa = PBXBuildFile; fileRef = C8F400020000000000000000 /* CanaryWindows.swift */; };
 		D8F400030000000000000000 /* CanaryTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = C8F400030000000000000000 /* CanaryTests.swift */; };
@@ -110,6 +112,8 @@
 /* End PBXContainerItemProxy section */
 
 /* Begin PBXFileReference section */
+		A8F600010000000000000000 /* QueueHandOff.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = QueueHandOff.swift; sourceTree = "<group>"; };
+		C8F500010000000000000000 /* HelperWindowProcess.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HelperWindowProcess.swift; sourceTree = "<group>"; };
 		C8F400010000000000000000 /* Canary.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Canary.swift; sourceTree = "<group>"; };
 		C8F400020000000000000000 /* CanaryWindows.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CanaryWindows.swift; sourceTree = "<group>"; };
 		C8F400030000000000000000 /* CanaryTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CanaryTests.swift; sourceTree = "<group>"; };
@@ -289,6 +293,7 @@
 		A50000020000000000000002 /* AltTab */ = {
 			isa = PBXGroup;
 			children = (
+				A8F600010000000000000000 /* QueueHandOff.swift */,
 				A8F200010000000000000000 /* TraceRecorder.swift */,
 				A8F200030000000000000000 /* TraceEncoder.swift */,
 				A8F200050000000000000000 /* TraceTaps.swift */,
@@ -359,6 +364,7 @@
 		HELPERGROUP0001 /* Helpers */ = {
 			isa = PBXGroup;
 			children = (
+				C8F500010000000000000000 /* HelperWindowProcess.swift */,
 				73623A6153D3D312AA79F45E /* TreeFacts.swift */,
 				990D65AB5CE042867D1291E6 /* Executors.swift */,
 				HELPERFILE0001 /* WindowInfoFactory.swift */,
@@ -528,6 +534,7 @@
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				B8F600010000000000000000 /* QueueHandOff.swift in Sources */,
 				B8F200020000000000000000 /* TraceRecorder.swift in Sources */,
 				B8F200040000000000000000 /* TraceEncoder.swift in Sources */,
 				B8F200060000000000000000 /* TraceTaps.swift in Sources */,
@@ -575,6 +582,7 @@
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				D8F500010000000000000000 /* HelperWindowProcess.swift in Sources */,
 				D8F400010000000000000000 /* Canary.swift in Sources */,
 				D8F400020000000000000000 /* CanaryWindows.swift in Sources */,
 				D8F400030000000000000000 /* CanaryTests.swift in Sources */,
@@ -785,7 +793,8 @@
 				PRODUCT_BUNDLE_IDENTIFIER = com.alttab.app;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SWIFT_EMIT_LOC_STRINGS = YES;
-				SWIFT_VERSION = 5.0;
+				SWIFT_STRICT_CONCURRENCY = complete;
+				SWIFT_VERSION = 6.0;
 			};
 			name = Debug;
 		};
@@ -809,7 +818,8 @@
 				PRODUCT_BUNDLE_IDENTIFIER = com.alttab.app;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SWIFT_EMIT_LOC_STRINGS = YES;
-				SWIFT_VERSION = 5.0;
+				SWIFT_STRICT_CONCURRENCY = complete;
+				SWIFT_VERSION = 6.0;
 			};
 			name = Release;
 		};

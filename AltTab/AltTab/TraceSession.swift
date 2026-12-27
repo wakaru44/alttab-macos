@@ -22,7 +22,7 @@ final class TraceSession: NSObject {
         let queue = DispatchQueue(label: "com.alttab.trace-recorder", qos: .utility)
         let origin = clock_gettime_nsec_np(CLOCK_MONOTONIC)
         let recorder = TraceRecorder(
-            queue: { queue.async(execute: $0) },
+            queue: { queue.asyncHandOff($0) },
             nowNs: { clock_gettime_nsec_np(CLOCK_MONOTONIC) - origin },
             bundleID: { NSRunningApplication(processIdentifier: $0)?.bundleIdentifier },
             header: { TraceHeader.current(spi: spi) },
@@ -46,7 +46,7 @@ final class TraceSession: NSObject {
         recorder.checkpoint(tree: store.snapshot, clock: EvidenceClock.shared.current, tracker: "start")
         let recorder = self.recorder
         let interval = Self.checkpointInterval
-        checkpointTimer = Timer.scheduledTimer(withTimeInterval: interval, repeats: true) { [weak store] _ in
+        checkpointTimer = Timer.scheduledHandOff(withTimeInterval: interval, repeats: true) { [weak store] _ in
             guard let store = store else { return }
             recorder.checkpoint(tree: store.snapshot, clock: EvidenceClock.shared.current, tracker: "resume")
         }
@@ -57,7 +57,7 @@ final class TraceSession: NSObject {
     }
 
     /// Menu Save Trace…: one line of what went wrong, then the ring is saved (founder answer 4).
-    @objc func saveInteractively() {
+    @MainActor @objc func saveInteractively() {
         let alert = NSAlert()
         alert.messageText = "Save trace"
         alert.informativeText = "What went wrong? One line is enough."
@@ -99,7 +99,8 @@ struct HangDetector {
 }
 
 /// Pings main every 100 ms from a utility queue; a main thread silent for 250 ms or more is a hang (08-CONTEXT §5).
-final class HangWatchdog {
+/// `@unchecked Sendable`: `detector` is behind `lock`; `timer` is set once in `start` before the first tick (08-05).
+final class HangWatchdog: @unchecked Sendable {
     private let queue = DispatchQueue(label: "com.alttab.hang-watchdog", qos: .utility)
     private let lock = NSLock()
     private var detector: HangDetector

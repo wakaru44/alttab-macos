@@ -10,7 +10,9 @@ enum WindowDiagnostics {
 
     /// Gathers the CG rows and writes the dump on a utility queue: never on the hotkey path.
     static func dump(store: WindowStore, facts: WindowFactsProviding, to url: URL = defaultURL) {
-        DispatchQueue.global(qos: .utility).async {
+        // The store reads under its lock; the facts are read-only after init (the tracker reads them from its own
+        // queues the same way).
+        DispatchQueue.global(qos: .utility).asyncHandOff {
             let report = makeReport(tree: store.snapshot, cgRows: facts.cgSample()?.rows,
                                     runningApps: facts.runningApps(), date: Date())
             guard let data = try? JSONSerialization.data(withJSONObject: report,

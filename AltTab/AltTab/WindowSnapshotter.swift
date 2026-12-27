@@ -133,19 +133,25 @@ final class ScreenCaptureSnapshotter: WindowSnapshotting {
         _ items: [T], limit: Int, transform: @escaping (T) async -> R
     ) async -> [R] {
         guard !items.isEmpty else { return [] }
-        return await withTaskGroup(of: (Int, R).self) { group in
+        // Each item and its result belong to one child task and go back only to this group's owner (08-05).
+        typealias Result = QueueHandOff<(Int, R)>
+        func job(_ index: Int) -> QueueHandOff<() async -> (Int, R)> {
+            let item = items[index]
+            return QueueHandOff(work: { (index, await transform(item)) })
+        }
+        return await withTaskGroup(of: Result.self) { group in
             var results = [R?](repeating: nil, count: items.count)
             var next = 0
             while next < min(max(limit, 1), items.count) && !Task.isCancelled {
-                let index = next, item = items[index]
-                group.addTask { (index, await transform(item)) }
+                let work = job(next)
+                group.addTask { Result(work: await work.work()) }
                 next += 1
             }
-            while let (index, result) = await group.next() {
-                results[index] = result
+            while let done = await group.next() {
+                results[done.work.0] = done.work.1
                 if next < items.count && !Task.isCancelled {
-                    let nextIndex = next, item = items[nextIndex]
-                    group.addTask { (nextIndex, await transform(item)) }
+                    let work = job(next)
+                    group.addTask { Result(work: await work.work()) }
                     next += 1
                 }
             }

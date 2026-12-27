@@ -10,9 +10,11 @@ enum DebugEventLog {
 
     #if DEBUG
     private static let queue = DispatchQueue(label: "com.alttab.debug-event-log", qos: .utility)
-    private static let formatter = ISO8601DateFormatter()
+    /// `ISO8601DateFormatter` is thread-safe (Foundation formatters are, since macOS 10.9); never mutated.
+    nonisolated(unsafe) private static let formatter = ISO8601DateFormatter()
     /// Set by the trace session: free-text lines then join the trace stream instead of the file directly.
-    static var sink: ((String) -> Void)?
+    /// Written once on main at launch, before tracking starts; read afterwards from any queue (08-05).
+    nonisolated(unsafe) static var sink: ((String) -> Void)?
     #endif
 
     /// Appends `line` with a timestamp (Debug); no-op in Release.

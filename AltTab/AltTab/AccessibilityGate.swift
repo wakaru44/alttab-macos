@@ -41,7 +41,7 @@ final class AccessibilityGate {
          center: NotificationCenter = .default,
          recheckDelay: TimeInterval = 1.5,
          schedule: @escaping Scheduler = { delay, work in
-             DispatchQueue.main.asyncAfter(deadline: .now() + delay, execute: work)
+             DispatchQueue.main.asyncAfterHandOff(deadline: .now() + delay, work)
          },
          onAvailable: @escaping () -> Void) {
         self.isTrusted = isTrusted
@@ -60,7 +60,7 @@ final class AccessibilityGate {
     /// then asks the requester, which prompts and posts the grant (also if already granted).
     func start() {
         guard token == nil, !hasFired else { return }
-        token = center.addObserver(forName: .accessibilityGranted, object: nil, queue: .main) { [weak self] _ in
+        token = center.addMainObserver(forName: .accessibilityGranted) { [weak self] _ in
             self?.fire()
         }
         if isTrusted() {

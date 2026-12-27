@@ -606,19 +606,21 @@ final class WindowSwitcherTests: XCTestCase {
         XCTAssertEqual(Array(token[12..<20]), [7, 0, 0, 0, 0, 0, 0, 0])
     }
 
-    func testRemoteTokenDiscovery_findsAKnownWindowOfThisProcess() throws {
-        // A real window of the test host is the known fixture (07-12, Codex 8): the discovery must return an element
-        // for it. Skipped, explicitly, when the SPI is missing or AX is not trusted for the test host.
+    func testRemoteTokenDiscovery_findsAWindowOfAnotherProcess() throws {
+        // A real window of a separate helper process is the known fixture (07-12 Codex 8; 08-05: AltTab reads other
+        // apps, and AX to its own process is answered in-process, where remote tokens find nothing). The discovery
+        // must return an element for it. Skipped, explicitly, when the SPI is missing or AX is not trusted.
         let discovery = try XCTUnwrap(RemoteTokenWindowDiscovery.makeIfAvailable(maxElementID: 2000, budget: 1.0),
                                       "remote-token SPI missing on this macOS")
-        try XCTSkipUnless(AXIsProcessTrusted(), "AX not trusted for the test host: cannot read its window elements")
-        let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 200, height: 200), styleMask: [.titled],
-                              backing: .buffered, defer: false)
-        window.orderFrontRegardless()
-        defer { window.orderOut(nil) }
-        let wid = CGWindowID(window.windowNumber)
+        try XCTSkipUnless(AXIsProcessTrusted(), "AX not trusted for the test host: cannot read another app's windows")
+        let helper = try HelperWindowProcess()
+        defer { helper.stop() }
+        let wid = try XCTUnwrap(helper.windowID, "the helper process never showed its window")
         let service = AccessibilityService()
-        let elements = discovery.windowElements(pid: ProcessInfo.processInfo.processIdentifier)
-        XCTAssertTrue(elements.contains { service.windowID(for: $0) == wid }, "the fixture window was not found")
+        // Precondition: plain AX reaches the helper and lists its window (else the helper, not discovery, is at fault).
+        XCTAssertTrue(helper.axListsWindow(), "plain AX does not list the helper's window")
+        let elements = discovery.windowElements(pid: helper.pid)
+        XCTAssertTrue(elements.contains { service.windowID(for: $0) == wid },
+                      "the helper's window was not found (\(elements.count) window elements)")
     }
 }

@@ -181,7 +181,7 @@ final class SettingsWindowController: NSWindowController {
 
     // Prompt option is false: checking must never pop the system dialog.
     @objc private func checkAccessibilityPermission() -> Bool {
-        let options = [kAXTrustedCheckOptionPrompt.takeUnretainedValue() as String: false]
+        let options = [axTrustedCheckOptionPrompt: false]
         return AXIsProcessTrustedWithOptions(options as CFDictionary)
     }
 

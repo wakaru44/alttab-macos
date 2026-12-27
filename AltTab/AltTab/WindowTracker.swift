@@ -169,13 +169,12 @@ final class WindowTracker: WindowTrackingService {
         // for a moment, which keeps never-confirmed candidates out of the first scan).
         // Display topology changed (a display added, removed or rearranged): Spaces and placement change (07-12).
         let topology: (Notification) -> Void = { [weak self] _ in self?.receive(.screenParameters) }
-        appTokens.append(appCenter.addObserver(forName: NSApplication.didChangeScreenParametersNotification,
-                                               object: nil, queue: .main, using: topology))
+        appTokens.append(appCenter.addMainObserver(forName: NSApplication.didChangeScreenParametersNotification,
+                                                   using: topology))
         for name in [NSWorkspace.activeSpaceDidChangeNotification, NSWorkspace.didWakeNotification] {
             let input: TrackerInput = name == NSWorkspace.didWakeNotification ? .wake : .spaceChanged
             let rescan: (Notification) -> Void = { [weak self] _ in self?.receive(input) }
-            workspaceTokens.append(notificationCenter.addObserver(forName: name, object: nil, queue: .main,
-                                                                  using: rescan))
+            workspaceTokens.append(notificationCenter.addMainObserver(forName: name, using: rescan))
         }
     }
 
@@ -187,8 +186,7 @@ final class WindowTracker: WindowTrackingService {
             else { return }
             handler(self, app)
         }
-        workspaceTokens.append(notificationCenter.addObserver(forName: name, object: nil, queue: .main,
-                                                              using: block))
+        workspaceTokens.append(notificationCenter.addMainObserver(forName: name, using: block))
     }
 
     // MARK: - Events (internal for tests)

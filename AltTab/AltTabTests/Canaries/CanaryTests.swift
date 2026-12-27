@@ -139,31 +139,38 @@ final class CanaryTests: XCTestCase {
             guard let discovery = RemoteTokenWindowDiscovery.makeIfAvailable() else {
                 return ["found": .bool(false), "symbol": .string("missing")]
             }
-            let (_, id) = window()
+            // Observed fact (08-04): for our own process remote tokens find nothing; AX to self is answered in-process.
+            let ownElements = discovery.windowElements(pid: getpid()).count
+            // The assumption is about other apps (08-05, foreman): a separate helper process with one window.
+            let helper = try HelperWindowProcess()
+            defer { helper.stop() }
+            guard let id = helper.windowID, helper.axListsWindow() else {
+                throw CanarySkip("canary setup: the helper process showed no window AX can list")
+            }
             let search = { () -> (found: Bool, elements: Int) in
-                CanaryWindows.onMain {
-                    let service = AccessibilityService()
-                    let elements = discovery.windowElements(pid: getpid())
-                    return (elements.contains { service.windowID(for: $0) == id }, elements.count)
-                }
+                let service = AccessibilityService()
+                let elements = discovery.windowElements(pid: helper.pid)
+                return (elements.contains { service.windowID(for: $0) == id }, elements.count)
             }
-            // Does discovery find our window at all (current Space), before the Space question? On macOS 26.7.3 it
-            // finds no window of the test host (0 elements; the 07-12 unit test fails the same way on a trusted host):
-            // own windows cannot tell an in-process limitation from a discovery regression (08-04-SUMMARY).
-            let before = search()
-            guard before.found else {
-                throw CanarySkip("canary inconclusive: remote-token discovery finds no window of the test host even on "
-                                 + "the current Space (\(before.elements) elements); A5 needs a helper process we own")
-            }
+            let onCurrentSpace = search()
             guard let spaces = CanaryWindows.otherSpace(for: id, probe: probe) else {
-                throw CanarySkip("canary setup: needs >= 2 Spaces on the display of the test window")
+                throw CanarySkip("canary setup: needs >= 2 Spaces on the display of the helper window")
             }
-            guard CanaryWindows.move(id, toSpace: spaces.other) else { throw CanarySkip("canary setup: move SPI missing") }
-            defer { _ = CanaryWindows.move(id, toSpace: spaces.current) }
-            CanaryWindows.spin(until: { probe.spaces(of: id) == [spaces.other] }, timeout: 1)
-            let after = search()
-            return ["found": .bool(after.found), "foundOnCurrentSpace": .bool(before.found),
-                    "windowElements": .int(Int64(after.elements)), "windowElementsBefore": .int(Int64(before.elements))]
+            helper.stop()
+            // A second helper moves its own window to the other Space (only the owner may move a window).
+            let away = try HelperWindowProcess(space: spaces.other)
+            defer { away.stop() }
+            guard let awayID = away.windowID,
+                  CanaryWindows.spin(until: { probe.spaces(of: awayID) == [spaces.other] }, timeout: 2) != nil else {
+                throw CanarySkip("canary setup: the helper could not put its window on Space \(spaces.other) "
+                                 + "(found on the current Space: \(onCurrentSpace.found))")
+            }
+            let service = AccessibilityService()
+            _ = service.axWindowsIfAvailable(for: away.pid) // wakes the app's AX side (it lists only current-Space windows)
+            let elements = discovery.windowElements(pid: away.pid)
+            return ["found": .bool(elements.contains { service.windowID(for: $0) == awayID }),
+                    "foundOnCurrentSpace": .bool(onCurrentSpace.found), "ownProcessElements": .int(Int64(ownElements)),
+                    "windowElements": .int(Int64(elements.count))]
         }
     }
 

@@ -10,7 +10,8 @@ import ApplicationServices
 /// tell newer evidence from older: absence in a sample removes only windows whose last positive evidence is older
 /// than that sample, and results acquired before an app quit or a window was destroyed cannot resurrect it.
 /// One clock per process by default (`shared`); replay injects its own so stamps follow recorded order (08-01).
-final class EvidenceClock {
+/// `@unchecked Sendable`: its only state is behind `lock` (08-05).
+final class EvidenceClock: @unchecked Sendable {
     /// The process clock: every fact and store event uses it unless a store or replay injects another.
     static let shared = EvidenceClock()
 

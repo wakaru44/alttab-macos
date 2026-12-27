@@ -26,7 +26,7 @@ XC_FILTER := 'error:|warning:|Test Suite .* (passed|failed)|\*\* .* (SUCCEEDED|F
 # never run this Makefile's targets in parallel, even under `make -j` or MAKEFLAGS=-jN.
 .NOTPARALLEL:
 
-.PHONY: help build build-release build-debug test test-coverage coverage-check analyze lint ci release-symbols fixture fixture-check fixture-corpus canary install run run-release run-debug logs clean icon screenshots
+.PHONY: help build build-release build-debug test test-coverage coverage-check analyze lint ci release-symbols fixture fixture-check fixture-corpus canary sanitize install run run-release run-debug logs clean icon screenshots
 
 help: ##@Helper Display all commands and descriptions
 	@printf "\n"
@@ -112,6 +112,30 @@ fixture-corpus: ##@Testing Rebuild the reconstructed Phase 7 switch fixtures fro
 	@for log in scripts/corpus/*.log; do name=$$(basename "$$log" .log); \
 		$(PY) scripts/fixture.py from-event-log --log "$$log" --name "$$name" --keep-docs \
 			--note "reconstructed Phase 7 case, see scripts/corpus/README.md"; done
+
+# Sanitizers (08-05, founder answer 9): local only, never in CI. Required before a release and for tracker or switch
+# changes. Thread Sanitizer and Address Sanitizer cannot run together: two runs, each in its own derived data.
+SANITIZE_DD ?= $(or $(TMPDIR),/tmp/)alttab-sanitize-dd
+
+sanitize: ##@Quality Full test suite under Thread Sanitizer, then Address + Undefined Behavior Sanitizers (local only)
+	@mkdir -p $(LOG_DIR) $(SANITIZE_DD)-probe
+	@printf 'int main(void){return 0;}\n' > $(SANITIZE_DD)-probe/probe.c; status=0; \
+	for run in "tsan|thread|-enableThreadSanitizer YES" \
+	           "asan|address,undefined|-enableAddressSanitizer YES -enableUndefinedBehaviorSanitizer YES"; do \
+		name=$${run%%|*}; rest=$${run#*|}; flags=$${rest%%|*}; options=$${rest#*|}; \
+		log=$(LOG_DIR)/xcodebuild-sanitize-$$name.log; \
+		if ! { xcrun clang -fsanitize=$$flags -o $(SANITIZE_DD)-probe/$$name $(SANITIZE_DD)-probe/probe.c 2>/dev/null \
+			&& perl -e 'alarm 20; exec @ARGV' $(SANITIZE_DD)-probe/$$name 2>/dev/null; }; then \
+			echo "sanitize: $$name UNAVAILABLE: an empty program built with -fsanitize=$$flags crashes or hangs on"; \
+			echo "  macOS $$(sw_vers -productVersion) with $$(xcodebuild -version | head -1); the suite was not run under it."; \
+			status=1; continue; \
+		fi; \
+		echo "sanitize: running the suite under $$name..."; rc=0; \
+		(cd AltTab && xcodebuild -project AltTab.xcodeproj -scheme AltTab -derivedDataPath $(SANITIZE_DD)-$$name test \
+			-configuration Debug -destination 'platform=macOS' $$options > $$log 2>&1) || rc=$$?; \
+		grep -E 'Sanitizer|runtime error:|SUMMARY:|Executed [0-9]+ tests|\*\* TEST' $$log | sort -u || true; \
+		if [ $$rc -eq 0 ]; then echo "sanitize: $$name clean"; else echo "sanitize: $$name FAILED (log $$log)"; status=1; fi; \
+	done; exit $$status
 
 # Live macOS canaries (08-04): opt-in, never in test/ci. Own windows only. Separate derived data (never AltTab/build,
 # where the founder's app runs); signed like build-debug so the Accessibility grant of the local identity applies.
