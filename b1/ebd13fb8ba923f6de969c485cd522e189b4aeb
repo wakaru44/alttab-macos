@@ -1,0 +1,19 @@
+.planning/phases/08-macos-behaviour-harness/08-CODEX-REVIEW3.md
+  s_2ec4f37ce377b1::t_75069180f90742 1-167
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "b1ebd13fb8ba923f6de969c485cd522e189b4aeb",
+  "prompts": {},
+  "sessions": {
+    "s_2ec4f37ce377b1": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "70c9d2c0-a1e1-4f91-865c-68545d439167",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Wakaru Himura <wakaru44@gmail.com>"
+    }
+  }
+}
