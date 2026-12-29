@@ -134,7 +134,7 @@ struct ReplayHarnessTests {
         let calls = [
             TraceCall(seq: 1, tNs: 5, seam: "control", function: "observe", args: window, result: .string("missed")),
             TraceCall(seq: 2, tNs: 7, seam: "control", function: "observe", args: window, result: .string("landed"),
-                      after: "raise"),
+                      after: "raise:e1"),
             TraceCall(seq: 3, tNs: 9, seam: "control", function: "observe", args: window, result: .string("missed")),
             TraceCall(seq: 4, tNs: 6, seam: "control", function: "raise", args: element, result: .bool(true))
         ]
@@ -145,6 +145,73 @@ struct ReplayHarnessTests {
         #expect(answers.answer("control", "observe", window) == .string("landed"))
         #expect(answers.answer("control", "observe", window) == .string("landed"), "and it stays")
         #expect(answers.divergences.isEmpty)
+    }
+
+    @Test("Reactions belong to one switch attempt: the next one starts from the recorded answers (08-12)")
+    func reactionsPerAttempt() {
+        let window: JSONValue = .object(["window": .int(3), "pid": .int(5)])
+        let pid: JSONValue = .object(["pid": .int(5)])
+        func observed(_ onScreen: Bool) -> JSONValue {
+            .object(["onScreen": .bool(onScreen), "covered": .bool(false), "visibleSpaces": .array([]),
+                     "windowSpaces": .array([])])
+        }
+        let calls = [
+            TraceCall(seq: 1, tNs: 1, seam: "control", function: "isRunning", args: pid, result: .bool(true)),
+            TraceCall(seq: 2, tNs: 2, seam: "control", function: "observe", args: window, result: observed(false)),
+            TraceCall(seq: 3, tNs: 3, seam: "control", function: "raise", args: .object(["element": .string("e1")]),
+                      result: .bool(true)),
+            TraceCall(seq: 4, tNs: 4, seam: "control", function: "observe", args: window, result: observed(true),
+                      after: "raise:e1")
+        ]
+        let elements = ReplayElements()
+        let control = ReplayWindowControl(answers: ReplayAnswers(calls: calls, now: { 0 }, boundary: { .max }),
+                                          elements: elements)
+        #expect(control.isRunning(5))
+        #expect(!control.observe(3, pid: 5).onScreen)
+        control.raise(elements.element("e1"))
+        #expect(control.observe(3, pid: 5).onScreen, "the first attempt raised")
+        #expect(control.isRunning(5))
+        #expect(!control.observe(3, pid: 5).onScreen, "the second attempt has not")
+    }
+
+    /// The store holds candidate 9; the user opens the switcher, `during` happens while Option is held, then the
+    /// request arrives.
+    private func requestAfterHold(_ during: [TraceLine]) throws -> ReplaySession {
+        let bounds = TraceRect(CGRect(x: 0, y: 0, width: 400, height: 300))
+        let tree = TraceTree(excludedPID: 1, apps: [TraceTree.App(pid: 5, name: "com.example.app", hidden: false)],
+                             windows: [TraceTree.Window(id: 9, pid: 5, title: TraceTitle(len: 1, h: "t:01"),
+                                                        element: nil, state: "elsewhere", bounds: bounds, lastSeen: 1)],
+                             recency: [9], terminated: [:], destroyed: [:], spaces: nil)
+        let lines: [TraceLine] = [
+            .checkpoint(TraceCheckpoint(seq: 1, tNs: 0, clock: 10, tracker: "resume", tree: tree)),
+            .notif(TraceNotification(seq: 2, tNs: 1_000, name: .switcherOpened))
+        ] + during + [.switchStep(TraceSwitch(seq: 90, tNs: 9_000_000, phase: "request", window: 9, pid: 5,
+                                              placement: "elsewhere"))]
+        let session = try ReplaySession(lines: lines, requests: .session)
+        #expect(session.play())
+        return session
+    }
+
+    @Test("A session request uses the list from when the switcher opened, as the app does (08-12)")
+    func sessionKeepsItsList() throws {
+        let fact = try JSONValue(encoding: TraceAXWindow(id: 9, pid: 5, title: TraceTitle(len: 1, h: "t:01"),
+                                                         minimized: false, element: "e9"))
+        let confirmed = try requestAfterHold([
+            .notif(TraceNotification(seq: 3, tNs: 2_000_000, name: .axNotification, pid: 5,
+                                     axName: "focusedWindowChanged", element: "e9")),
+            .call(TraceCall(seq: 4, tNs: 2_100_000, seam: "facts", function: "fact",
+                            args: .object(["element": .string("e9"), "pid": .int(5)]), result: fact))
+        ])
+        #expect(confirmed.store.snapshot.windows[9]?.membership.element != nil, "the store learned the element")
+        #expect(confirmed.reports.count == 1)
+        #expect(confirmed.reports.first?.offered == nil, "the open list still has the candidate")
+
+        let removed = try requestAfterHold([
+            .call(TraceCall(seq: 3, tNs: 2_000, seam: "facts", function: "liveWindowIDs", result: .array([.int(50)])))
+        ])
+        #expect(removed.store.snapshot.windows[9] == nil)
+        #expect(removed.notListed.isEmpty)
+        #expect(removed.reports.map(\.window) == [9], "a window that closed meanwhile can still be chosen")
     }
 
     @Test("Inputs faster than the worker: an answer after the next input is still served, in order")

@@ -49,9 +49,15 @@ struct SwitchObservation: Equatable {
         windowSpaces.isEmpty ? nil : !Set(windowSpaces).isDisjoint(with: visibleSpaces)
     }
 
+    /// Exact window focused by the front app, on screen or not. An app in the background also reports the window it
+    /// last had focused, so its answer alone proves nothing (08-12).
+    func hasFocus(_ windowID: CGWindowID, pid: pid_t) -> Bool {
+        frontPID == pid && focusedWindow == windowID
+    }
+
     /// Exact window focused by the right app, on screen, its Space (when known) visible.
     func landed(_ windowID: CGWindowID, pid: pid_t) -> Bool {
-        frontPID == pid && focusedWindow == windowID && onScreen && spaceVisible != false
+        hasFocus(windowID, pid: pid) && onScreen && spaceVisible != false
     }
 
     var summary: String {
@@ -105,9 +111,9 @@ extension Wait {
         }
     }
 
-    /// Stop as soon as the app reports the window focused, landed or not (08-08).
-    static func focused(_ target: CGWindowID) -> (SwitchObservation, TimeInterval) -> Bool {
-        { observed, _ in observed.focusedWindow == target }
+    /// Stop as soon as the window has the focus, landed or not (08-08).
+    static func focused(_ goal: WindowSwitcher.Goal) -> (SwitchObservation, TimeInterval) -> Bool {
+        { observed, _ in observed.hasFocus(goal.id, pid: goal.pid) }
     }
 }
 
@@ -181,13 +187,14 @@ extension WindowControlling {
     }
 
     /// For a window SkyLight focused without an element (08-08): focus alone does not move to its Space, AXRaise
-    /// does. AX only, no second synthetic click. nil when there is still no element or the switch was superseded
-    /// while acquiring (which can block).
+    /// does. AX only, no second synthetic click. nil when there is still no element, or when, while acquiring (it can
+    /// block), the switch was superseded or the window lost the focus: the user went elsewhere (08-12).
     func acquireAndRaise(_ goal: WindowSwitcher.Goal, stillWanted: () -> Bool, trace: inout Trace) -> AXUIElement? {
         guard stillWanted() else { return nil }
         let element = acquireElement(for: goal.id, pid: goal.pid)
         trace.add("acquire=\(element != nil)")
-        guard let element = element, stillWanted() else { return nil }
+        guard let element = element, observe(goal.id, pid: goal.pid).hasFocus(goal.id, pid: goal.pid), stillWanted()
+        else { return nil }
         let raised = raise(element)
         trace.add("raise=\(raised)")
         return element

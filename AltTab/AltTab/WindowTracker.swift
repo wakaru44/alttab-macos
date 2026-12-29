@@ -133,10 +133,12 @@ final class WindowTracker: WindowTrackingService {
         guard isTracking else { return }
         let expected = generation
         let facts = self.facts
+        inFlight += 1
         liveness { [main = self.main] in
             let live = facts.liveWindowIDs()
             let spaces = facts.spaceSnapshot()
             main { [weak self] in
+                self?.inFlight -= 1
                 if let live = live { self?.send(.alive(live.ids, sampledAt: live.stamp), generation: expected) }
                 // Placement for every known window on every open (07-12): Space moves and topology changes too.
                 if let spaces = spaces { self?.send(.spaces(spaces), generation: expected) }
@@ -194,7 +196,11 @@ final class WindowTracker: WindowTrackingService {
     /// Active Space changed or the system woke: scan now and again after the transition settles.
     func spaceOrWakeChanged() {
         scan(pids: nil, reason: "space/wake")
-        settle { [weak self] in self?.scan(pids: nil, reason: "space/wake settle") }
+        inFlight += 1
+        settle { [weak self] in
+            self?.inFlight -= 1
+            self?.scan(pids: nil, reason: "space/wake settle")
+        }
     }
 
     /// Fronts the app's focused window; also arms its AX observer if an earlier attempt failed
@@ -311,14 +317,20 @@ final class WindowTracker: WindowTrackingService {
         return "scan \(reason)\(deep ? " deep" : ""): \(scan.cgWindows.count) CG rows; AX \(axCounts)"
     }
 
+    /// Scans, lookups, liveness passes and settle rescans that have started but not reached the store (main only). A
+    /// trace checkpoint taken while this is not 0 misses their inputs (08-12).
+    private(set) var inFlight = 0
+
     /// Runs `work` on the worker and `apply` on main, unless tracking stopped or restarted in between.
     private func onWorker<T>(_ work: @escaping () -> T?, then apply: @escaping (WindowTracker, T) -> Void) {
         guard isTracking else { return }
         let expected = generation
+        inFlight += 1
         worker { [main = self.main] in
-            guard let result = work() else { return }
+            let result = work()
             main { [weak self] in
-                guard let self = self, self.isTracking, self.generation == expected else { return }
+                self?.inFlight -= 1
+                guard let self = self, let result = result, self.isTracking, self.generation == expected else { return }
                 apply(self, result)
             }
         }

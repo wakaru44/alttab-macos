@@ -25,6 +25,8 @@ final class TraceRecorder {
         let seq: Int
         let tNs: UInt64
         let isCheckpoint: Bool
+        /// A checkpoint with no work in flight.
+        var isIdle = false
         let data: Data
     }
 
@@ -50,6 +52,8 @@ final class TraceRecorder {
     private var entries: [Entry] = []
     private var seq = 0
     private var lastAutoSave: UInt64?
+    /// Windows with a switch requested and not reported yet.
+    private var switching: Set<UInt32> = []
     private var lastRequest: (window: CGWindowID, tNs: UInt64)?
 
     /// - Parameters:
@@ -114,10 +118,12 @@ final class TraceRecorder {
     }
 
     /// A store checkpoint. Take the snapshot where store sends happen (main) so it is coherent with event order.
-    func checkpoint(tree: WindowTree, clock: UInt64, tracker mode: String) {
+    /// `inFlight`: the tracker's unfinished work at that moment; open switches are added here.
+    func checkpoint(tree: WindowTree, clock: UInt64, tracker mode: String, inFlight: Int = 0) {
         let time = nowNs()
-        enqueue(time, isCheckpoint: true) { seq, encoder in
-            .checkpoint(TraceCheckpoint(seq: seq, tNs: time, clock: clock, tracker: mode, tree: encoder.tree(tree)))
+        enqueue(time, isCheckpoint: true) { [self] seq, encoder in
+            .checkpoint(TraceCheckpoint(seq: seq, tNs: time, clock: clock, tracker: mode, tree: encoder.tree(tree),
+                                        inFlight: inFlight + switching.count))
         }
     }
 
@@ -158,7 +164,9 @@ final class TraceRecorder {
             encoder.line = seq
             let line = build(seq, encoder)
             guard let data = try? jsonEncoder.encode(line) else { return }
-            entries.append(Entry(seq: seq, tNs: time, isCheckpoint: isCheckpoint, data: data))
+            var isIdle = false
+            if case .checkpoint(let checkpoint) = line { isIdle = checkpoint.isIdle }
+            entries.append(Entry(seq: seq, tNs: time, isCheckpoint: isCheckpoint, isIdle: isIdle, data: data))
             if let text = TraceEventLog.render(line) { eventLog(text) }
             trim(now: time, force: isCheckpoint)
             then?(line)
@@ -166,20 +174,25 @@ final class TraceRecorder {
     }
 
     /// Drops lines older than the ring or past the line limit, but only up to a checkpoint, so the ring always
-    /// starts at one (replay needs a starting tree).
+    /// starts at one (replay needs a starting tree): an idle one if there is one within twice the limits (08-12).
     private func trim(now: UInt64, force: Bool) {
         guard force || entries.count > limits.maxLines + 1_000 else { return }
         let ringNs = UInt64(limits.ringSeconds * 1e9)
         let byAge = entries.firstIndex { $0.tNs + ringNs >= now } ?? entries.count
         let cut = max(entries.count - limits.maxLines, byAge)
-        guard cut > 0, let checkpoint = entries[...min(cut, entries.count - 1)].lastIndex(where: { $0.isCheckpoint }),
-              checkpoint > 0 else { return }
+        guard cut > 0 else { return }
+        let droppable = entries[...min(cut, entries.count - 1)]
+        let idle = droppable.lastIndex { $0.isIdle }.flatMap { index in
+            entries[index].tNs + 2 * ringNs >= now && entries.count - index <= 2 * limits.maxLines ? index : nil
+        }
+        guard let checkpoint = idle ?? droppable.lastIndex(where: { $0.isCheckpoint }), checkpoint > 0 else { return }
         entries.removeFirst(checkpoint)
         encoder.forgetElements(before: entries[0].seq)
     }
 
     private func checkTriggers(_ line: TraceSwitch) {
         if line.phase == "request" {
+            switching.insert(line.window)
             let window = CGWindowID(line.window)
             if let last = lastRequest, last.window == window, line.tNs >= last.tNs,
                line.tNs - last.tNs < UInt64(limits.rePressWindow * 1e9) {
@@ -187,8 +200,11 @@ final class TraceRecorder {
                             at: line.tNs)
             }
             lastRequest = (window, line.tNs)
-        } else if let outcome = line.outcome,
-                  ["unverified", "appOnly"].contains(outcome) || outcome.hasPrefix("failed") {
+            return
+        }
+        switching.remove(line.window)
+        if let outcome = line.outcome,
+           ["unverified", "appOnly"].contains(outcome) || outcome.hasPrefix("failed") {
             fireTrigger(outcome.hasPrefix("failed") ? "failed" : outcome,
                         note: "switch to \(line.window) ended \(outcome)", at: line.tNs)
         }

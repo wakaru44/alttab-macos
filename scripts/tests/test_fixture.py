@@ -108,6 +108,14 @@ class ImportTests(unittest.TestCase):
         with self.assertRaises(SystemExit):
             fixture.read_trace(path)
 
+    def test_a_busy_checkpoint_is_not_the_start_when_an_idle_one_exists(self):
+        busy, idle = dict(checkpoint(1, 1), inFlight=2), dict(checkpoint(3, 3), inFlight=0)
+        later = dict(checkpoint(5, 5), inFlight=1)
+        lines = [busy, call(2, 2), idle, call(4, 4), later, call(6, 6)]
+        self.assertEqual(fixture.trim(lines)[0][0]["seq"], 3)
+        self.assertEqual(fixture.trim([busy, call(2, 2)])[0][0]["seq"], 1)
+        self.assertEqual(fixture.cut(lines, from_seq=6)[0]["seq"], 3)
+
     def test_cut_keeps_one_moment_and_the_answers_to_its_inputs(self):
         def notif(seq):
             return {"v": 1, "kind": "notif", "seq": seq, "t_ns": seq, "name": "didWake"}
@@ -190,7 +198,8 @@ class EventLogTests(unittest.TestCase):
         added = fixture.raise_reaction(traced(), item)
         self.assertEqual(fixture.scrub(added), [])
         self.assertEqual([(line["fn"], line["after"], line["seq"]) for line in added],
-                         [("acquireElement", "makeKey", 5), ("raise", "makeKey", 6), ("observe", "raise", 7)])
+                         [("acquireElement", "makeKey:6476", 5), ("raise", "makeKey:6476", 6),
+                          ("observe", "raise:e9", 7)])
         self.assertEqual(added[2]["t_ns"] - added[1]["t_ns"], 34_000_000, "landed 34 ms after the raise, as logged")
         self.assertTrue(added[2]["result"]["onScreen"])
         for bad in (traced(element="e8"), traced(focused=1)):

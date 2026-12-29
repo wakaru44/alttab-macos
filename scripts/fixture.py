@@ -5,7 +5,7 @@
       [--raise-log LOG --raise-match REGEX]      + macOS's reaction to a raise the failed switch never made, lifted
                                                  from a later switch line of the same run, window and element;
                                                  replay serves it only if our code raises (`after`)
-      [--from-seq N] [--inputs-until N]          only from the newest checkpoint before line N; no notification or
+      [--from-seq N] [--inputs-until N]          only from the newest idle checkpoint before line N; no notification or
                                                  switch after line N (their answers stay: they come later)
   fixture.py from-event-log --log FILE --name SLUG [--match REGEX]...
                                                  switch lines of ~/Library/Logs/AltTab/events.log (Debug
@@ -120,11 +120,13 @@ def pack(lines):
 
 
 def trim(lines):
-    """Header + everything from the oldest checkpoint; later checkpoints only if the gzip is over 200 KB."""
+    """Header + everything from the oldest idle checkpoint (a busy one, with work in flight, misses the inputs of that
+    work; older traces do not say); later checkpoints only if the gzip is over 200 KB, busy ones last."""
     header = [line for line in lines if line["kind"] == "header"][:1]
     starts = [index for index, line in enumerate(lines) if line["kind"] == "checkpoint"]
     if not starts:
         raise SystemExit("trace has no checkpoint: nothing to replay from")
+    starts.sort(key=lambda index: (lines[index].get("inFlight") or 0) > 0)
     for start in starts:
         body = [line for line in lines[start:] if line["kind"] != "header"]
         packed = pack(header + body)
@@ -175,9 +177,9 @@ def raise_reaction(lines, item):
     if not raised or raised[3] is not True:
         raise SystemExit("the matched switch did not raise the window")
     start, seq = focused[0] + 1_000_000, max(line.get("seq", 0) for line in lines)
-    steps = [(start, "acquireElement", item.where(), item.element, "makeKey"),
-             (start, "raise", {"element": item.element}, True, "makeKey"),
-             (start + landed[0] - raised[0], "observe", item.where(), landed[3], "raise")]
+    steps = [(start, "acquireElement", item.where(), item.element, f"makeKey:{item.window}"),
+             (start, "raise", {"element": item.element}, True, f"makeKey:{item.window}"),
+             (start + landed[0] - raised[0], "observe", item.where(), landed[3], f"raise:{item.element}")]
     return [{"v": 1, "kind": "call", "seq": seq + index, "t_ns": t, "seam": "control", "fn": fn, "args": args,
              "result": result, "after": after}
             for index, (t, fn, args, result, after) in enumerate(steps, 1)]
@@ -187,7 +189,8 @@ def cut(lines, from_seq=None, inputs_until=None):
     """One moment of a long trace: starts at the newest checkpoint before `from_seq`, feeds no input after
     `inputs_until`. Calls after it stay: they answer the inputs that came before."""
     if from_seq is not None:
-        starts = [line["seq"] for line in lines if line["kind"] == "checkpoint" and line["seq"] < from_seq]
+        found = [line for line in lines if line["kind"] == "checkpoint" and line["seq"] < from_seq]
+        starts = [line["seq"] for line in found if not line.get("inFlight")] or [line["seq"] for line in found]
         if not starts:
             raise SystemExit(f"no checkpoint before line {from_seq}")
         lines = [line for line in lines if line["kind"] == "header" or line["seq"] >= starts[-1]]

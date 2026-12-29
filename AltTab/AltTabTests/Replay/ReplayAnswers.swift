@@ -33,8 +33,8 @@ final class ReplayElements {
 ///
 /// Reactions (08-08): an answer with `after` is macOS's reaction to a control call the recorded run never made. It
 /// is invisible until our code makes that call; from then on it replaces the answers without `after` for the same
-/// question. Code that never makes the call replays exactly what was recorded. `after` names the function (`raise`),
-/// or the function on one element (`raise:e17`).
+/// question. Code that never makes the call replays exactly what was recorded. `after` names the function and what it
+/// was called on: an element (`raise:e17`) or a window (`makeKey:53732`). It holds for one switch attempt (08-12).
 final class ReplayAnswers {
 
     private struct Answer {
@@ -55,7 +55,7 @@ final class ReplayAnswers {
     private(set) var divergences: [String] = []
     /// Every call made, `seam.fn args` (determinism checks).
     private(set) var made: [String] = []
-    /// Every function called so far, `seam.fn`.
+    /// What this switch attempt has called, `seam.fn:target`.
     private var called: Set<String> = []
 
     init(calls: [TraceCall], now: @escaping () -> UInt64, boundary: @escaping () -> UInt64,
@@ -74,13 +74,16 @@ final class ReplayAnswers {
         "\(seam).\(fn) \(args?.canonical ?? "")"
     }
 
+    /// A new switch attempt starts: no reaction to an earlier one applies any more.
+    func beginAttempt() { called.removeAll() }
+
     /// The recorded result (`.null` when macOS answered nothing), or nil on a divergence.
     func answer(_ seam: String, _ fn: String, _ args: JSONValue? = nil) -> JSONValue? {
         let key = Self.key(seam, fn, args)
         made.append(key)
-        called.insert("\(seam).\(fn)")
-        if case .object(let fields)? = args, case .string(let token)? = fields["element"] {
-            called.insert("\(seam).\(fn):\(token)")
+        if case .object(let fields)? = args {
+            if case .string(let token)? = fields["element"] { called.insert("\(seam).\(fn):\(token)") }
+            if case .int(let window)? = fields["window"] { called.insert("\(seam).\(fn):\(window)") }
         }
         let time = now(), limit = boundary()
         let reacted = answers[key]?.contains { $0.after.map(called.contains) ?? false } ?? false

@@ -117,17 +117,6 @@ struct WindowTree {
         recency.filter { windows[$0]?.pid == pid }
     }
 
-    /// The window's placement: its state, unless its app is hidden.
-    func placement(of id: CGWindowID) -> Placement? {
-        guard let node = windows[id], let app = apps[node.pid] else { return nil }
-        if app.isHidden { return .appHidden }
-        switch node.state {
-        case .onCurrentSpace: return .onCurrentSpace
-        case .minimized: return .minimized
-        case .elsewhere: return .elsewhere
-        }
-    }
-
     /// Windows for the switcher: recency order, minimized ones after the others.
     func orderedWindows() -> [WindowInfo] {
         let infos = recency.compactMap { id -> WindowInfo? in
@@ -213,7 +202,9 @@ struct WindowTree {
     /// Moves a node to its current ID, keeping its recency position. Not a removal (ADR 0003): the window is the
     /// same one, proven by its AX element. If the new ID is already a node (a twin), the twin is merged away.
     private mutating func rekey(_ old: CGWindowID, to new: CGWindowID, element: AXUIElement) {
-        guard old != new, var node = windows[old] else { return }
+        // The same ID: only the element is news (a candidate that a switch acquired and landed, 08-12).
+        guard old != new else { windows[new]?.membership = .confirmed(element); return }
+        guard var node = windows[old] else { return }
         if let twin = windows[new] {
             guard twin.pid == node.pid else { return }
             node.lastSeen = max(node.lastSeen, twin.lastSeen)
@@ -286,10 +277,13 @@ struct WindowTree {
         var added: [CGWindowID] = []
 
         if let snapshot = scan.spaces { accept(snapshot) }
+        // An overtaken scan's on-screen bits are older than the newest snapshot: they place nothing (08-12).
+        let isNewest = spaces.map { $0.stamp <= max(scan.cgStamp, scan.spaces?.stamp ?? 0) } ?? true
         for appScan in scan.apps where appScan.app.pid != excludedPID && !isStale(appScan.app) {
             addApp(appScan.app)
             added += reconcile(appScan, cgByID: cgByID, cgWindows: scan.cgWindows,
                                namesAvailable: Self.namesAvailable(in: scan.cgWindows), stamp: scan.cgStamp)
+            refreshFromCG(pid: appScan.app.pid, rows: cgByID, places: isNewest)
         }
         if let snapshot = scan.spaces { applySpaces(snapshot) }
 
@@ -352,23 +346,36 @@ struct WindowTree {
             recency.append(row.id)
             added.append(row.id)
         }
+        return added
+    }
 
-        // CG refreshes geometry and on-screen state of every surviving window; AX titles win over CG names.
+    /// CG refreshes geometry and on-screen state of an app's surviving windows; AX titles win over CG names.
+    private mutating func refreshFromCG(pid: pid_t, rows: [CGWindowID: CGWindowFact], places: Bool) {
         for id in children(of: pid) {
-            guard let row = cgByID[id], var node = windows[id] else { continue }
+            guard let row = rows[id], var node = windows[id] else { continue }
             node.bounds = row.bounds
             // CG's on-screen bit can lag a Space transition: only a fallback when Space membership is unknown.
-            if node.state != .minimized, spaces?.isVisible(id) == nil {
+            if places, node.state != .minimized, spaces?.isVisible(id) == nil {
                 node.state = row.isOnScreen ? .onCurrentSpace : .elsewhere
             }
             if node.title.isEmpty { node.title = row.title }
             windows[id] = node
         }
-        return added
     }
 }
 
 extension WindowTree {
+    /// The window's placement: its state, unless its app is hidden.
+    func placement(of id: CGWindowID) -> Placement? {
+        guard let node = windows[id], let app = apps[node.pid] else { return nil }
+        if app.isHidden { return .appHidden }
+        switch node.state {
+        case .onCurrentSpace: return .onCurrentSpace
+        case .minimized: return .minimized
+        case .elsewhere: return .elsewhere
+        }
+    }
+
     /// Broken invariants (I1-I2 of 07-CONTEXT §10); empty when the tree is consistent.
     func violations() -> [String] {
         var found: [String] = []

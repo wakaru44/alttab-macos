@@ -39,8 +39,9 @@ final class ReplaySession {
 
     /// How a recorded switch request reaches the switcher (08-11).
     enum Requests: String, Decodable {
-        /// Through the production session: `SwitcherViewModel` opens on the replayed store and confirms the window, so
-        /// the switcher gets the element and placement our code hands over.
+        /// Through the production session: `SwitcherViewModel` opens when the recorded switcher opened and confirms the
+        /// window at the request, from the list it read then, so the switcher gets what our code hands over. A request
+        /// without a recorded open (reconstructed and cut traces) opens at the request.
         case session
         /// The recorded element and placement, straight to the switcher: isolates what macOS did with them.
         case recorded
@@ -86,6 +87,8 @@ final class ReplaySession {
     private let checkpoint: TraceCheckpoint
     private let inputs: [Input]
     private let requests: Requests
+    /// The session opened by the last `switcherOpened`, until its request.
+    private var open: SwitcherViewModel?
     /// What each request offered, oldest first per window, claimed by its report.
     private var offered: [CGWindowID: [(element: String?, placement: String?)]] = [:]
     private var nextInput = 0
@@ -167,11 +170,17 @@ final class ReplaySession {
         return offer
     }
 
-    /// What the app does on Option+Tab to this window: open the session on the store, confirm the window.
-    private func requestThroughSession(_ id: CGWindowID) {
+    /// Opens a session as the app does: it reads the store, then runs `onOpen`.
+    private func openSession(onOpen: @escaping () -> Void = {}) -> SwitcherViewModel {
         let session = SwitcherViewModel(store: store, thumbnailCapture: NoThumbnails(), switcher: switcher,
-                                        main: scheduler.executor(.main))
+                                        onOpen: onOpen, main: scheduler.executor(.main))
         session.activate()
+        return session
+    }
+
+    private func requestThroughSession(_ id: CGWindowID) {
+        let session = open ?? openSession()
+        open = nil
         guard let index = session.windows.firstIndex(where: { $0.windowID == id }) else {
             notListed.append(id)
             return
@@ -242,6 +251,8 @@ final class ReplaySession {
         case .didTerminateApplication: tracker.receive(.terminated(pid))
         case .didHideApplication: tracker.receive(.hidden(pid, true))
         case .didUnhideApplication: tracker.receive(.hidden(pid, false))
+        case .switcherOpened where requests == .session:
+            open = openSession { [unowned self] in self.tracker.receive(.switcherOpened) }
         case .switcherOpened: tracker.receive(.switcherOpened)
         case .axNotification:
             guard let kind = AXWindowNotification.allCases.first(where: { "\($0)" == notification.axName }),

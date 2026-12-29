@@ -287,10 +287,10 @@ extension WindowSwitcher {
             guard isCurrent(ticket) else { return .superseded }
             let keys = control.makeKey(target, pid: pid)
             trace.add("skylight \(front) \(keys)")
-            let untilFocused = Wait(deadline: timing.elementlessDeadline, giveUpEarly: Wait.focused(target))
+            let untilFocused = Wait(deadline: timing.elementlessDeadline, giveUpEarly: Wait.focused((target, pid)))
             var element: AXUIElement?
             var result = verify((target, pid), element: nil, wait: untilFocused, ticket: ticket, trace: &trace)
-            if case .missed(let seen) = result, seen.focusedWindow == target {
+            if case .missed(let seen) = result, seen.hasFocus(target, pid: pid) {
                 element = control.acquireAndRaise((target, pid), stillWanted: { isCurrent(ticket) }, trace: &trace)
                 let deadline = element == nil ? timing.elementlessDeadline : timing.verifyDeadline
                 result = verify((target, pid), element: element, wait: Wait(deadline: deadline), ticket: ticket,

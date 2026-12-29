@@ -69,6 +69,25 @@ final class WindowTrackerTests: XCTestCase {
         XCTAssertEqual(order, [1, 3, 2])
     }
 
+    /// 08-12: what a trace checkpoint must know: work that began before it and reaches the store after it.
+    func testInFlight_countsScansLivenessAndSettle_untilTheyReachTheStore() {
+        let worker = ManualExecutor(), liveness = ManualExecutor(), settle = ManualExecutor()
+        tracker = make(worker: worker.executor, liveness: liveness.executor, settle: settle.executor)
+        tracker.startTracking()
+        tracker.refreshLiveness()
+        XCTAssertEqual(tracker.inFlight, 2)
+        worker.runAll()
+        liveness.runAll()
+        XCTAssertEqual(tracker.inFlight, 0)
+        facts.cg = nil                         // a scan that sends nothing is finished too
+        tracker.spaceOrWakeChanged()
+        worker.runAll()
+        XCTAssertEqual(tracker.inFlight, 1, "the settle rescan is still to come")
+        settle.runAll()
+        worker.runAll()
+        XCTAssertEqual(tracker.inFlight, 0)
+    }
+
     func testStartTwice_isIdempotent() {
         tracker.startTracking()
         tracker.startTracking()
@@ -367,6 +386,27 @@ final class WindowTrackerTests: XCTestCase {
         }
         XCTAssertEqual(store.snapshot.placement(of: 1), .elsewhere)
         XCTAssertEqual(store.snapshot.placement(of: 8), .onCurrentSpace)
+    }
+
+    /// 08-12: the newer snapshot does not know window 2, so its last placement stays; the older scan's CG row must not
+    /// replace it either.
+    func testLateScan_doesNotPlaceAWindowTheNewerSnapshotDoesNotKnow() {
+        facts.spaces = SpaceSnapshot(visible: [1], membership: [1: [1], 2: [1], 3: [1]])
+        tracker.startTracking()
+        XCTAssertEqual(store.snapshot.placement(of: 2), .onCurrentSpace)
+        // The scan samples while the user is on Space 2; the user is back on Space 1 before it ends.
+        facts.cg = [1, 2, 3].map { TreeFacts.cg($0, pid: $0 == 3 ? 4002 : 4001, onScreen: false) }
+        facts.spaces = SpaceSnapshot(visible: [2], membership: [1: [1], 2: [1], 3: [1]])
+        scanOvertaken { [unowned self] in
+            self.facts.live = [1, 2, 3]
+            self.facts.spaces = SpaceSnapshot(visible: [1], membership: [1: [1], 3: [1]])
+        }
+        XCTAssertEqual(store.snapshot.placement(of: 1), .onCurrentSpace)
+        XCTAssertEqual(store.snapshot.placement(of: 2), .onCurrentSpace)
+        // A scan newer than that snapshot may place it from CG again.
+        facts.spaces = SpaceSnapshot(visible: [1], membership: [1: [1], 3: [1]])
+        tracker.rescan(pid: 4001)
+        XCTAssertEqual(store.snapshot.placement(of: 2), .elsewhere)
     }
 
     func testFailedCGScan_neverWipesTheStore() {

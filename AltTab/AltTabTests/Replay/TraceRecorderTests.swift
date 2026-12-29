@@ -195,6 +195,42 @@ struct TraceRecorderTests {
         #expect(first.tNs == 2_000_000_000, "the 0 s checkpoint aged out (ring 5 s); the last one before the window stays")
     }
 
+    @Test("The ring starts at an idle checkpoint when it can: a replay from a busy one misses inputs (08-12)")
+    func ringStartsIdle() {
+        var now: UInt64 = 0
+        var limits = TraceRecorder.Limits()
+        limits.ringSeconds = 20
+        let recorder = TraceRecorder(limits: limits, queue: Executors.immediate, nowNs: { now },
+                                     directory: Self.scratch(), bundleID: { _ in nil },
+                                     header: { TraceHeader(source: "recorded") })
+        let window = WindowInfoFactory.make(windowID: 3, ownerPID: 10, placement: .elsewhere)
+        func checkpoint(at seconds: UInt64, inFlight: Int = 0) {
+            now = seconds * 1_000_000_000
+            recorder.checkpoint(tree: WindowTree(excludedPID: 1), clock: 0, tracker: "resume", inFlight: inFlight)
+        }
+        func first() -> TraceCheckpoint? {
+            var lines: [TraceLine] = []
+            recorder.snapshotLines { lines = $0 }
+            if case .checkpoint(let checkpoint)? = lines.first { return checkpoint }
+            return nil
+        }
+        checkpoint(at: 0)
+        checkpoint(at: 10, inFlight: 1)
+        recorder.recordSwitch(.requested(window))
+        checkpoint(at: 20)                     // the switch is still open
+        recorder.recordSwitch(.reported(window, SwitchReport(outcome: .switched)))
+        checkpoint(at: 40)
+        #expect(first()?.tNs == 0, "10 s has a scan in flight, 20 s a switch: 0 s is the last idle one")
+        checkpoint(at: 60)
+        #expect(first()?.tNs == 40_000_000_000)
+        var kept: [TraceLine] = []
+        checkpoint(at: 65, inFlight: 2)
+        recorder.snapshotLines { kept = $0 }
+        if case .checkpoint(let last)? = kept.last { #expect(last.inFlight == 2, "saved with the trace") }
+        for second in stride(from: UInt64(70), through: 130, by: 10) { checkpoint(at: second, inFlight: 1) }
+        #expect(first()?.tNs == 110_000_000_000, "never idle: the ring stays bounded")
+    }
+
     @Test("Element churn: the recorder keeps only elements that a retained line mentions (08-10)")
     func elementRetention() throws {
         var now: UInt64 = 0

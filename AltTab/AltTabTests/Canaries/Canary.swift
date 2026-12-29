@@ -15,18 +15,13 @@ struct CanaryExpectations: Decodable {
     let assumptions: [String: Assumption]
 
     /// The file for `major`, else the newest one with a note to confirm and copy it (an upgrade). An explicit
-    /// `override` path wins (a deliberately wrong file proves the failure message).
-    static func load(major: Int, override: String? = nil,
-                     bundle: Bundle = Bundle(for: CanaryBundleToken.self)) throws -> (CanaryExpectations, String?) {
+    /// `override` path wins (a deliberately wrong file proves the failure message). `folder`: the shipped files by default.
+    static func load(major: Int, override: String? = nil, folder: URL? = nil) throws -> (CanaryExpectations, String?) {
         if let override = override {
             return (try decode(URL(fileURLWithPath: override)), "expectations overridden: \(override)")
         }
-        let folder = try folder(in: bundle)
-        let files = try FileManager.default.contentsOfDirectory(at: folder, includingPropertiesForKeys: nil)
-            .filter { $0.lastPathComponent.hasPrefix("macos-") && $0.pathExtension == "json" }
-        let byMajor = Dictionary(uniqueKeysWithValues: files.compactMap { url -> (Int, URL)? in
-            Int(url.deletingPathExtension().lastPathComponent.dropFirst("macos-".count)).map { ($0, url) }
-        })
+        let folder = try folder ?? shippedFolder()
+        let byMajor = try files(in: folder)
         if let exact = byMajor[major] { return (try decode(exact), nil) }
         guard let newest = byMajor.keys.max(), let url = byMajor[newest] else {
             throw CanaryError.noExpectations(folder.path)
@@ -35,7 +30,17 @@ struct CanaryExpectations: Decodable {
                 + "results and copy it to macos-\(major).json")
     }
 
-    static func folder(in bundle: Bundle) throws -> URL {
+    /// `macos-<major>.json` files by major.
+    static func files(in folder: URL) throws -> [Int: URL] {
+        let files = try FileManager.default.contentsOfDirectory(at: folder, includingPropertiesForKeys: nil)
+            .filter { $0.lastPathComponent.hasPrefix("macos-") && $0.pathExtension == "json" }
+        return Dictionary(uniqueKeysWithValues: files.compactMap { url -> (Int, URL)? in
+            Int(url.deletingPathExtension().lastPathComponent.dropFirst("macos-".count)).map { ($0, url) }
+        })
+    }
+
+    static func shippedFolder() throws -> URL {
+        let bundle = Bundle(for: CanaryBundleToken.self)
         guard let url = bundle.url(forResource: "CanaryExpectations", withExtension: nil) else {
             throw CanaryError.noExpectations(bundle.bundlePath)
         }

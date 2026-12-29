@@ -138,8 +138,9 @@ struct TraceCall: Codable, Equatable {
     var err: Int32?
     var durUs: UInt64?
     var thread: String?
-    /// Fixtures only (08-08): this answer exists only once our code has called the control function named here. It is
-    /// macOS's reaction to a step the recorded run never took. The recorder never writes it.
+    /// Fixtures only (08-08): this answer exists only once our code has made the control call named here, function and
+    /// target (`raise:e17`, `makeKey:53732`). It is macOS's reaction to a step the recorded run never took. The
+    /// recorder never writes it.
     var after: String?
 
     private enum CodingKeys: String, CodingKey {

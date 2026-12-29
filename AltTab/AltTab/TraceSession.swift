@@ -10,6 +10,7 @@ final class TraceSession: NSObject {
 
     let recorder: TraceRecorder
     private var checkpointTimer: Timer?
+    private weak var tracker: WindowTracker?
     private var watchdog: HangWatchdog?
 
     init(recorder: TraceRecorder) {
@@ -34,6 +35,7 @@ final class TraceSession: NSObject {
     /// tracking starts. `routeEventLog`: `DebugEventLog` lines join the trace stream (the app; tests keep it off).
     func attach(tracker: WindowTracker, store: WindowStore, switcher: WindowSwitcher, routeEventLog: Bool = true) {
         let recorder = self.recorder
+        self.tracker = tracker
         tracker.onInput = { recorder.recordInput($0) }
         store.onApplied = { event, tree in recorder.recordEvent(event, tree: tree) }
         switcher.onSwitch = { recorder.recordSwitch($0) }
@@ -46,10 +48,12 @@ final class TraceSession: NSObject {
         recorder.checkpoint(tree: store.snapshot, clock: EvidenceClock.shared.current, tracker: "start")
         let recorder = self.recorder
         let interval = Self.checkpointInterval
-        checkpointTimer = Timer.scheduledHandOff(withTimeInterval: interval, repeats: true) { [weak store] _ in
+        let resume = { [weak store, weak tracker] (_: Timer) in
             guard let store = store else { return }
-            recorder.checkpoint(tree: store.snapshot, clock: EvidenceClock.shared.current, tracker: "resume")
+            recorder.checkpoint(tree: store.snapshot, clock: EvidenceClock.shared.current, tracker: "resume",
+                                inFlight: tracker?.inFlight ?? 0)
         }
+        checkpointTimer = Timer.scheduledHandOff(withTimeInterval: interval, repeats: true, block: resume)
         watchdog = HangWatchdog { stall in
             recorder.trigger("hang", note: "main thread stalled \(stall / 1_000_000) ms")
         }

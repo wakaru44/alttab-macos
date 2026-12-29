@@ -57,7 +57,12 @@ final class RecordingWindowControl: WindowControlling {
         sequence.append("key \(windowID)")
         return "makeKey=[0, 0]"
     }
-    func acquireElement(for windowID: CGWindowID, pid: pid_t) -> AXUIElement? { lookup[windowID] }
+    /// Runs inside every acquisition (it can block in the app: the world changes meanwhile).
+    var onAcquire: (() -> Void)?
+    func acquireElement(for windowID: CGWindowID, pid: pid_t) -> AXUIElement? {
+        onAcquire?()
+        return lookup[windowID]
+    }
     func windowID(of element: AXUIElement) -> CGWindowID? { currentIDs.last { CFEqual($0.0, element) }?.1 }
     func elementPID(_ element: AXUIElement) -> pid_t? { diagnosticReads += 1; return 10 }
     func isMinimized(_ element: AXUIElement) -> Bool { minimizedElements.contains { CFEqual($0, element) } }

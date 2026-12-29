@@ -14,8 +14,13 @@ struct TraceCheckpoint: Codable {
     /// How replay brings the tracker up here. v1: `start` (the trace begins with `startTracking` and its scan).
     let tracker: String
     let tree: TraceTree
+    /// Tracker work and switches started before this line and not finished (08-12): a replay from here misses their
+    /// inputs, so an idle checkpoint (0) is the better start. nil in older traces: unknown.
+    var inFlight: Int?
 
-    private enum CodingKeys: String, CodingKey { case seq, tNs = "t_ns", clock, tracker, tree }
+    var isIdle: Bool { (inFlight ?? 0) == 0 }
+
+    private enum CodingKeys: String, CodingKey { case seq, tNs = "t_ns", clock, tracker, tree, inFlight }
 }
 
 /// `WindowTree` as data.

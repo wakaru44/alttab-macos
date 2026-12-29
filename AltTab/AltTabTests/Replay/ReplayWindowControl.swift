@@ -54,6 +54,7 @@ final class ReplayWindowControl: WindowControlling {
 
     func isRunning(_ pid: pid_t) -> Bool {
         segments.append((pid, []))
+        answers.beginAttempt()
         return flag("isRunning", Self.pid(pid))
     }
     func isAppHidden(_ pid: pid_t) -> Bool { flag("isAppHidden", Self.pid(pid)) }

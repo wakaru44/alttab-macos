@@ -9,22 +9,35 @@ struct CanaryContractTests {
 
     // Named majors, never the running one: this suite must pass on any macOS (08-11). Whether the running macOS has
     // its own file is reported by `make canary`.
-    @Test("A shipped expectation file is found by its major and covers A1-A13", arguments: [26])
-    func shippedExpectations(major: Int) throws {
-        let (expectations, note) = try CanaryExpectations.load(major: major)
-        #expect(note == nil, "no macos-\(major).json: \(note ?? "")")
-        #expect(expectations.macos == major)
-        #expect(Set(expectations.assumptions.keys) == Set((1...13).map { "A\($0)" }))
-        for (id, assumption) in expectations.assumptions {
-            #expect(!assumption.expect.isEmpty && !assumption.depends.isEmpty, "\(id)")
+    @Test("Every shipped expectation file is found by its major and covers A1-A13")
+    func shippedExpectations() throws {
+        let majors = try CanaryExpectations.files(in: CanaryExpectations.shippedFolder()).keys.sorted()
+        #expect(!majors.isEmpty)
+        for major in majors {
+            let (expectations, note) = try CanaryExpectations.load(major: major)
+            #expect(note == nil, "macos-\(major).json: \(note ?? "")")
+            #expect(expectations.macos == major)
+            #expect(Set(expectations.assumptions.keys) == Set((1...13).map { "A\($0)" }), "macos-\(major).json")
+            for (id, assumption) in expectations.assumptions {
+                #expect(!assumption.expect.isEmpty && !assumption.depends.isEmpty, "macos-\(major).json \(id)")
+            }
         }
     }
 
-    @Test("A major without a file uses the newest file and says to confirm and copy it", arguments: [14, 15, 99])
+    /// Its own files, so that shipping a newer one changes nothing here (08-12).
+    @Test("A major without a file uses the newest file and says to confirm and copy it", arguments: [14, 21, 99])
     func unknownMajor(major: Int) throws {
-        let (expectations, note) = try CanaryExpectations.load(major: major)
-        #expect(expectations.macos == 26)
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent("canary-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: folder) }
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        for known in [20, 22] {
+            try Data(#"{"macos": \#(known), "recorded": "test", "assumptions": {}}"#.utf8)
+                .write(to: folder.appendingPathComponent("macos-\(known).json"))
+        }
+        let (expectations, note) = try CanaryExpectations.load(major: major, folder: folder)
+        #expect(expectations.macos == 22)
         #expect(note?.contains("first run on macOS \(major)") == true)
+        #expect(try CanaryExpectations.load(major: 20, folder: folder).1 == nil)
     }
 
     @Test("Equality, upper and lower bounds; a missing value is a change")

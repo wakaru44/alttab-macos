@@ -284,6 +284,46 @@ final class WindowSwitcherTests: XCTestCase {
         XCTAssertEqual(writes, ["focus 3"])
     }
 
+    // MARK: 08-12 (Codex re-review): the corrective raise needs the target in the front app; the store learns the element
+
+    func testElementless_focusedInABackgroundApp_isNotRaised() {
+        control.lookup[3] = nil
+        control.observation = { [unowned self] _, log, wid, _ in
+            // SkyLight did not front the app: 3 is only the window it last had focused.
+            if log.contains("focus 3") { self.control.lookup[3] = self.element }
+            return self.observation(front: 99, focused: wid, onScreen: false, windowSpaces: [6], visible: [1])
+        }
+        XCTAssertNotEqual(switcher.switchNow(window(.elsewhere)), .switched)
+        XCTAssertEqual(writes, ["focus 3", "reopen 10"], "no raise from the background")
+    }
+
+    func testElementless_userLeavesDuringAcquisition_isNotRaised() {
+        scriptElementAppearsWithFocus()
+        let scripted = control.observation
+        var left = false
+        control.onAcquire = { [unowned self] in left = self.control.log.contains("focus 3") }
+        control.observation = { sample, log, wid, pid in
+            var seen = scripted(sample, log, wid, pid)
+            if left { seen.frontPID = 99 }
+            return seen
+        }
+        XCTAssertNotEqual(switcher.switchNow(window(.elsewhere)), .switched)
+        XCTAssertFalse(writes.contains("raise W3"), "another app is in front by the time the element is there")
+    }
+
+    func testElementlessLanding_confirmsTheCandidateInTheStore() throws {
+        let store = WindowStore(excludedPID: 1)
+        store.send(.scanned(TreeFacts.scan([AppScan(app: TreeFacts.app(10), axWindows: [])],
+                                           cg: [TreeFacts.cg(3, pid: 10, onScreen: false, title: "T")])))
+        let candidate = try XCTUnwrap(store.orderedWindows().first)
+        XCTAssertNil(candidate.axElement)
+        scriptElementAppearsWithFocus()
+        switcher.switchTo(candidate, onFronted: {}) { store.recordSwitch($0, for: candidate) }
+        let held = store.orderedWindows().first?.axElement
+        XCTAssertTrue(held.map { CFEqual($0, element) } ?? false, "the next switch uses the normal path")
+        XCTAssertEqual(store.orderedWindows().map { $0.windowID }, [3])
+    }
+
     func testElementless_reopenRefused_fails() {
         control.skyLightFocuses = false
         control.reopenWorks = false
