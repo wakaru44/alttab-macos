@@ -1,0 +1,72 @@
+AltTab/AltTab/WindowTree.swift
+  s_454b1aeef46d9a::t_1b1fdfe0424d0a 53
+  s_454b1aeef46d9a::t_a872320f1ad055 154-161,169-175
+scripts/fixture.py
+  s_454b1aeef46d9a::t_804b7c7860a0ee 213-215,217,219,222
+  s_454b1aeef46d9a::t_dba657e34159da 218
+  s_454b1aeef46d9a::t_9276736a59ee7d 301-305
+  s_454b1aeef46d9a::t_d6ba5ded1e5509 287
+  s_454b1aeef46d9a::t_b4d599a5f681a3 384-387,390,393,396-397
+  s_454b1aeef46d9a::t_6f0dd31c949372 331-360,362-383,388-389,391-392,394-395,398-405,408-410,417-419
+  s_454b1aeef46d9a::t_943bd4eaf21ae3 516-519
+  s_454b1aeef46d9a::t_a1bd2076fca036 452-454,456-460,465-469
+  s_454b1aeef46d9a::t_6b0f1b15e2e3b2 428,430,437
+  s_454b1aeef46d9a::t_a167f3a84f85ec 7-8
+  s_454b1aeef46d9a::t_82d474bd7d95b2 238
+  s_454b1aeef46d9a::t_43f33896bafd60 240
+AltTab/AltTabTests/Fixtures/08-07-stale-child-element/README.md
+  s_454b1aeef46d9a::t_58d127605dabaf 1,3,5-25
+  s_454b1aeef46d9a::t_d2a05ace5aff87 2,4
+scripts/tests/test_fixture.py
+  s_454b1aeef46d9a::t_6996cb0fa5eb6a 134-139,141-164
+  s_454b1aeef46d9a::t_9a7e52a76c388f 140
+AltTab/AltTabTests/Replay/Fixture.swift
+  s_454b1aeef46d9a::t_acad9bfd9c199c 82-83
+  s_454b1aeef46d9a::t_6af990e2031317 168-171
+AltTab/AltTabTests/Replay/ReplaySession.swift
+  s_454b1aeef46d9a::t_3c431fb7e31285 173-174
+  s_454b1aeef46d9a::t_3c93d1ab404d6a 70-71
+  s_454b1aeef46d9a::t_b697ce93e1a0c6 123-124
+  s_454b1aeef46d9a::t_9c9ca86496dfbf 28-30
+  s_454b1aeef46d9a::t_dbeffb9d9878d9 128-135
+AltTab/AltTabTests/Fixtures/08-07-stale-child-element/expect.json
+  s_454b1aeef46d9a::t_d2a05ace5aff87 1-29
+AltTab/AltTabTests/Fixtures/08-07-stale-child-element/trace.jsonl
+  s_454b1aeef46d9a::t_d2a05ace5aff87 1-11
+  s_454b1aeef46d9a::t_95c0e8dd89a69b 12-41
+AltTab/AltTabTests/Services/WindowTreeTests.swift
+  s_454b1aeef46d9a::t_3f5ad1b057311d 244-295
+AltTab/AltTabTests/Replay/TraceRecorderTests.swift
+  s_454b1aeef46d9a::t_f3b0163f5d8db0 198
+  s_454b1aeef46d9a::t_7dcfefe37d0759 224,226-227,233-240
+AltTab/AltTab/TraceRecorder.swift
+  s_454b1aeef46d9a::t_47e8fd8652eae4 137
+  s_454b1aeef46d9a::t_ef8d99cc7aedca 136,186-187
+  s_454b1aeef46d9a::t_d432e9a62ec199 19-21,98-99,188
+.gitignore
+  s_4bf40c9182f78b::t_897ef87f72d3dd 25-26
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "0d76968a2c0b4cb103057d45247ef9e488178296",
+  "prompts": {},
+  "sessions": {
+    "s_454b1aeef46d9a": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "a8b07fc9-39cd-4404-92f1-a18ce1d013b8",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Wakaru Himura <wakaru44@gmail.com>"
+    },
+    "s_4bf40c9182f78b": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "d3a074f7-436e-446f-88ef-92e956e95a15",
+        "model": "unknown"
+      },
+      "human_author": "Wakaru Himura <wakaru44@gmail.com>"
+    }
+  }
+}
