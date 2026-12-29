@@ -1,0 +1,50 @@
+scripts/fixture.py
+  s_e2891c75cfcb94::t_b1f06dfdfc2d21 5-7,41,151-180,186-196,212-213
+  s_e2891c75cfcb94::t_cd9b83bd9a47c5 553-555
+AltTab/AltTab/WindowSwitcher.swift
+  s_e2891c75cfcb94::t_6efcfb55f8739f 212,279-280,288-297,299
+.planning/phases/08-macos-behaviour-harness/08-08-SUMMARY.md
+  s_e2891c75cfcb94::t_8387559ae3cbf5 1-35
+AltTab/AltTabTests/Services/WindowSwitcherTests.swift
+  s_e2891c75cfcb94::t_6efcfb55f8739f 233-286
+AltTab/AltTabTests/Replay/ReplayHarnessTests.swift
+  s_e2891c75cfcb94::t_b1f06dfdfc2d21 130-149
+scripts/tests/test_fixture.py
+  s_e2891c75cfcb94::t_6efcfb55f8739f 189
+  s_e2891c75cfcb94::t_b1f06dfdfc2d21 165-188,190-197
+AltTab/AltTab/WindowSwitchTypes.swift
+  s_e2891c75cfcb94::t_6efcfb55f8739f 107-111,167-193
+  s_e2891c75cfcb94::t_139475a06d3115 194-195
+AltTab/AltTabTests/Replay/ReplayAnswers.swift
+  s_e2891c75cfcb94::t_b1f06dfdfc2d21 33-36,42-43,57-58,67,80,82-85,91,95
+AltTab/AltTabTests/Replay/Fixture.swift
+  s_e2891c75cfcb94::t_6efcfb55f8739f 53-58
+AltTab/AltTabTests/Replay/FixtureReplayTests.swift
+  s_e2891c75cfcb94::t_6efcfb55f8739f 28-29,31
+.planning/phases/08-macos-behaviour-harness/08-08-PLAN.md
+  s_e2891c75cfcb94::t_8387559ae3cbf5 1-22
+AltTab/AltTab/TraceSchema.swift
+  s_e2891c75cfcb94::t_b1f06dfdfc2d21 141-143,146
+AltTab/AltTabTests/Fixtures/08-08-focused-never-raised/expect.json
+  s_e2891c75cfcb94::t_e0995bb1f39b22 2-20
+  s_e2891c75cfcb94::t_cd9b83bd9a47c5 1,21
+AltTab/AltTabTests/Fixtures/08-08-focused-never-raised/README.md
+  s_e2891c75cfcb94::t_62bf959281038f 14
+  s_e2891c75cfcb94::t_d870c221ed6847 1-13,15-27
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "09c2c9765efef6797054d9a27e602669d6e8bae4",
+  "prompts": {},
+  "sessions": {
+    "s_e2891c75cfcb94": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "8a718ec6-e832-4bcf-82aa-9029c2e29283",
+        "model": "claude-opus-5-6"
+      },
+      "human_author": "Wakaru Himura <wakaru44@gmail.com>"
+    }
+  }
+}
