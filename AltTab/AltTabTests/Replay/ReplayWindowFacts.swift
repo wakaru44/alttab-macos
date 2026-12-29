@@ -36,7 +36,7 @@ final class ReplayWindowFacts: WindowFactsProviding {
 
     private func window(_ window: TraceAXWindow) -> AXWindowFact {
         AXWindowFact(id: window.id, pid: window.pid, title: window.title.text, isMinimized: window.minimized,
-                     element: elements.element(window.element), stamp: clock.tick())
+                     element: elements.element(window.element), isWindow: window.isWindow, stamp: clock.tick())
     }
 
     // MARK: Workspace
@@ -69,7 +69,9 @@ final class ReplayWindowFacts: WindowFactsProviding {
     }
 
     func spaceSnapshot() -> SpaceSnapshot? {
-        decoded("spaceSnapshot", as: TraceSpaces.self)?.snapshot
+        // Stamped before the call, as the system adapter does.
+        let stamp = clock.tick()
+        return decoded("spaceSnapshot", as: TraceSpaces.self)?.snapshot(stamp: stamp)
     }
 
     func axWindows(of app: AppFact) -> [AXWindowFact]? {

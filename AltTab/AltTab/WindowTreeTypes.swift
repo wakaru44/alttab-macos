@@ -87,3 +87,27 @@ enum WindowEvent {
     /// requested one (re-created window), the node is rekeyed, then fronted.
     case switchLanded(requested: CGWindowID, landed: CGWindowID, element: AXUIElement?)
 }
+
+// MARK: - Admission
+
+extension WindowTree {
+    /// CG-only windows smaller than this (either side) are not taken for real windows (07-CONTEXT §4).
+    static let minimumCandidateSide: CGFloat = 100
+
+    /// Why a CG row AltTab has never seen in AX is not taken for a real window, or nil when it is admitted
+    /// (07-CONTEXT §4). `namesAvailable`: the scan carries window names (Screen Recording granted), so an untitled
+    /// row is an app's helper surface (e.g. the 500×500 off-screen windows many apps keep), not a user window.
+    static func candidateRejection(_ row: CGWindowFact, axAnswered: Bool, namesAvailable: Bool) -> String? {
+        if row.layer != 0 { return "layer \(row.layer)" }
+        if row.bounds.width < minimumCandidateSide || row.bounds.height < minimumCandidateSide { return "small" }
+        if row.alpha <= 0 { return "transparent" }
+        if axAnswered && row.isOnScreen { return "on screen but not an AX window" }
+        if namesAvailable && row.title.isEmpty { return "untitled while names are available" }
+        return nil
+    }
+
+    /// Whether CG returned window names at all (it strips them without Screen Recording).
+    static func namesAvailable(in rows: [CGWindowFact]) -> Bool {
+        rows.contains { !$0.title.isEmpty }
+    }
+}

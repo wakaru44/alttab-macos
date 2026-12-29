@@ -1,4 +1,4 @@
-import CoreGraphics
+import ApplicationServices
 import Foundation
 import Testing
 @testable import AltTab
@@ -72,9 +72,11 @@ struct FixtureExpectation: Decodable {
         var neverRemoved: [UInt32]?
         /// Window ID → `onCurrentSpace`, `minimized`, `appHidden` or `elsewhere`.
         var placement: [String: String]?
+        /// Window ID → the element token the store holds for it at the end.
+        var element: [String: String]?
 
         private enum CodingKeys: String, CodingKey {
-            case contains, absent, neverRemoved = "never_removed", placement
+            case contains, absent, neverRemoved = "never_removed", placement, element
         }
     }
 
@@ -127,7 +129,8 @@ struct FixtureResult {
         }
         failures += Self.check(expectation.switches, reports: session.reports)
         failures += tree.violations().map { "invariant: \($0)" }
-        failures += Self.check(expectation.store, tree: tree, removed: session.removed)
+        failures += Self.check(expectation.store, tree: tree, removed: session.removed,
+                               token: session.elements.token)
         if let head = expectation.recencyHead, tree.recency.first != head {
             failures.append("recency head: expected \(head), got \(tree.recency.first.map(String.init) ?? "none")")
         }
@@ -137,7 +140,7 @@ struct FixtureResult {
     }
 
     private static func check(_ store: FixtureExpectation.Store?, tree: WindowTree,
-                              removed: [CGWindowID]) -> [String] {
+                              removed: [CGWindowID], token: (AXUIElement) -> String?) -> [String] {
         guard let store = store else { return [] }
         var failures: [String] = []
         for id in store.contains ?? [] where tree.windows[id] == nil {
@@ -152,6 +155,10 @@ struct FixtureResult {
         for (key, expected) in (store.placement ?? [:]).sorted(by: { $0.key < $1.key }) {
             let actual = CGWindowID(key).flatMap { tree.placement(of: $0) }.map(Self.name) ?? "not listed"
             if actual != expected { failures.append("placement of \(key): expected \(expected), got \(actual)") }
+        }
+        for (key, expected) in (store.element ?? [:]).sorted(by: { $0.key < $1.key }) {
+            let actual = CGWindowID(key).flatMap { tree.windows[$0]?.membership.element }.flatMap(token) ?? "none"
+            if actual != expected { failures.append("element of \(key): expected \(expected), got \(actual)") }
         }
         return failures
     }

@@ -54,7 +54,7 @@ final class TraceEncoder {
 
     func axWindow(_ fact: AXWindowFact) -> TraceAXWindow {
         TraceAXWindow(id: fact.id, pid: fact.pid, title: title(fact.title), minimized: fact.isMinimized,
-                      element: token(fact.element))
+                      element: token(fact.element), isWindow: fact.isWindow)
     }
 
     func cgRow(_ fact: CGWindowFact) -> TraceCGRow {

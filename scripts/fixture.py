@@ -5,6 +5,8 @@
       [--raise-log LOG --raise-match REGEX]      + macOS's reaction to a raise the failed switch never made, lifted
                                                  from a later switch line of the same run, window and element;
                                                  replay serves it only if our code raises (`after`)
+      [--from-seq N] [--inputs-until N]          only from the newest checkpoint before line N; no notification or
+                                                 switch after line N (their answers stay: they come later)
   fixture.py from-event-log --log FILE --name SLUG [--match REGEX]...
                                                  switch lines of /tmp/alttab-events.log -> reconstructed fixture
       [--facts TRACE [--since SECONDS]]          + the switched apps' AX notifications, answered from a saved
@@ -178,11 +180,28 @@ def raise_reaction(lines, item):
             for index, (t, fn, args, result, after) in enumerate(steps, 1)]
 
 
+def cut(lines, from_seq=None, inputs_until=None):
+    """One moment of a long trace: starts at the newest checkpoint before `from_seq`, feeds no input after
+    `inputs_until`. Calls after it stay: they answer the inputs that came before."""
+    if from_seq is not None:
+        starts = [line["seq"] for line in lines if line["kind"] == "checkpoint" and line["seq"] < from_seq]
+        if not starts:
+            raise SystemExit(f"no checkpoint before line {from_seq}")
+        lines = [line for line in lines if line["kind"] == "header" or line["seq"] >= starts[-1]]
+    if inputs_until is not None:
+        end = next((line["seq"] for line in lines if line["kind"] == "checkpoint" and line["seq"] > inputs_until),
+                   float("inf"))
+        lines = [line for line in lines if line["kind"] == "header" or line["seq"] <= inputs_until
+                 or (line["kind"] == "call" and line["seq"] < end)]
+    return lines
+
+
 def cmd_import(args):
     global FIXTURES
     if getattr(args, "fixtures", None):
         FIXTURES = Path(args.fixtures)
     lines = read_trace(args.trace)
+    lines = cut(lines, getattr(args, "from_seq", None), getattr(args, "inputs_until", None))
     raise_log, raise_match = getattr(args, "raise_log", None), getattr(args, "raise_match", None)
     if bool(raise_log) != bool(raise_match):
         raise SystemExit("--raise-log and --raise-match go together")
@@ -551,6 +570,8 @@ def main(argv=None):
     one.add_argument("--force", action="store_true")
     one.add_argument("--fixtures", help="write under this folder instead of AltTab/AltTabTests/Fixtures (dry runs)")
     one.add_argument("--keep-docs", action="store_true", help="refresh the trace, keep expect.json and README.md")
+    one.add_argument("--from-seq", type=int, help="start at the newest checkpoint before this line (seq)")
+    one.add_argument("--inputs-until", type=int, help="feed no notification or switch after this line (seq)")
     one.add_argument("--raise-log", help="event log holding a later landed switch to the same window, same app run")
     one.add_argument("--raise-match", help="regex selecting that one switch line")
     lift = sub.add_parser("from-event-log")

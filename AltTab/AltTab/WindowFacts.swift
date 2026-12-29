@@ -59,6 +59,9 @@ struct AXWindowFact {
     let title: String
     let isMinimized: Bool
     let element: AXUIElement
+    /// Whether `element` is a window: true from window lists, focus answers and a checked notification element;
+    /// false when a notification's element is not a window and names none; nil in traces older than 08-09.
+    var isWindow: Bool? = true
     /// When it was read (`EvidenceClock`).
     var stamp: UInt64 = EvidenceClock.next()
 }
@@ -90,6 +93,12 @@ struct SpaceSnapshot: Equatable {
     let visible: Set<UInt64>
     /// Window → the Spaces holding it. Windows absent here have unknown membership.
     let membership: [CGWindowID: [UInt64]]
+    /// Taken before the system was asked (`EvidenceClock`): a scan and a liveness pass can deliver out of order.
+    var stamp: UInt64 = EvidenceClock.next()
+
+    static func == (lhs: SpaceSnapshot, rhs: SpaceSnapshot) -> Bool {
+        lhs.visible == rhs.visible && lhs.membership == rhs.membership
+    }
 
     /// true/false when the window's membership is known, nil otherwise.
     func isVisible(_ id: CGWindowID) -> Bool? {
@@ -147,7 +156,8 @@ protocol WindowFactsProviding: AnyObject {
     func spaceSnapshot() -> SpaceSnapshot?
     /// The app's AX windows; nil when AX fails.
     func axWindows(of app: AppFact) -> [AXWindowFact]?
-    /// Facts of one AX window element (from a notification); nil when its ID cannot be resolved.
+    /// Facts of the window a notification's element belongs to: the element itself, else the window it names
+    /// (`isWindow` false when it names none); nil when no window ID can be resolved.
     func fact(for element: AXUIElement, pid: pid_t) -> AXWindowFact?
     /// The app's focused window; nil when it has none or AX fails.
     func focusedWindow(of pid: pid_t) -> AXWindowFact?
@@ -206,7 +216,7 @@ final class SystemWindowFacts: WindowFactsProviding {
         guard let discovery = discovery else { return [] }
         var seen = excluding
         return discovery.windowElements(pid: app.pid).compactMap { element -> AXWindowFact? in
-            guard let fact = fact(for: element, pid: app.pid), seen.insert(fact.id).inserted else { return nil }
+            guard let fact = windowFact(element, pid: app.pid), seen.insert(fact.id).inserted else { return nil }
             return fact
         }
     }
@@ -258,19 +268,26 @@ final class SystemWindowFacts: WindowFactsProviding {
     func axWindows(of app: AppFact) -> [AXWindowFact]? {
         accessibilityService.applyMessagingTimeoutIfNeeded()
         guard let elements = accessibilityService.axWindowsIfAvailable(for: app.pid) else { return nil }
-        return elements.compactMap { fact(for: $0, pid: app.pid) }
+        return elements.compactMap { windowFact($0, pid: app.pid) }
     }
 
     func fact(for element: AXUIElement, pid: pid_t) -> AXWindowFact? {
+        guard let window = accessibilityService.windowElement(for: element) else {
+            return windowFact(element, pid: pid, isWindow: false)
+        }
+        return windowFact(window, pid: pid)
+    }
+
+    private func windowFact(_ element: AXUIElement, pid: pid_t, isWindow: Bool = true) -> AXWindowFact? {
         guard let id = accessibilityService.windowID(for: element) else { return nil }
         return AXWindowFact(id: id, pid: pid,
                             title: accessibilityService.windowTitle(for: element) ?? "",
                             isMinimized: accessibilityService.isMinimized(element),
-                            element: element)
+                            element: element, isWindow: isWindow)
     }
 
     func focusedWindow(of pid: pid_t) -> AXWindowFact? {
-        accessibilityService.focusedWindow(for: pid).flatMap { fact(for: $0, pid: pid) }
+        accessibilityService.focusedWindow(for: pid).flatMap { windowFact($0, pid: pid) }
     }
 
     /// Parses one CGWindowList row; nil when a required key is missing. Pure (tests).

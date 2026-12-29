@@ -225,6 +225,7 @@ final class SpacesProbe {
     /// Visible Spaces and per-window membership, sampled together (07-12; upstream `Spaces.query` with the window
     /// map, one query per Space). nil when the layout or the membership could not be read.
     func snapshot() -> SpaceSnapshot? {
+        let stamp = EvidenceClock.next()
         let layout = displays()
         guard !layout.isEmpty, copyWindowsInSpaces != nil else { return nil }
         var membership: [CGWindowID: [UInt64]] = [:]
@@ -232,7 +233,7 @@ final class SpacesProbe {
             for id in windows(inSpace: space) { membership[id, default: []].append(space) }
         }
         guard !membership.isEmpty else { return nil }
-        return SpaceSnapshot(visible: Set(layout.map { $0.current }), membership: membership)
+        return SpaceSnapshot(visible: Set(layout.map { $0.current }), membership: membership, stamp: stamp)
     }
 
     /// The active Space (the one with keyboard focus); nil when the SPI is missing.

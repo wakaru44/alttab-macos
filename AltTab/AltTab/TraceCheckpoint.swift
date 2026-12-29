@@ -76,7 +76,7 @@ extension TraceTree {
         })
         return WindowTree(excludedPID: excludedPID, apps: appNodes, windows: windowNodes, recency: recency,
                           terminated: Self.keyed(terminated), destroyed: Self.keyed(destroyed),
-                          spaces: spaces?.snapshot)
+                          spaces: spaces?.snapshot(stamp: 0))
     }
 
     static func name(_ state: WindowState) -> String {
@@ -116,6 +116,8 @@ struct TraceAXWindow: Codable, Equatable {
     let title: TraceTitle
     let minimized: Bool
     let element: String
+    /// `AXWindowFact.isWindow`; absent in traces older than 08-09.
+    var isWindow: Bool?
 }
 
 /// `CGWindowFact` as data.
@@ -150,9 +152,11 @@ struct TraceSpaces: Codable, Equatable {
         membership = Dictionary(uniqueKeysWithValues: snapshot.membership.map { (String($0.key), $0.value) })
     }
 
-    var snapshot: SpaceSnapshot {
+    /// - Parameter stamp: on the replay's clock; 0 for a checkpoint (any later snapshot is newer).
+    func snapshot(stamp: UInt64) -> SpaceSnapshot {
         let byWindow = membership.compactMap { key, value in CGWindowID(key).map { ($0, value) } }
-        return SpaceSnapshot(visible: Set(visible), membership: Dictionary(uniqueKeysWithValues: byWindow))
+        return SpaceSnapshot(visible: Set(visible), membership: Dictionary(uniqueKeysWithValues: byWindow),
+                             stamp: stamp)
     }
 }
 #endif

@@ -284,6 +284,40 @@ final class WindowTreeTests: XCTestCase {
         XCTAssertTrue(tree.windows[5]?.membership.element.map { CFEqual($0, listed) } ?? false)
     }
 
+    // MARK: 08-09 (Codex review 3, M1): a child element never confirms or adds a window
+
+    /// A child fact that comes first: `false` (checked, not a window) from any notification, `nil` (never checked, an
+    /// old trace) from a title change.
+    private var childFirst: [(String, (AXWindowFact) -> WindowEvent, Bool?)] {
+        [("title", WindowEvent.windowChanged, false), ("title, unchecked", WindowEvent.windowChanged, nil),
+         ("created", WindowEvent.windowCreated, false), ("focused", WindowEvent.focused, false)]
+    }
+
+    func testChildElementFirst_onACandidate_refreshesItWithoutConfirming() {
+        for (name, event, isWindow) in childFirst {
+            setUp()
+            step { $0.apply(.scanned(TreeFacts.scan([AppScan(app: TreeFacts.app(10), axWindows: [])],
+                                                    cg: [TreeFacts.cg(9, pid: 10, onScreen: false, title: "T")]))) }
+            let before = tree.windows[9]?.lastSeen ?? 0
+            step { $0.apply(event(TreeFacts.ax(9, pid: 10, title: "child", isWindow: isWindow))) }
+            XCTAssertNil(tree.windows[9]?.membership.element, "\(name): still a candidate, so discovery looks for it")
+            XCTAssertEqual(tree.windows[9]?.title, "T", name)
+            XCTAssertGreaterThan(tree.windows[9]?.lastSeen ?? 0, before, "\(name): evidence that it lives")
+        }
+    }
+
+    func testChildElementFirst_onAnUnknownWindow_addsNothing_thenTheWindowConfirms() {
+        for (name, event, isWindow) in childFirst {
+            setUp()
+            step { $0.apply(.appLaunched(TreeFacts.app(10))) }
+            step { $0.apply(event(TreeFacts.ax(9, pid: 10, element: TreeFacts.element(2), isWindow: isWindow))) }
+            XCTAssertNil(tree.windows[9], name)
+            let window = TreeFacts.element(1)
+            step { $0.apply(.windowCreated(TreeFacts.ax(9, pid: 10, element: window))) }
+            XCTAssertTrue(tree.windows[9]?.membership.element.map { CFEqual($0, window) } ?? false, name)
+        }
+    }
+
     /// A candidate (CG only, no element) takes the first element a notification brings.
     func testWindowCreated_confirmsACandidate() {
         step { $0.apply(.scanned(TreeFacts.scan([AppScan(app: TreeFacts.app(10), axWindows: [])],

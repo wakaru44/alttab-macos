@@ -14,9 +14,9 @@ enum TreeFacts {
     }
 
     static func ax(_ id: CGWindowID, pid: pid_t, title: String? = nil, minimized: Bool = false,
-                   element: AXUIElement? = nil) -> AXWindowFact {
+                   element: AXUIElement? = nil, isWindow: Bool? = true) -> AXWindowFact {
         AXWindowFact(id: id, pid: pid, title: title ?? "W\(id)", isMinimized: minimized,
-                     element: element ?? Self.element(Int32(id)))
+                     element: element ?? Self.element(Int32(id)), isWindow: isWindow)
     }
 
     static func cg(_ id: CGWindowID, pid: pid_t, onScreen: Bool = true, layer: Int = 0,

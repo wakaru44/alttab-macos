@@ -7,9 +7,6 @@ import ApplicationServices
 /// all apps. A pure value changed only by `apply(_:)`; `WindowStore` owns one behind a lock.
 struct WindowTree {
 
-    /// CG-only windows smaller than this (either side) are not taken for real windows (07-CONTEXT §4).
-    static let minimumCandidateSide: CGFloat = 100
-
     private(set) var apps: [pid_t: AppNode] = [:]
     private(set) var windows: [CGWindowID: WindowNode] = [:]
     /// Window IDs, most recently focused first, across all apps.
@@ -22,6 +19,10 @@ struct WindowTree {
     private(set) var destroyed: [CGWindowID: UInt64] = [:]
     /// The newest Space snapshot: placement for every known window (07-12).
     private(set) var spaces: SpaceSnapshot?
+    /// The newest successful CG sample (08-09): older evidence for an ID it lacks is stale, whether or not the store
+    /// knew the window, so a scan overtaken by a liveness pass cannot bring a closed window back. It only refuses
+    /// admission; it removes nothing. Not in trace checkpoints: a replay starts without one.
+    private var newestSample: (stamp: UInt64, ids: Set<CGWindowID>)?
 
     /// - Parameter excludedPID: the PID whose windows are never tracked (AltTab itself in the app).
     init(excludedPID: pid_t = ProcessInfo.processInfo.processIdentifier) {
@@ -47,10 +48,13 @@ struct WindowTree {
         case .appHidden(let pid, let hidden):
             apps[pid]?.isHidden = hidden
         case .focused(let fact):
-            upsert(fact)
+            upsert(fact, isWindow: fact.isWindow != false)
             moveToFront(fact.id)
-        case .windowCreated(let fact), .windowChanged(let fact):
-            upsert(fact, replacesElement: false)
+        case .windowCreated(let fact):
+            upsert(fact, isWindow: fact.isWindow != false, replacesElement: false)
+        case .windowChanged(let fact):
+            // Titles change on child elements too: only a checked window element counts as the window's (08-09).
+            upsert(fact, isWindow: fact.isWindow == true, replacesElement: false)
         case .elementDestroyed(let element):
             return destroy(matching: element, at: stamp)
         case .scanned(let scan):
@@ -88,8 +92,22 @@ struct WindowTree {
     }
 
     private func isStale(_ fact: AXWindowFact) -> Bool {
-        (terminated[fact.pid].map { fact.stamp < $0 } ?? false)
-            || (destroyed[fact.id].map { fact.stamp < $0 } ?? false)
+        (terminated[fact.pid].map { fact.stamp < $0 } ?? false) || isGone(fact.id, since: fact.stamp)
+    }
+
+    /// Newer evidence than `stamp` says the window does not exist: its element was destroyed, or a CG sample lacks it.
+    private func isGone(_ id: CGWindowID, since stamp: UInt64) -> Bool {
+        (destroyed[id].map { stamp < $0 } ?? false)
+            || (newestSample.map { stamp < $0.stamp && !$0.ids.contains(id) } ?? false)
+    }
+
+    private mutating func remember(sample ids: Set<CGWindowID>, at stamp: UInt64) {
+        if newestSample.map({ $0.stamp < stamp }) ?? true { newestSample = (stamp, ids) }
+    }
+
+    /// Snapshots come from two lanes (scan and liveness): only one at least as new as the last is accepted (08-09).
+    private mutating func accept(_ snapshot: SpaceSnapshot) {
+        if spaces.map({ $0.stamp <= snapshot.stamp }) ?? true { spaces = snapshot }
     }
 
     // MARK: Reads
@@ -123,16 +141,6 @@ struct WindowTree {
         return infos.filter { $0.placement != .minimized } + infos.filter { $0.placement == .minimized }
     }
 
-    /// Broken invariants (I1-I2 of 07-CONTEXT §10); empty when the tree is consistent.
-    func violations() -> [String] {
-        var found: [String] = []
-        if recency.count != Set(recency).count { found.append("I1: duplicate id in recency") }
-        if Set(recency) != Set(windows.keys) { found.append("I1: recency and windows differ") }
-        for (id, node) in windows where apps[node.pid] == nil { found.append("I1: window \(id) has no app") }
-        if apps[excludedPID] != nil { found.append("I2: excluded pid tracked") }
-        return found
-    }
-
     // MARK: Mutations (private: only events change the tree)
 
     private mutating func addApp(_ fact: AppFact) {
@@ -158,7 +166,10 @@ struct WindowTree {
     /// different element; it only counts as evidence that the window lives (stale-element, 2026-12-29: every
     /// `appOnly` switch used an element seen only in title changes). Focus answers and scans (AX window lists,
     /// discovery) name window elements and do replace it.
-    private mutating func upsert(_ fact: AXWindowFact, replacesElement: Bool = true) {
+    ///
+    /// `isWindow: false` (08-09): the element is not known to be a window. It also never confirms a candidate and
+    /// never adds a window; an unknown window waits for its own notification or the next scan.
+    private mutating func upsert(_ fact: AXWindowFact, isWindow: Bool = true, replacesElement: Bool = true) {
         guard apps[fact.pid] != nil, !isStale(fact) else { return }
         rekeyIfRecreated(fact)
         // A visible-or-not answer from the newest Space snapshot beats the "AX listed it, so it is here" guess.
@@ -166,7 +177,9 @@ struct WindowTree {
         let state: WindowState = fact.isMinimized ? .minimized : unminimized ?? .onCurrentSpace
         if var node = windows[fact.id] {
             guard node.pid == fact.pid else { return }
-            if !replacesElement, let kept = node.membership.element, !CFEqual(kept, fact.element) {
+            let kept = node.membership.element
+            let isKept = kept.map { CFEqual($0, fact.element) } ?? false
+            if !isKept, !isWindow || (!replacesElement && kept != nil) {
                 // Title and an unminimized answer describe the child, not the window: keep the window's own.
                 node.lastSeen = max(node.lastSeen, fact.stamp)
                 if fact.isMinimized { node.state = .minimized }
@@ -181,6 +194,7 @@ struct WindowTree {
             windows[fact.id] = node
             return
         }
+        guard isWindow else { return }
         windows[fact.id] = WindowNode(id: fact.id, pid: fact.pid, title: fact.title,
                                       membership: .confirmed(fact.element), state: state, bounds: .zero,
                                       lastSeen: fact.stamp)
@@ -228,6 +242,7 @@ struct WindowTree {
     /// whose newest positive evidence is older than the sample (07-12); presence refreshes that evidence.
     private mutating func keepOnly(alive ids: Set<CGWindowID>, sampledAt sampled: UInt64) {
         guard !ids.isEmpty else { return }
+        remember(sample: ids, at: sampled)
         for (id, node) in windows {
             if ids.contains(id) {
                 windows[id]?.lastSeen = max(node.lastSeen, sampled)
@@ -240,9 +255,10 @@ struct WindowTree {
     /// Placement from Space membership for every known window (07-12, upstream `Windows.isShowing`). Minimized keeps
     /// precedence; windows with unknown membership keep their last placement (CG's on-screen bit is their fallback).
     private mutating func applySpaces(_ snapshot: SpaceSnapshot) {
-        spaces = snapshot
+        accept(snapshot)
+        guard let newest = spaces else { return }
         for (id, node) in windows where node.state != .minimized {
-            guard let visible = snapshot.isVisible(id) else { continue }
+            guard let visible = newest.isVisible(id) else { continue }
             windows[id]?.state = visible ? .onCurrentSpace : .elsewhere
         }
     }
@@ -269,7 +285,7 @@ struct WindowTree {
                                 uniquingKeysWith: { first, _ in first })
         var added: [CGWindowID] = []
 
-        if let snapshot = scan.spaces { spaces = snapshot }
+        if let snapshot = scan.spaces { accept(snapshot) }
         for appScan in scan.apps where appScan.app.pid != excludedPID && !isStale(appScan.app) {
             addApp(appScan.app)
             added += reconcile(appScan, cgByID: cgByID, cgWindows: scan.cgWindows,
@@ -292,6 +308,7 @@ struct WindowTree {
                 removeWindow(id: id)
             }
         }
+        remember(sample: scan.cgIDs, at: scan.cgStamp)
         if scan.isFull {
             let running = Set(scan.apps.map { $0.app.pid })
             let withWindows = Set(windows.values.map { $0.pid })
@@ -328,7 +345,7 @@ struct WindowTree {
 
         for row in cgWindows where row.pid == pid && windows[row.id] == nil && !axIDs.contains(row.id) {
             guard Self.candidateRejection(row, axAnswered: axAnswered, namesAvailable: namesAvailable) == nil,
-                  !(destroyed[row.id].map { stamp < $0 } ?? false) else { continue }
+                  !isGone(row.id, since: stamp) else { continue }
             windows[row.id] = WindowNode(id: row.id, pid: pid, title: row.title, membership: .candidate,
                                          state: row.isOnScreen ? .onCurrentSpace : .elsewhere, bounds: row.bounds,
                                          lastSeen: stamp)
@@ -349,26 +366,19 @@ struct WindowTree {
         }
         return added
     }
-
-    /// Why a CG row AltTab has never seen in AX is not taken for a real window, or nil when it is admitted
-    /// (07-CONTEXT §4). `namesAvailable`: the scan carries window names (Screen Recording granted), so an untitled
-    /// row is an app's helper surface (e.g. the 500×500 off-screen windows many apps keep), not a user window.
-    static func candidateRejection(_ row: CGWindowFact, axAnswered: Bool, namesAvailable: Bool) -> String? {
-        if row.layer != 0 { return "layer \(row.layer)" }
-        if row.bounds.width < minimumCandidateSide || row.bounds.height < minimumCandidateSide { return "small" }
-        if row.alpha <= 0 { return "transparent" }
-        if axAnswered && row.isOnScreen { return "on screen but not an AX window" }
-        if namesAvailable && row.title.isEmpty { return "untitled while names are available" }
-        return nil
-    }
-
-    /// Whether CG returned window names at all (it strips them without Screen Recording).
-    static func namesAvailable(in rows: [CGWindowFact]) -> Bool {
-        rows.contains { !$0.title.isEmpty }
-    }
 }
 
 extension WindowTree {
+    /// Broken invariants (I1-I2 of 07-CONTEXT §10); empty when the tree is consistent.
+    func violations() -> [String] {
+        var found: [String] = []
+        if recency.count != Set(recency).count { found.append("I1: duplicate id in recency") }
+        if Set(recency) != Set(windows.keys) { found.append("I1: recency and windows differ") }
+        for (id, node) in windows where apps[node.pid] == nil { found.append("I1: window \(id) has no app") }
+        if apps[excludedPID] != nil { found.append("I2: excluded pid tracked") }
+        return found
+    }
+
     /// A tree restored from a trace checkpoint (08-01 replay). No event is replayed: the parts are taken as they are.
     init(excludedPID: pid_t, apps: [pid_t: AppNode], windows: [CGWindowID: WindowNode], recency: [CGWindowID],
          terminated: [pid_t: UInt64], destroyed: [CGWindowID: UInt64], spaces: SpaceSnapshot?) {

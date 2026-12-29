@@ -312,6 +312,56 @@ final class WindowTrackerTests: XCTestCase {
         XCTAssertTrue(order.isEmpty)
     }
 
+    // MARK: 08-09 a scan overtaken by a liveness pass (Codex review 3, M2 and M3)
+
+    private let elsewhere = TreeFacts.cg(8, pid: 4001, onScreen: false, title: "on Space 2")
+
+    /// The user opens the switcher while a scan waits on AX: the liveness lane answers first, with newer evidence.
+    private func scanOvertaken(by liveness: @escaping () -> Void) {
+        facts.duringSweep = { [unowned self] in
+            liveness()
+            self.tracker.refreshLiveness()
+        }
+        tracker.rescan(pid: 4001)
+    }
+
+    func testLateScan_doesNotBringBackACandidateLivenessRemoved() {
+        facts.cg?.append(elsewhere)
+        tracker.startTracking()
+        XCTAssertTrue(order.contains(8), "a candidate: no AX element")
+        scanOvertaken { [unowned self] in self.facts.live = [1, 2, 3] }
+        XCTAssertEqual(Set(order), [1, 2, 3], "the scan's older CG row is not evidence that 8 still exists")
+    }
+
+    func testLateScan_doesNotAdmitAWindowThatClosedBeforeTheStoreKnewIt() {
+        tracker.startTracking()
+        facts.cg?.append(elsewhere)
+        scanOvertaken { [unowned self] in self.facts.live = [1, 2, 3] }
+        XCTAssertEqual(Set(order), [1, 2, 3])
+    }
+
+    func testNewerScan_admitsAWindowAnOlderLivenessPassDidNotSee() {
+        tracker.startTracking()
+        facts.live = [1, 2, 3]
+        tracker.refreshLiveness()
+        facts.cg?.append(elsewhere)
+        tracker.rescan(pid: 4001)
+        XCTAssertTrue(order.contains(8), "newer positive evidence wins")
+    }
+
+    func testLateScan_doesNotMovePlacementBackToTheSpaceJustLeft() {
+        facts.cg?.append(elsewhere)
+        facts.spaces = SpaceSnapshot(visible: [1], membership: [1: [1], 2: [1], 3: [1], 8: [2]])
+        tracker.startTracking()
+        XCTAssertEqual(store.snapshot.placement(of: 1), .onCurrentSpace)
+        scanOvertaken { [unowned self] in
+            self.facts.live = [1, 2, 3, 8]
+            self.facts.spaces = SpaceSnapshot(visible: [2], membership: [1: [1], 2: [1], 3: [1], 8: [2]])
+        }
+        XCTAssertEqual(store.snapshot.placement(of: 1), .elsewhere)
+        XCTAssertEqual(store.snapshot.placement(of: 8), .onCurrentSpace)
+    }
+
     func testFailedCGScan_neverWipesTheStore() {
         tracker.startTracking()
         facts.cg = nil

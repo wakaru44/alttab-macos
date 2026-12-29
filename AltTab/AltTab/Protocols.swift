@@ -21,6 +21,9 @@ protocol AccessibilityProviding: AnyObject {
     func focusedWindow(for pid: pid_t) -> AXUIElement?
     /// The CGWindowID of an AX window (private SPI); nil if it cannot be resolved.
     func windowID(for element: AXUIElement) -> CGWindowID?
+    /// The element itself when its role is a window, else the window it says it is in; nil when neither answers.
+    /// Needed because a child element (a web area, say) also resolves to its window's ID.
+    func windowElement(for element: AXUIElement) -> AXUIElement?
     /// The window's AX title; nil when missing or empty.
     func windowTitle(for element: AXUIElement) -> String?
     /// Whether the window is minimized; false if unknown.

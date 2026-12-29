@@ -73,6 +73,21 @@ final class AccessibilityService: AccessibilityProviding {
         return result == .success && wid != 0 ? wid : nil
     }
 
+    func windowElement(for element: AXUIElement) -> AXUIElement? {
+        if isWindow(element) { return element }
+        var windowRef: CFTypeRef?
+        guard AXUIElementCopyAttributeValue(element, kAXWindowAttribute as CFString, &windowRef) == .success,
+              let ref = windowRef, CFGetTypeID(ref) == AXUIElementGetTypeID() else { return nil }
+        let window = ref as! AXUIElement // swiftlint:disable:this force_cast
+        return isWindow(window) ? window : nil
+    }
+
+    private func isWindow(_ element: AXUIElement) -> Bool {
+        var roleRef: CFTypeRef?
+        return AXUIElementCopyAttributeValue(element, kAXRoleAttribute as CFString, &roleRef) == .success
+            && roleRef as? String == kAXWindowRole
+    }
+
     /// The AX title, nil when missing or empty.
     func windowTitle(for element: AXUIElement) -> String? {
         var titleRef: CFTypeRef?

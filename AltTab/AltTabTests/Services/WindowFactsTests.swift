@@ -60,6 +60,26 @@ final class WindowFactsTests: XCTestCase {
         XCTAssertNil(facts.axWindows(of: app), "AX failure is not 'no windows'")
     }
 
+    func testNotificationFact_namesTheWindow_notTheChildElement() {
+        let accessibility = MockAccessibilityService()
+        let window = TreeFacts.element(1), webArea = TreeFacts.element(2), orphan = TreeFacts.element(3)
+        for element in [window, webArea, orphan] { accessibility.stubWindowID(11, for: element) }
+        accessibility.stubWindowTitle("Page - Browser", for: window)
+        accessibility.stubWindowTitle("Page", for: webArea)
+        accessibility.children = [(webArea, window), (orphan, nil)]
+        let facts = SystemWindowFacts(accessibilityService: accessibility)
+
+        let own = facts.fact(for: window, pid: 42)
+        XCTAssertEqual(own?.isWindow, true)
+        let child = facts.fact(for: webArea, pid: 42)
+        XCTAssertEqual(child?.isWindow, true)
+        XCTAssertTrue(child.map { CFEqual($0.element, window) } ?? false, "the window, not its web area")
+        XCTAssertEqual(child?.title, "Page - Browser")
+        let unknown = facts.fact(for: orphan, pid: 42)
+        XCTAssertEqual(unknown?.id, 11, "still evidence that window 11 lives")
+        XCTAssertEqual(unknown?.isWindow, false)
+    }
+
     func testScanExtension_partialAndFull() {
         let provider = StubFacts()
         provider.apps = [AppFact(pid: 1, name: "A", isHidden: false), AppFact(pid: 2, name: "B", isHidden: false)]
@@ -175,8 +195,11 @@ final class StubFacts: WindowFactsProviding {
         discoveryCalls.append(app.pid)
         return (discoverable[app.pid] ?? []).filter { !excluding.contains($0.id) }
     }
+    /// Runs inside the AX sweep of a scan: after its CG and Space samples, before its result is delivered.
+    var duringSweep: (() -> Void)?
     func axWindows(of app: AppFact) -> [AXWindowFact]? {
-        failing.contains(app.pid) ? nil : ax[app.pid] ?? []
+        if let event = duringSweep { duringSweep = nil; event() }
+        return failing.contains(app.pid) ? nil : ax[app.pid] ?? []
     }
     func fact(for element: AXUIElement, pid: pid_t) -> AXWindowFact? {
         elementFacts.first { CFEqual($0.0, element) }?.1

@@ -48,6 +48,12 @@ final class MockAccessibilityService: AccessibilityProviding {
         windowIDMap.first(where: { CFEqual($0.0, element) })?.1
     }
 
+    /// Child elements and the window each names (nil = names none). Any other element is a window.
+    var children: [(AXUIElement, AXUIElement?)] = []
+    func windowElement(for element: AXUIElement) -> AXUIElement? {
+        children.first { CFEqual($0.0, element) }.map { $0.1 } ?? element
+    }
+
     func windowTitle(for element: AXUIElement) -> String? {
         windowTitleMap.first(where: { CFEqual($0.0, element) })?.1
     }

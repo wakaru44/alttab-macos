@@ -108,6 +108,17 @@ class ImportTests(unittest.TestCase):
         with self.assertRaises(SystemExit):
             fixture.read_trace(path)
 
+    def test_cut_keeps_one_moment_and_the_answers_to_its_inputs(self):
+        def notif(seq):
+            return {"v": 1, "kind": "notif", "seq": seq, "t_ns": seq, "name": "didWake"}
+
+        lines = [{"v": 1, "kind": "header", "source": "recorded"}, checkpoint(1, 1), notif(2), checkpoint(3, 3),
+                 notif(4), notif(5), call(6, 6), checkpoint(7, 7), call(8, 8)]
+        kept = fixture.cut(lines, from_seq=4, inputs_until=4)
+        self.assertEqual([line.get("seq") for line in kept], [None, 3, 4, 6])
+        with self.assertRaises(SystemExit):
+            fixture.cut(lines, from_seq=1)
+
 
 class EventLogTests(unittest.TestCase):
     LINE = ("2026-12-27T15:31:21Z switch 6476 Google Chrome pid 3485 placement=onCurrentSpace confirmed: "
