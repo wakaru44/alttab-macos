@@ -12,5 +12,8 @@ Recorded answers stand in for macOS. Fixture tool: `scripts/fixture.py`. Decisio
 - **An open switcher is not in a checkpoint.** If the trace starts between opening the switcher and the request, replay reads
   the window list at the request, so it can hold newer elements than the app used. The recorder has no input for closing the
   switcher without a switch (Esc), so it cannot tell an open session from an abandoned one.
+- **Reactions can cross attempts in one corner.** Synthetic answers (a raise that lands) are matched by window, element and
+  virtual time. If a notification falls between a second request to the same window and its recorded `isRunning` answer,
+  the second attempt can reuse the first attempt's landing. No committed fixture has that shape (Codex review 3, minor 1).
 - `fixture.py import` warns about the last two and writes them into the fixture's README. A saved trace replayed directly
   (`ALTTAB_REPLAY_TRACE`) gives no warning.
