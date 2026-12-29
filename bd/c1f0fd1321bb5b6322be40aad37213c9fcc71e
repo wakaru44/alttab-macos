@@ -1,0 +1,64 @@
+AltTab/AltTabTests/Canaries/README.md
+  s_2ec4f37ce377b1::t_1454abcc6aed97 26
+  s_e2891c75cfcb94::t_61e1a484e5a02e 3,35-36
+AltTab/AltTabTests/Replay/Fixture.swift
+  s_2ec4f37ce377b1::t_e25d3250222592 58-59,61,90-91,93,96-97,106,111,136,188-193
+.planning/phases/08-macos-behaviour-harness/08-11-PLAN.md
+  s_e2891c75cfcb94::t_61e1a484e5a02e 1-23
+AltTab/AltTabTests/Canaries/CanaryContractTests.swift
+  s_2ec4f37ce377b1::t_e25d3250222592 10-13,17,23-27,30,32-34,70
+AltTab/AltTabTests/Fixtures/08-07-stale-child-element/expect.json
+  s_e2891c75cfcb94::t_f0f6ea2dd7573f 2
+AltTab/AltTabTests/Canaries/Canary.swift
+  s_2ec4f37ce377b1::t_e25d3250222592 9,69-73,75
+.planning/phases/08-macos-behaviour-harness/08-11-SUMMARY.md
+  s_e2891c75cfcb94::t_61e1a484e5a02e 1-30
+AltTab/AltTabTests/Replay/ReplayAnswers.swift
+  s_2ec4f37ce377b1::t_e25d3250222592 36-37,82-84
+AltTab/AltTabTests/Canaries/CanaryTests.swift
+  s_2ec4f37ce377b1::t_e25d3250222592 28-29,47,210-272,274-277
+AltTab/AltTabTests/Replay/ReplaySession.swift
+  s_2ec4f37ce377b1::t_e25d3250222592 5-10,34-35,37-46,79-80,88-90,95-96,141-155,157-159,162-163,165,167-179,215-216
+AltTab/AltTabTests/CanaryExpectations/macos-26.json
+  s_2ec4f37ce377b1::t_e25d3250222592 52,54-55,66-70
+AltTab/AltTabTests/Services/AccessibilityServiceTests.swift
+  s_2ec4f37ce377b1::t_e25d3250222592 43
+AltTab/AltTabTests/Services/WindowSwitcherTests.swift
+  s_2ec4f37ce377b1::t_e25d3250222592 721-723
+AltTab/AltTabTests/Fixtures/08-11-handoff-own-element/README.md
+  s_e2891c75cfcb94::t_991f35d6a9dfc2 1-20
+AltTab/AltTabTests/Fixtures/08-11-handoff-own-element/expect.json
+  s_e2891c75cfcb94::t_5f8a15db403ec5 1-14,16-17
+AltTab/AltTabTests/Fixtures/08-11-handoff-own-element/trace.jsonl
+  s_e2891c75cfcb94::t_093e002a3e3de5 1-33
+Makefile
+  s_2ec4f37ce377b1::t_5cac725d98243f 148
+scripts/fixture.py
+  s_e2891c75cfcb94::t_d065fde2f67791 15-16,517-540,550-554,618
+scripts/tests/test_fixture.py
+  s_e2891c75cfcb94::t_b442443d2f688a 209-219
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "bdc1f0fd1321bb5b6322be40aad37213c9fcc71e",
+  "prompts": {},
+  "sessions": {
+    "s_2ec4f37ce377b1": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "70c9d2c0-a1e1-4f91-865c-68545d439167",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Wakaru Himura <wakaru44@gmail.com>"
+    },
+    "s_e2891c75cfcb94": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "8a718ec6-e832-4bcf-82aa-9029c2e29283",
+        "model": "claude-opus-5-6"
+      },
+      "human_author": "Wakaru Himura <wakaru44@gmail.com>"
+    }
+  }
+}
