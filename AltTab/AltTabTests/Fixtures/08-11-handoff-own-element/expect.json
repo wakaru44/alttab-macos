@@ -1,0 +1,18 @@
+{
+  "requests": "session",
+  "switch": [
+    {
+      "window": 51420,
+      "outcome": "switched",
+      "writes": [
+        "frontProcess",
+        "makeKey",
+        "raise",
+        "restoreFront"
+      ],
+      "element": "e1573",
+      "placement": "elsewhere"
+    }
+  ],
+  "recency_head": 51420
+}

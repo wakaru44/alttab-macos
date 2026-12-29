@@ -12,6 +12,8 @@
                                                  app) -> reconstructed fixture
       [--facts TRACE [--since SECONDS]]          + the switched apps' AX notifications, answered from a saved
                                                  trace of the same run (same element tokens)
+      [--own-element-match REGEX]                + the answers of a later landed switch to the same window, for its
+                                                 element only: the landing is served only if our code raises it
   fixture.py check [DIR...]                      scrub every committed fixture (allow-list); non-zero on a finding
 
 Import validates the schema version, re-scrubs every string against an allow-list (a raw title or app name fails
@@ -512,6 +514,30 @@ def reconstructed_trace(switches, note, inputs=(), elements=None):
     return lines
 
 
+def own_element_answers(failed, won):
+    """`failed` used another element than `won`, a landed switch of the same window. What macOS answers for the
+    element `won` used, at the time of `failed`; the landing exists only after a raise of that element."""
+    raised = next((c for c in won.calls if c[1] == "raise"), None)
+    missed = next((c for c in failed.calls if c[1] == "raise"), None)
+    if won.outcome != "switched" or won.window != failed.window or not won.element or won.element == failed.element \
+            or not raised or not missed:
+        raise SystemExit("--own-element-match needs a landed switch of the same window that raised another element")
+    landed = [c for c in won.calls if c[1] == "observe"][-1]
+    element = {"element": won.element}
+    calls = [(failed.t, fn, args, result, None) for _, fn, args, result, _ in won.calls
+             if fn in ("windowID", "elementPID", "isMinimized")]
+    calls += [(missed[0], "raise", element, raised[3], None),
+              (missed[0] + landed[0] - raised[0], "observe", landed[2], landed[3], f"raise:{won.element}")]
+    lines = []
+    for t, fn, args, result, after in calls:
+        line = {"v": 1, "kind": "call", "seq": 0, "t_ns": t, "seam": "control", "fn": fn, "args": args,
+                "result": result}
+        if after:
+            line["after"] = after
+        lines.append((t, 1, line))
+    return lines
+
+
 def cmd_from_event_log(args):
     text = Path(args.log).read_text(errors="replace")
     since = args.since if args.facts else 0.0
@@ -521,6 +547,11 @@ def cmd_from_event_log(args):
     if args.facts:
         answers, elements = recorded_facts(args.facts)
         inputs = lift_inputs(text, switches, since, answers)
+    if getattr(args, "own_element_match", None):
+        won = lift_event_log(text, [args.own_element_match])
+        if len(won) != 1:
+            raise SystemExit(f"--own-element-match selects {len(won)} switch lines, need one")
+        inputs = list(inputs) + own_element_answers(switches[0], won[0])
     lines = reconstructed_trace(switches, note, inputs, elements)
     findings = scrub(lines)
     if findings:
@@ -584,6 +615,7 @@ def main(argv=None):
     lift.add_argument("--keep-docs", action="store_true", help="refresh trace.jsonl, keep expect.json and README.md")
     lift.add_argument("--facts", help="saved trace of the same app run: lift the AX notifications of the switched "
                                       "apps with its recorded fact answers, and its checkpoint elements")
+    lift.add_argument("--own-element-match", help="regex selecting one later landed switch of the same window")
     lift.add_argument("--since", type=float, default=20.0,
                       help="with --facts: seconds of AX notifications before the first switch (default 20)")
     check = sub.add_parser("check")

@@ -2,6 +2,12 @@ import Cocoa
 import ApplicationServices
 @testable import AltTab
 
+private final class NoThumbnails: ThumbnailCapturing {
+    func captureThumbnails(for windows: [WindowInfo], completion: @escaping ([WindowInfo]) -> Void) {}
+    func cancelCapture() {}
+    func forget(windowIDs: Set<CGWindowID>) {}
+}
+
 /// Plays one trace through the real `WindowStore`, `WindowTracker` and `WindowSwitcher` (08-01, 08-02): the store
 /// starts from the trace's first checkpoint, the facts and control seams answer from the recorded calls, inputs
 /// (notifications, switch requests) arrive at their recorded virtual times, and every lane runs on one virtual
@@ -25,9 +31,19 @@ final class ReplaySession {
         let window: CGWindowID
         let outcome: String
         let writes: [String]
-        /// The element token the store held for the window when the request arrived (nil: none). In the app the
-        /// switcher gets the store's element; replay sends the recorded one, so this is what our code would offer.
+        /// Session requests: the element token and placement the switcher received. Recorded requests: what the store
+        /// held when the request arrived. nil: no element.
         var offered: String?
+        var placement: String?
+    }
+
+    /// How a recorded switch request reaches the switcher (08-11).
+    enum Requests: String, Decodable {
+        /// Through the production session: `SwitcherViewModel` opens on the replayed store and confirms the window, so
+        /// the switcher gets the element and placement our code hands over.
+        case session
+        /// The recorded element and placement, straight to the switcher: isolates what macOS did with them.
+        case recorded
     }
 
     private enum Input {
@@ -60,6 +76,8 @@ final class ReplaySession {
     private(set) var switcher: WindowSwitcher!
     /// Windows the store removed, in order (evidence for `never_removed`).
     private(set) var removed: [CGWindowID] = []
+    /// Windows a session request asked for that the switcher did not list.
+    private(set) var notListed: [CGWindowID] = []
     /// Switch reports, in order.
     private(set) var reports: [Report] = []
     /// The tracker's and switcher's event log, as the event log would have it.
@@ -67,13 +85,15 @@ final class ReplaySession {
 
     private let checkpoint: TraceCheckpoint
     private let inputs: [Input]
-    /// Store element tokens offered at each request, oldest first per window, claimed by its report.
-    private var offered: [CGWindowID: [String?]] = [:]
+    private let requests: Requests
+    /// What each request offered, oldest first per window, claimed by its report.
+    private var offered: [CGWindowID: [(element: String?, placement: String?)]] = [:]
     private var nextInput = 0
     private let workspaceCenter = NotificationCenter()
     private let appCenter = NotificationCenter()
 
-    init(lines: [TraceLine]) throws {
+    init(lines: [TraceLine], requests: Requests = .recorded) throws {
+        self.requests = requests
         header = lines.lazy.compactMap { line -> TraceHeader? in
             if case .header(let header) = line { return header }
             return nil
@@ -118,19 +138,45 @@ final class ReplaySession {
                                   onAppFallback: { [unowned self] pid in self.tracker.rescan(pid: pid) })
         scheduler.onSleep = { [unowned self] now in self.injectInputs(upTo: now) }
         switcher.onSwitch = { [unowned self] event in
-            guard case .reported(let window, let report) = event else { return }
-            self.reports.append(Report(window: window.windowID, outcome: TraceEncoder.name(report.outcome),
-                                       writes: self.control.claimWrites(pid: window.ownerPID),
-                                       offered: self.claimOffered(window.windowID)))
+            switch event {
+            case .requested(let window):
+                self.offered[window.windowID, default: []].append(self.offer(window))
+            case .reported(let window, let report):
+                let offer = self.claimOffered(window.windowID)
+                self.reports.append(Report(window: window.windowID, outcome: TraceEncoder.name(report.outcome),
+                                           writes: self.control.claimWrites(pid: window.ownerPID),
+                                           offered: offer?.element, placement: offer?.placement))
+            }
         }
     }
 
-    /// The element the store offered at the oldest unreported request for this window.
-    private func claimOffered(_ window: CGWindowID) -> String? {
+    private func offer(_ window: WindowInfo) -> (element: String?, placement: String?) {
+        guard requests == .recorded else {
+            return (window.axElement.flatMap(elements.token), TraceEncoder.name(window.placement))
+        }
+        let tree = store.snapshot
+        return (tree.windows[window.windowID]?.membership.element.flatMap(elements.token),
+                tree.placement(of: window.windowID).map(TraceEncoder.name))
+    }
+
+    /// The offer of the oldest unreported request for this window.
+    private func claimOffered(_ window: CGWindowID) -> (element: String?, placement: String?)? {
         guard var queue = offered[window], !queue.isEmpty else { return nil }
-        let token = queue.removeFirst()
+        let offer = queue.removeFirst()
         offered[window] = queue
-        return token
+        return offer
+    }
+
+    /// What the app does on Option+Tab to this window: open the session on the store, confirm the window.
+    private func requestThroughSession(_ id: CGWindowID) {
+        let session = SwitcherViewModel(store: store, thumbnailCapture: NoThumbnails(), switcher: switcher,
+                                        main: scheduler.executor(.main))
+        session.activate()
+        guard let index = session.windows.firstIndex(where: { $0.windowID == id }) else {
+            notListed.append(id)
+            return
+        }
+        session.confirmSelection(at: index)
     }
 
     /// The next input or scheduled work strictly after virtual now: answers before it belong to the current work.
@@ -166,12 +212,12 @@ final class ReplaySession {
 
     private func inject(_ input: Input) {
         switch input {
+        case .switchRequest(let step) where requests == .session:
+            requestThroughSession(step.window)
         case .switchRequest(let step):
             var window = WindowInfo(windowID: step.window, ownerPID: step.pid, ownerName: "", windowTitle: "",
                                     bounds: .zero, placement: TraceEncoder.placement(step.placement))
             window.axElement = step.element.map(elements.element)
-            let held = store.snapshot.windows[step.window]?.membership.element
-            offered[step.window, default: []].append(held.flatMap(elements.token))
             let store = self.store
             switcher.switchTo(window, onFronted: {}) { report in store.recordSwitch(report, for: window) }
         case .notification(let notification):

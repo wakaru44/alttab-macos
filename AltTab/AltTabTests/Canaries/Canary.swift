@@ -6,7 +6,7 @@ struct CanaryExpectations: Decodable {
     struct Assumption: Decodable {
         let title: String
         let depends: String
-        /// Asserted values. Keys starting with `max_` are upper bounds; every other key must be equal.
+        /// Asserted values. Keys starting with `max_` or `min_` are bounds; every other key must be equal.
         let expect: [String: JSONValue]
     }
 
@@ -66,12 +66,13 @@ enum CanaryVerdict {
     /// `key: expected X, observed Y` for each value that differs; empty when the assumption holds.
     static func mismatches(expect: [String: JSONValue], observed: [String: JSONValue]) -> [String] {
         expect.keys.sorted().compactMap { key in
-            let actual = observed[key.hasPrefix("max_") ? String(key.dropFirst(4)) : key]
-            if key.hasPrefix("max_") {
-                guard let bound = number(expect[key]), let value = number(actual) else {
-                    return "\(key.dropFirst(4)): expected <= \(text(expect[key])), observed \(text(actual))"
+            let isMax = key.hasPrefix("max_"), isBound = isMax || key.hasPrefix("min_")
+            let actual = observed[isBound ? String(key.dropFirst(4)) : key]
+            if isBound {
+                if let bound = number(expect[key]), let value = number(actual), isMax ? value <= bound : value >= bound {
+                    return nil
                 }
-                return value <= bound ? nil : "\(key.dropFirst(4)): expected <= \(text(expect[key])), observed \(text(actual))"
+                return "\(key.dropFirst(4)): expected \(isMax ? "<=" : ">=") \(text(expect[key])), observed \(text(actual))"
             }
             return actual == expect[key] ? nil : "\(key): expected \(text(expect[key])), observed \(text(actual))"
         }

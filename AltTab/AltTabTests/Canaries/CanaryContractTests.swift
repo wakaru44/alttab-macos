@@ -7,27 +7,31 @@ import Testing
 @Suite("Canary contract")
 struct CanaryContractTests {
 
-    @Test("The running macOS has an expectation file covering A1-A12")
-    func expectationsForTheRunningMacOS() throws {
-        let major = ProcessInfo.processInfo.operatingSystemVersion.majorVersion
+    // Named majors, never the running one: this suite must pass on any macOS (08-11). Whether the running macOS has
+    // its own file is reported by `make canary`.
+    @Test("A shipped expectation file is found by its major and covers A1-A13", arguments: [26])
+    func shippedExpectations(major: Int) throws {
         let (expectations, note) = try CanaryExpectations.load(major: major)
         #expect(note == nil, "no macos-\(major).json: \(note ?? "")")
         #expect(expectations.macos == major)
-        #expect(Set(expectations.assumptions.keys) == Set((1...12).map { "A\($0)" }))
+        #expect(Set(expectations.assumptions.keys) == Set((1...13).map { "A\($0)" }))
         for (id, assumption) in expectations.assumptions {
             #expect(!assumption.expect.isEmpty && !assumption.depends.isEmpty, "\(id)")
         }
     }
 
-    @Test("An unknown major uses the newest file and says to confirm and copy it")
-    func unknownMajor() throws {
-        let (expectations, note) = try CanaryExpectations.load(major: 99)
-        #expect(expectations.macos < 99)
-        #expect(note?.contains("first run on macOS 99") == true)
+    @Test("A major without a file uses the newest file and says to confirm and copy it", arguments: [14, 15, 99])
+    func unknownMajor(major: Int) throws {
+        let (expectations, note) = try CanaryExpectations.load(major: major)
+        #expect(expectations.macos == 26)
+        #expect(note?.contains("first run on macOS \(major)") == true)
     }
 
-    @Test("Equality and upper bounds; a missing value is a change")
+    @Test("Equality, upper and lower bounds; a missing value is a change")
     func verdicts() {
+        let bounds: [String: JSONValue] = ["min_ms": .int(400), "max_ms": .int(1500)]
+        #expect(CanaryVerdict.mismatches(expect: bounds, observed: ["ms": .int(520)]) == [])
+        #expect(CanaryVerdict.mismatches(expect: bounds, observed: ["ms": .int(3)]) == ["ms: expected >= 400, observed 3"])
         let expect: [String: JSONValue] = ["sameID": .bool(true), "max_goneMs": .int(1000)]
         #expect(CanaryVerdict.mismatches(expect: expect, observed: ["sameID": .bool(true), "goneMs": .int(40)]) == [])
         #expect(CanaryVerdict.mismatches(expect: expect, observed: ["sameID": .bool(false), "goneMs": .int(1400)])
@@ -63,6 +67,6 @@ struct CanaryContractTests {
         #expect(marks.count == 2)
         #expect(marks.first?.hasPrefix("A4 changed") == true)
         #expect(marks.last?.hasPrefix("A4 pass") == true)
-        #expect(throws: CanaryError.self) { try run.verdict("A13", observed: [:]) }
+        #expect(throws: CanaryError.self) { try run.verdict("A99", observed: [:]) }
     }
 }

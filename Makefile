@@ -145,7 +145,7 @@ sanitize: ##@Quality Full test suite under Thread Sanitizer, then Address + Unde
 # where the founder's app runs); signed like build-debug so the Accessibility grant of the local identity applies.
 CANARY_DD ?= $(or $(TMPDIR),/tmp/)alttab-canary-dd
 
-canary: ##@Testing Live macOS assumption checks A1-A12 (DISRUPTIVE=1 adds focus/fullscreen/Space; CANARY_EXPECTATIONS=<file>)
+canary: ##@Testing Live macOS assumption checks A1-A13 (DISRUPTIVE=1 adds focus/fullscreen/Space; CANARY_EXPECTATIONS=<file>)
 	@echo "Running macOS canaries (derived data: $(CANARY_DD))..."
 	@mkdir -p $(LOG_DIR)
 	@cd AltTab && rc=0; TEST_RUNNER_ALTTAB_CANARY=1 TEST_RUNNER_ALTTAB_CANARY_DISRUPTIVE=$(DISRUPTIVE) \

@@ -25,6 +25,8 @@ final class CanaryRun {
         trace = try CanaryTrace(directory: directory, header: TraceHeader(
             source: "canary", build: "AltTabTests canary", macos: ProcessInfo.processInfo.operatingSystemVersionString,
             note: note ?? "checked against macos-\(expectations.macos).json"))
+        // `make canary` shows lines starting like this.
+        if let note = note { print("canary setup: \(note)") }
     }
 
     /// nil when the assumption holds; the contract message when macOS changed.
@@ -42,7 +44,7 @@ final class CanaryRun {
     }
 }
 
-/// Live checks of AltTab's macOS assumptions A1-A12 (08-04, 08-CONTEXT §4). Own windows only. Opt-in: every test
+/// Live checks of AltTab's macOS assumptions A1-A13 (08-04, 08-CONTEXT §4). Own windows only. Opt-in: every test
 /// skips unless `make canary` runs it; focus, fullscreen and Space switching also need `DISRUPTIVE=1`.
 final class CanaryTests: XCTestCase {
 
@@ -205,22 +207,74 @@ final class CanaryTests: XCTestCase {
     func testA10_axCallToStoppedProcessIsBounded() throws {
         try canary("A10") {
             try CanaryGate.requireAX()
-            let sleeper = Process()
-            sleeper.executableURL = URL(fileURLWithPath: "/bin/sleep")
-            sleeper.arguments = ["30"]
-            try sleeper.run()
-            defer { kill(sleeper.processIdentifier, SIGKILL) }
-            kill(sleeper.processIdentifier, SIGSTOP)
-            let pid = sleeper.processIdentifier
-            let seconds: TimeInterval = CanaryWindows.onMain {
-                let element = AXUIElementCreateApplication(pid)
-                AXUIElementSetMessagingTimeout(element, 1.0)
-                var value: CFTypeRef?
-                let start = Date()
-                _ = AXUIElementCopyAttributeValue(element, kAXWindowsAttribute as CFString, &value)
-                return Date().timeIntervalSince(start)
+            // A GUI app that answers AX, so that only being stopped explains a timeout (08-11).
+            let helper = try HelperWindowProcess()
+            let pid = helper.pid
+            defer { kill(pid, SIGKILL) } // SIGTERM would wait for a stopped process
+            guard helper.axListsWindow() else {
+                throw CanarySkip("canary setup: the helper process showed no window AX can list")
             }
-            return ["stoppedCallMs": Self.ms(seconds)]
+            // The timeout AltTab relies on: set once on the system-wide element, for every element of this process.
+            var timeoutSet = AXError.failure
+            _ = AccessibilityService(setMessagingTimeout: { element, seconds in
+                timeoutSet = AXUIElementSetMessagingTimeout(element, seconds)
+                return timeoutSet
+            })
+            let before = Self.readWindows(of: pid)
+            kill(pid, SIGSTOP)
+            let stopped = CanaryWindows.spin(until: { Self.isStopped(pid) }, timeout: 2) != nil
+            let during = Self.readWindows(of: pid)
+            kill(pid, SIGCONT)
+            // Late answers to the timed-out read may come first: give the app a moment.
+            let answersAgain = CanaryWindows.spin(until: { Self.readWindows(of: pid)?.error == .success }, timeout: 5)
+            return ["timeoutSet": .bool(timeoutSet == .success), "answersBefore": .bool(before?.error == .success),
+                    "stopped": .bool(stopped), "error": during.map { .int(Int64($0.error.rawValue)) } ?? .null,
+                    "stoppedCallMs": Self.ms(during?.seconds), "answersAfter": .bool(answersAgain != nil)]
+        }
+    }
+
+    /// One `kAXWindows` read off main; nil when it has not returned after `deadline` (the canary then fails and its
+    /// cleanup kills the app, instead of hanging).
+    private static func readWindows(of pid: pid_t, deadline: TimeInterval = 10) -> (error: AXError, seconds: TimeInterval)? {
+        final class Box: @unchecked Sendable { var result: (AXError, TimeInterval)? }
+        let box = Box(), done = DispatchSemaphore(value: 0)
+        DispatchQueue.global().async {
+            var value: CFTypeRef?
+            let start = Date()
+            let error = AXUIElementCopyAttributeValue(AXUIElementCreateApplication(pid),
+                                                      kAXWindowsAttribute as CFString, &value)
+            box.result = (error, Date().timeIntervalSince(start))
+            done.signal()
+        }
+        return done.wait(timeout: .now() + deadline) == .success ? box.result : nil
+    }
+
+    private static func isStopped(_ pid: pid_t) -> Bool {
+        var info = kinfo_proc()
+        var size = MemoryLayout<kinfo_proc>.stride
+        var name = [CTL_KERN, KERN_PROC, KERN_PROC_PID, pid]
+        return sysctl(&name, 4, &info, &size, nil, 0) == 0 && size > 0 && info.kp_proc.p_stat == SSTOP
+    }
+
+    func testA13_aChildElementNamesItsWindow() throws {
+        try canary("A13") {
+            try CanaryGate.requireAX()
+            let helper = try HelperWindowProcess()
+            defer { helper.stop() }
+            let service = AccessibilityService()
+            guard helper.axListsWindow(), let id = helper.windowID,
+                  let window = service.axWindows(for: helper.pid).first(where: { service.windowID(for: $0) == id }) else {
+                throw CanarySkip("canary setup: the helper process showed no window AX can list")
+            }
+            var value: CFTypeRef?
+            AXUIElementCopyAttributeValue(window, kAXChildrenAttribute as CFString, &value)
+            guard let child = (value as? [AXUIElement])?.first else {
+                throw CanarySkip("canary setup: the helper window has no child element")
+            }
+            let same = { (element: AXUIElement?) in element.map { CFEqual($0, window) } ?? false }
+            return ["windowIsItself": .bool(same(service.windowElement(for: window))),
+                    "childNamesWindow": .bool(same(service.windowElement(for: child))),
+                    "childHasWindowID": .bool(service.windowID(for: child) == id)]
         }
     }
 

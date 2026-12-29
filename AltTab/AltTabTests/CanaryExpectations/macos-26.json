@@ -49,9 +49,10 @@
       "expect": {"otherAppNamesEmpty": true}
     },
     "A10": {
-      "title": "an AX call to a stopped process returns within the messaging timeout (1 s), not forever",
+      "title": "an AX read of a stopped app fails with cannotComplete (-25204) after the global messaging timeout (0.5 s; macOS waits about 6 s without it)",
       "depends": "06-05 F5 hang safety (AccessibilityService messaging timeout)",
-      "expect": {"max_stoppedCallMs": 1500}
+      "expect": {"timeoutSet": true, "answersBefore": true, "stopped": true, "error": -25204,
+                 "min_stoppedCallMs": 400, "max_stoppedCallMs": 1500, "answersAfter": true}
     },
     "A11": {
       "title": "the make-key record pair (0xF8 bytes, kinds 0x01/0x02) makes the window key",
@@ -62,6 +63,11 @@
       "title": "setting kAXMinimized=false restores the window and keeps its ID",
       "depends": "07-09 restore step",
       "expect": {"restored": true, "sameID": true}
+    },
+    "A13": {
+      "title": "a child element has its window's ID and names the window (AXWindow); a window has the role AXWindow",
+      "depends": "08-09 notification facts (AccessibilityService.windowElement)",
+      "expect": {"windowIsItself": true, "childNamesWindow": true, "childHasWindowID": true}
     }
   }
 }

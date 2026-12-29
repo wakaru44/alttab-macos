@@ -55,9 +55,10 @@ struct Fixture: Sendable, CustomTestStringConvertible {
 
     /// Replays already decoded lines (repeated runs decode the trace once).
     func replay(_ lines: [TraceLine]) throws -> FixtureResult {
-        let session = try ReplaySession(lines: lines)
+        let expectation = try expectation()
+        let session = try ReplaySession(lines: lines, requests: expectation.requests ?? .session)
         let finished = session.play()
-        return FixtureResult(session: session, finished: finished, expectation: try expectation())
+        return FixtureResult(session: session, finished: finished, expectation: expectation)
     }
 }
 
@@ -86,10 +87,14 @@ struct FixtureExpectation: Decodable {
         let window: UInt32
         let outcome: String
         var writes: [String]?
-        /// The element token the store must hold for the window when the request arrives (stale-element).
+        /// The element token and placement the switcher must be given (`requests: recorded`: that the store must hold
+        /// when the request arrives).
         var element: String?
+        var placement: String?
     }
 
+    /// How recorded switch requests are replayed; through the production session unless it says `recorded`.
+    var requests: ReplaySession.Requests?
     var store: Store?
     var recencyHead: UInt32?
     /// `"nil"`: calls the trace never saw answer nil/empty instead of failing the fixture.
@@ -98,11 +103,12 @@ struct FixtureExpectation: Decodable {
     var switches: [Switch]?
 
     private enum CodingKeys: String, CodingKey {
-        case store, recencyHead = "recency_head", unrecorded, switches = "switch"
+        case requests, store, recencyHead = "recency_head", unrecorded, switches = "switch"
     }
 
     init(from decoder: Decoder) throws {
         let container = try decoder.container(keyedBy: CodingKeys.self)
+        requests = try container.decodeIfPresent(ReplaySession.Requests.self, forKey: .requests)
         store = try container.decodeIfPresent(Store.self, forKey: .store)
         recencyHead = try container.decodeIfPresent(UInt32.self, forKey: .recencyHead)
         unrecorded = try container.decodeIfPresent(String.self, forKey: .unrecorded)
@@ -127,6 +133,7 @@ struct FixtureResult {
         if expectation.unrecorded != "nil" {
             failures += session.facts.divergences.map { "divergence: \($0)" }
         }
+        failures += session.notListed.map { "switch: the switcher did not list \($0) when it was requested" }
         failures += Self.check(expectation.switches, reports: session.reports)
         failures += tree.violations().map { "invariant: \($0)" }
         failures += Self.check(expectation.store, tree: tree, removed: session.removed,
@@ -178,8 +185,12 @@ struct FixtureResult {
                 failures.append("switch \(report.window) writes: expected \(writes), got \(report.writes)")
             }
             if let element = expected.element, element != report.offered {
-                failures.append("switch \(report.window): the store held \(report.offered ?? "no element") at the "
-                                + "request, expected \(element)")
+                failures.append("switch \(report.window): the request offered \(report.offered ?? "no element"), "
+                                + "expected \(element)")
+            }
+            if let placement = expected.placement, placement != report.placement {
+                failures.append("switch \(report.window): the request offered placement "
+                                + "\(report.placement ?? "none"), expected \(placement)")
             }
         }
         return failures

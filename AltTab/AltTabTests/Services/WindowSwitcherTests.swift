@@ -718,8 +718,9 @@ final class WindowSwitcherTests: XCTestCase {
         // A real window of a separate helper process is the known fixture (07-12 Codex 8; 08-05: AltTab reads other
         // apps, and AX to its own process is answered in-process, where remote tokens find nothing). The discovery
         // must return an element for it. Skipped, explicitly, when the SPI is missing or AX is not trusted.
-        let discovery = try XCTUnwrap(RemoteTokenWindowDiscovery.makeIfAvailable(maxElementID: 2000, budget: 1.0),
-                                      "remote-token SPI missing on this macOS")
+        guard let discovery = RemoteTokenWindowDiscovery.makeIfAvailable(maxElementID: 2000, budget: 1.0) else {
+            throw XCTSkip("remote-token SPI missing on this macOS (canary A5 reports it as a change)")
+        }
         try XCTSkipUnless(AXIsProcessTrusted(), "AX not trusted for the test host: cannot read another app's windows")
         let helper = try HelperWindowProcess()
         defer { helper.stop() }

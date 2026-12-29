@@ -33,7 +33,8 @@ final class ReplayElements {
 ///
 /// Reactions (08-08): an answer with `after` is macOS's reaction to a control call the recorded run never made. It
 /// is invisible until our code makes that call; from then on it replaces the answers without `after` for the same
-/// question. Code that never makes the call replays exactly what was recorded.
+/// question. Code that never makes the call replays exactly what was recorded. `after` names the function (`raise`),
+/// or the function on one element (`raise:e17`).
 final class ReplayAnswers {
 
     private struct Answer {
@@ -78,6 +79,9 @@ final class ReplayAnswers {
         let key = Self.key(seam, fn, args)
         made.append(key)
         called.insert("\(seam).\(fn)")
+        if case .object(let fields)? = args, case .string(let token)? = fields["element"] {
+            called.insert("\(seam).\(fn):\(token)")
+        }
         let time = now(), limit = boundary()
         let reacted = answers[key]?.contains { $0.after.map(called.contains) ?? false } ?? false
         let eligible = { [called] (answer: Answer) in reacted ? answer.after.map(called.contains) ?? false

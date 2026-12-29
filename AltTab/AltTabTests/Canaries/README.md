@@ -1,6 +1,6 @@
 # macOS canaries (08-04)
 
-Live checks of what AltTab believes about macOS (A1-A12, `.planning/phases/08-macos-behaviour-harness/08-CONTEXT.md` §4). They use only the test host's own windows and skip themselves in every normal run.
+Live checks of what AltTab believes about macOS (A1-A13, `.planning/phases/08-macos-behaviour-harness/08-CONTEXT.md` §4). They use only the test host's own windows and skip themselves in every normal run.
 
 ## Run
 
@@ -23,7 +23,7 @@ Each run writes `~/Library/Logs/AltTab/canary/<time>-canary.jsonl` (trace schema
 
 ## Expectations
 
-`CanaryExpectations/macos-<major>.json` per macOS major. A run on a major without a file checks against the newest file and says so. Confirm the results, then copy the file to the new major (founder answer 8: add a file on upgrade, never backfill). Keys starting with `max_` are upper bounds; other keys must be equal. Observed values with no expectation are only recorded.
+`CanaryExpectations/macos-<major>.json` per macOS major. A run on a major without a file checks against the newest file and says so. Confirm the results, then copy the file to the new major (founder answer 8: add a file on upgrade, never backfill). Keys starting with `max_` or `min_` are upper or lower bounds; other keys must be equal. Observed values with no expectation are only recorded.
 
 ## Limits
 
@@ -32,4 +32,5 @@ Each run writes `~/Library/Logs/AltTab/canary/<time>-canary.jsonl` (trace schema
   - Remote tokens find **no** window of the calling process itself (0 elements; AX to self is in-process). That is recorded as `ownProcessElements: 0` in macos-26.json, and AltTab never needs its own windows.
   - They **do** find the helper's window, once a plain AX read has reached the just-launched helper (10 of 10 runs).
   - The other-Space half still skips. On macOS 26.7.3 neither the test host nor the helper could put the *helper's* window on another Space with `SLSMoveWindowsToManagedSpace`. The test host can move its own windows (A1); the helper's own call from JXA had no effect.
-- **A10 uses a stopped `/bin/sleep`, not a stopped GUI app.** That proves the call is bounded, but not the slow path of a hung app.
+- **A10 stops a real GUI app (08-11).** The helper app answers an AX read, is stopped (checked), and the next read must fail with
+  `cannotComplete` after the 0.5 s global timeout, then answer again once continued. It used to stop `/bin/sleep`, which never answers AX.

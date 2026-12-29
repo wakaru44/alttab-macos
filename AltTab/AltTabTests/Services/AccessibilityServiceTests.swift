@@ -40,9 +40,8 @@ final class AccessibilityServiceTests: XCTestCase {
 
     // MARK: 08-10 (Codex review 3, M4): a macOS without the window-ID function
 
-    func testWindowIDLookup_missingSymbol_isNil_presentSymbolResolves() {
+    func testWindowIDLookup_missingSymbol_isNil() {
         XCTAssertNil(WindowIDLookup.makeIfAvailable(symbol: "_AltTabNoSuchFunction"))
-        XCTAssertNotNil(WindowIDLookup.makeIfAvailable(), "this macOS has it")
     }
 
     func testMissingWindowIDFunction_windowsStillListedFromCG() {

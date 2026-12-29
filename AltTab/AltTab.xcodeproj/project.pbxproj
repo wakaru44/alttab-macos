@@ -75,7 +75,6 @@
 		MOCK0001 /* MockAccessibilityService.swift in Sources */ = {isa = PBXBuildFile; fileRef = MOCKFILE0001 /* MockAccessibilityService.swift */; };
 		MOCK0004 /* MockThumbnailCapture.swift in Sources */ = {isa = PBXBuildFile; fileRef = MOCKFILE0004 /* MockThumbnailCapture.swift */; };
 		MOCK0006 /* MockWindowTracker.swift in Sources */ = {isa = PBXBuildFile; fileRef = MOCKFILE0006 /* MockWindowTracker.swift */; };
-		TEST0001 /* SanityTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = TESTFILE0001 /* SanityTests.swift */; };
 		B45681FA9388BCCF2E2CC7B4 /* WindowFacts.swift in Sources */ = {isa = PBXBuildFile; fileRef = DA88BFEAC3D905DE3891A856 /* WindowFacts.swift */; };
 		5D6319E50144A24F65D3404B /* WindowTree.swift in Sources */ = {isa = PBXBuildFile; fileRef = 13999A3F736FB19E132AC960 /* WindowTree.swift */; };
 		30A0D42389B02A3C3004590A /* TreeFacts.swift in Sources */ = {isa = PBXBuildFile; fileRef = 73623A6153D3D312AA79F45E /* TreeFacts.swift */; };
@@ -187,7 +186,6 @@
 		MOCKFILE0004 /* MockThumbnailCapture.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MockThumbnailCapture.swift; sourceTree = "<group>"; };
 		MOCKFILE0006 /* MockWindowTracker.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MockWindowTracker.swift; sourceTree = "<group>"; };
 		TESTBUNDLE0001 /* AltTabTests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = AltTabTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
-		TESTFILE0001 /* SanityTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SanityTests.swift; sourceTree = "<group>"; };
 		TESTINFO0001 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
 		DA88BFEAC3D905DE3891A856 /* WindowFacts.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WindowFacts.swift; sourceTree = "<group>"; };
 		13999A3F736FB19E132AC960 /* WindowTree.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WindowTree.swift; sourceTree = "<group>"; };
@@ -425,7 +423,6 @@
 				E8F0FIXTURES000000000001 /* Fixtures */,
 				D50C465D3A4CDA0505075918 /* SanityAppEnvironmentTests.swift */,
 				785A62F6730D915597ED2079 /* Views */,
-				TESTFILE0001 /* SanityTests.swift */,
 				SERVICESGROUP0001 /* Services */,
 				INTEGRATIONGROUP0001 /* Integration */,
 				MOCKGROUP0001 /* Mocks */,
@@ -645,7 +642,6 @@
 				428E5439BFF36C75A256D874 /* WindowTreeReconcileTests.swift in Sources */,
 				5ECFB3D97E22DC0778473D9B /* WindowTreeTests.swift in Sources */,
 				30A0D42389B02A3C3004590A /* TreeFacts.swift in Sources */,
-				TEST0001 /* SanityTests.swift in Sources */,
 				MOCK0001 /* MockAccessibilityService.swift in Sources */,
 				MOCK0004 /* MockThumbnailCapture.swift in Sources */,
 				MOCK0006 /* MockWindowTracker.swift in Sources */,

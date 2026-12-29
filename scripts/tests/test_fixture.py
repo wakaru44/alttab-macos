@@ -206,6 +206,17 @@ class EventLogTests(unittest.TestCase):
             kept = fixture.read_trace(Path(tmp) / "case" / "trace.jsonl.gz")
             self.assertEqual([line["fn"] for line in kept if "after" in line], ["acquireElement", "raise", "observe"])
 
+    def test_own_element_answers_land_only_after_that_element_is_raised(self):
+        request = "2026-12-27T15:31:20Z switch request 6476 pid 3485 onCurrentSpace "
+        failed = fixture.lift_event_log(request + "e8\n" + self.LINE.replace("-> switched", "-> appOnly"), [])[0]
+        won = fixture.lift_event_log(request + "e9\n" + self.LINE, [])[0]
+        lines = [line for _, _, line in fixture.own_element_answers(failed, won)]
+        self.assertEqual(fixture.scrub(lines), [])
+        self.assertTrue(all(line["args"] == {"element": "e9"} for line in lines if line["fn"] != "observe"))
+        self.assertEqual([(line["fn"], line["after"]) for line in lines if "after" in line], [("observe", "raise:e9")])
+        with self.assertRaises(SystemExit):
+            fixture.own_element_answers(won, won)
+
     def test_unknown_steps_and_no_match_fail_loudly(self):
         with self.assertRaises(SystemExit):
             fixture.lift_event_log(self.LINE.replace("raise=true", "teleport=true"), [])
