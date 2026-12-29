@@ -1,0 +1,19 @@
+AltTab/AltTabTests/Replay/README.md
+  s_2ec4f37ce377b1::t_84b0601ddbb9ea 15-17
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "65b82f1d7133fa8285a9ea17c7853bbd12071ba3",
+  "prompts": {},
+  "sessions": {
+    "s_2ec4f37ce377b1": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "70c9d2c0-a1e1-4f91-865c-68545d439167",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Wakaru Himura <wakaru44@gmail.com>"
+    }
+  }
+}
