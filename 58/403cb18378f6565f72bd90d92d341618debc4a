@@ -1,0 +1,72 @@
+AltTab/AltTabTests/Canaries/Canary.swift
+  s_e2891c75cfcb94::t_fc1641c358680f 18-19,23-24,33-43
+AltTab/AltTab/WindowSwitcher.swift
+  s_e2891c75cfcb94::t_867cf2802e8714 290,293
+AltTab/AltTab/TraceSession.swift
+  s_e2891c75cfcb94::t_33376fef486ee5 51
+  s_e2891c75cfcb94::t_fc1641c358680f 13,38,53-54
+  s_e2891c75cfcb94::t_73ebee737c8c62 56
+AltTab/AltTab/WindowTree.swift
+  s_e2891c75cfcb94::t_9171bcf8dfa8a8 368-378
+  s_e2891c75cfcb94::t_867cf2802e8714 205-207,280-281,286,349-350,352-353,355,358
+AltTab/AltTab/TraceRecorder.swift
+  s_e2891c75cfcb94::t_fc1641c358680f 28-29,55-56,121-122,124-126,167-169,177,183-188,195,203-206
+  s_e2891c75cfcb94::t_528967088cc2d5 207
+AltTab/AltTab/TraceSchema.swift
+  s_e2891c75cfcb94::t_fc1641c358680f 141
+  s_e2891c75cfcb94::t_33376fef486ee5 142-143
+AltTab/AltTabTests/Replay/ReplayAnswers.swift
+  s_e2891c75cfcb94::t_fc1641c358680f 36-37,58,77-79,84-86
+AltTab/AltTabTests/Replay/ReplayWindowControl.swift
+  s_e2891c75cfcb94::t_fc1641c358680f 57
+AltTab/AltTabTests/Replay/TraceRecorderTests.swift
+  s_e2891c75cfcb94::t_fc1641c358680f 198-225,230-233
+  s_e2891c75cfcb94::t_9171bcf8dfa8a8 226-229
+scripts/fixture.py
+  s_e2891c75cfcb94::t_fc1641c358680f 8,123-124,129,180-182,192-193
+AltTab/AltTabTests/Replay/ReplayHarnessTests.swift
+  s_e2891c75cfcb94::t_fa716ede012cb1 150-216
+  s_e2891c75cfcb94::t_fc1641c358680f 137
+AltTab/AltTabTests/Mocks/WindowSwitchDoubles.swift
+  s_e2891c75cfcb94::t_fa716ede012cb1 60-65
+AltTab/AltTabTests/Replay/ReplaySession.swift
+  s_e2891c75cfcb94::t_fc1641c358680f 42-44,90-91,173-174,176,178-183,254-255
+scripts/tests/test_fixture.py
+  s_e2891c75cfcb94::t_fc1641c358680f 111-118,201-202
+AltTab/AltTabTests/Services/WindowSwitcherTests.swift
+  s_e2891c75cfcb94::t_fa716ede012cb1 287-326
+AltTab/AltTab/TraceCheckpoint.swift
+  s_e2891c75cfcb94::t_fc1641c358680f 17-19,21
+  s_e2891c75cfcb94::t_9171bcf8dfa8a8 23
+  s_e2891c75cfcb94::t_955c61b0c6e938 22
+.planning/phases/08-macos-behaviour-harness/08-12-PLAN.md
+  s_e2891c75cfcb94::t_73f66f7d90a6d9 1-24
+AltTab/AltTab/WindowTracker.swift
+  s_e2891c75cfcb94::t_867cf2802e8714 136,141,199-203,320-323,328,330,332-333
+AltTab/AltTabTests/Integration/WindowTrackerTests.swift
+  s_e2891c75cfcb94::t_fc1641c358680f 72-90
+  s_e2891c75cfcb94::t_fa716ede012cb1 391-411
+AltTab/AltTab/WindowSwitchTypes.swift
+  s_e2891c75cfcb94::t_9171bcf8dfa8a8 190
+  s_e2891c75cfcb94::t_867cf2802e8714 52-57,60,114-116,191,196-197
+AltTab/AltTabTests/Canaries/CanaryContractTests.swift
+  s_e2891c75cfcb94::t_fc1641c358680f 12-23,27-28,30-38,40
+.planning/phases/08-macos-behaviour-harness/08-12-SUMMARY.md
+  s_e2891c75cfcb94::t_73f66f7d90a6d9 1-31
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "58403cb18378f6565f72bd90d92d341618debc4a",
+  "prompts": {},
+  "sessions": {
+    "s_e2891c75cfcb94": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "8a718ec6-e832-4bcf-82aa-9029c2e29283",
+        "model": "claude-opus-5-6"
+      },
+      "human_author": "Wakaru Himura <wakaru44@gmail.com>"
+    }
+  }
+}
