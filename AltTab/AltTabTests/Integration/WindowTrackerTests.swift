@@ -39,11 +39,12 @@ final class WindowTrackerTests: XCTestCase {
     private func make(worker: @escaping WorkExecutor = Executors.immediate,
                       liveness: @escaping WorkExecutor = Executors.immediate,
                       settle: @escaping WorkExecutor = Executors.immediate,
-                      center: NotificationCenter? = nil) -> WindowTracker {
+                      center: NotificationCenter? = nil,
+                      log: ((String) -> Void)? = { _ in }) -> WindowTracker {
         WindowTracker(accessibilityService: MockAccessibilityService(), store: store, registrar: registrar,
                       facts: facts, runningAppPIDs: { [unowned self] in self.pids },
                       notificationCenter: center ?? self.center,
-                      worker: worker, liveness: liveness, settle: settle, main: Executors.immediate)
+                      worker: worker, liveness: liveness, settle: settle, log: log, main: Executors.immediate)
     }
 
     private var order: [CGWindowID] { store.snapshot.recency }
@@ -60,6 +61,12 @@ final class WindowTrackerTests: XCTestCase {
         XCTAssertEqual(tracker.observedPIDs, [4001, 4002])
         XCTAssertEqual(order, [1, 3, 2], "seeded in CG z-order")
         XCTAssertEqual(store.snapshot.violations(), [])
+    }
+
+    func testWithoutALog_asInRelease_scansReachTheStoreTheSame() {
+        tracker = make(log: nil)
+        tracker.startTracking()
+        XCTAssertEqual(order, [1, 3, 2])
     }
 
     func testStartTwice_isIdempotent() {
@@ -411,7 +418,7 @@ final class WindowTrackerTests: XCTestCase {
         var onMain: [Bool] = []
         tracker = WindowTracker(accessibilityService: MockAccessibilityService(), store: store,
                                 registrar: registrar, facts: RecordingFacts(base: facts) { onMain.append($0) },
-                                runningAppPIDs: { [4001] }, notificationCenter: center)
+                                runningAppPIDs: { [4001] }, notificationCenter: center, log: { _ in })
         tracker.startTracking()
         let deadline = Date().addingTimeInterval(2)
         while order.isEmpty && Date() < deadline {

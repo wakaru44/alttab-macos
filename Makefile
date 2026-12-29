@@ -89,15 +89,17 @@ ci: lint fixture-check analyze test-coverage coverage-check build release-symbol
 
 RELEASE_APP ?= AltTab/build/Build/Products/Release/AltTab.app
 
-release-symbols: ##@Quality Fail if the Release binary carries Debug trace code (08-02; RELEASE_APP overrides the path)
+release-symbols: ##@Quality Fail if the Release binary carries Debug-only code or links the window-ID SPI (RELEASE_APP overrides the path)
 	@dir="$(RELEASE_APP)/Contents/MacOS"; \
 	test -f "$$dir/AltTab" || { echo "no binary at $$dir/AltTab (make build first)"; exit 1; }; \
-	pattern='TraceRecorder|TracingWindow|TraceSession|TraceEncoder|TraceLine|HangWatchdog'; \
+	pattern='TraceRecorder|TracingWindow|TraceSession|TraceEncoder|TraceLine|HangWatchdog|WindowDiagnostics|DebugEventLog|PrivateLogFile'; \
 	for bin in "$$dir"/*; do \
 		found=$$( { nm "$$bin" 2>/dev/null; strings "$$bin"; } | grep -E "$$pattern" || true); \
-		if [ -n "$$found" ]; then echo "$$bin carries trace code:"; echo "$$found" | head -5; exit 1; fi; \
+		if [ -n "$$found" ]; then echo "$$bin carries Debug-only code:"; echo "$$found" | head -5; exit 1; fi; \
+		if nm -u "$$bin" 2>/dev/null | grep -q AXUIElementGetWindow; then \
+			echo "$$bin links _AXUIElementGetWindow directly: without it the app would not load (08-10)"; exit 1; fi; \
 	done; \
-	echo "release-symbols: no trace code in $$dir"
+	echo "release-symbols: no Debug-only code, no directly linked window-ID SPI in $$dir"
 
 # Replay fixtures (08-03). Python runs in uv's ephemeral env when uv is installed, else the system python3 (CI).
 PY ?= $(shell command -v uv >/dev/null 2>&1 && echo "uv run --no-project python" || echo python3)

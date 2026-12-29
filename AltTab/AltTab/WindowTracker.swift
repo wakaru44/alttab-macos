@@ -27,7 +27,7 @@ final class WindowTracker: WindowTrackingService {
     private let worker: WorkExecutor
     private let liveness: WorkExecutor
     private let settle: WorkExecutor
-    private let log: (String) -> Void
+    private let log: ((String) -> Void)?
     private let main: WorkExecutor
 
     private var workspaceTokens: [NSObjectProtocol] = []
@@ -49,7 +49,7 @@ final class WindowTracker: WindowTrackingService {
     ///   - liveness: Runs the CG liveness pass (a utility queue by default: never queued behind AX IPC).
     ///   - settle: Runs the follow-up scan after a Space change or wake, once the transition has settled
     ///     (main, 1 s later by default). One shot per event, not a timer.
-    ///   - log: Event log (Debug builds write `/tmp/alttab-events.log`; Release does nothing).
+    ///   - log: Event log (Debug: `~/Library/Logs/AltTab/events.log`); nil in Release: its lines are never built.
     ///   - main: Runs store sends on main.
     init(accessibilityService: AccessibilityProviding,
          store: WindowStoring,
@@ -61,7 +61,7 @@ final class WindowTracker: WindowTrackingService {
          worker: @escaping WorkExecutor = DispatchScheduler.shared.executor(.tracker),
          liveness: @escaping WorkExecutor = DispatchScheduler.shared.executor(.liveness),
          settle: @escaping WorkExecutor = DispatchScheduler.shared.after(WindowTracker.settleDelay, on: .main),
-         log: @escaping (String) -> Void = DebugEventLog.tracker,
+         log: ((String) -> Void)? = EventLog.tracker,
          main: @escaping WorkExecutor = DispatchScheduler.shared.executor(.main)) {
         self.store = store
         self.facts = facts ?? SystemWindowFacts(accessibilityService: accessibilityService)
@@ -240,7 +240,7 @@ final class WindowTracker: WindowTrackingService {
         case .elementDestroyed:
             // No IPC: the dead element is matched locally; the app is rescanned to catch anything else.
             if let rescan = store.send(.elementDestroyed(element)) {
-                log("window element destroyed (pid \(rescan))")
+                log?("window element destroyed (pid \(rescan))")
                 scan(pids: [rescan], deep: false, reason: "destroyed \(rescan)")
             }
         case .focusedWindowChanged:
@@ -272,9 +272,13 @@ final class WindowTracker: WindowTrackingService {
         let log = self.log
         onWorker({ () -> SystemScan? in
             let scan = Signposts.scan(reason) { facts.scan(pids: pids, deep: deep, confirmed: confirmed) }
-            log(Self.describe(scan, reason: reason, deep: deep))
+            log?(Self.describe(scan, reason: reason, deep: deep))
             return scan
         }, then: { tracker, scan in
+            guard let log = log else {
+                tracker.store.send(.scanned(scan))
+                return
+            }
             let before = Set(tracker.store.orderedWindows().map { $0.windowID })
             tracker.store.send(.scanned(scan))
             let after = Set(tracker.store.orderedWindows().map { $0.windowID })
@@ -344,13 +348,13 @@ extension WindowTracker {
         onInput?(input)
         switch input {
         case .spaceChanged:
-            log(NSWorkspace.activeSpaceDidChangeNotification.rawValue)
+            log?(NSWorkspace.activeSpaceDidChangeNotification.rawValue)
             spaceOrWakeChanged()
         case .wake:
-            log(NSWorkspace.didWakeNotification.rawValue)
+            log?(NSWorkspace.didWakeNotification.rawValue)
             spaceOrWakeChanged()
         case .screenParameters:
-            log("screen parameters changed")
+            log?("screen parameters changed")
             spaceOrWakeChanged()
         case .activated(let pid): appActivated(pid: pid)
         case .launched(let pid, let regular): appLaunched(pid: pid, isRegular: regular)

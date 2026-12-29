@@ -19,6 +19,8 @@ protocol AccessibilityProviding: AnyObject {
     func axWindowsIfAvailable(for pid: pid_t) -> [AXUIElement]?
     /// The app's focused window, nil if none or on failure.
     func focusedWindow(for pid: pid_t) -> AXUIElement?
+    /// Whether this macOS can map an AX element to its CGWindowID at all (`WindowIDLookup`).
+    var canIdentifyWindows: Bool { get }
     /// The CGWindowID of an AX window (private SPI); nil if it cannot be resolved.
     func windowID(for element: AXUIElement) -> CGWindowID?
     /// The element itself when its role is a window, else the window it says it is in; nil when neither answers.

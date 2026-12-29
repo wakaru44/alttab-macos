@@ -195,6 +195,40 @@ struct TraceRecorderTests {
         #expect(first.tNs == 2_000_000_000, "the 0 s checkpoint aged out (ring 5 s); the last one before the window stays")
     }
 
+    @Test("Element churn: the recorder keeps only elements that a retained line mentions (08-10)")
+    func elementRetention() throws {
+        var now: UInt64 = 0
+        var limits = TraceRecorder.Limits()
+        limits.ringSeconds = 20
+        let recorder = TraceRecorder(limits: limits, queue: Executors.immediate, nowNs: { now },
+                                     directory: Self.scratch(), bundleID: { _ in nil },
+                                     header: { TraceHeader(source: "recorded") })
+        var tree = WindowTree(excludedPID: 1)
+        tree.apply(.appLaunched(TreeFacts.app(10)))
+        tree.apply(.windowCreated(TreeFacts.ax(1, pid: 10, element: TreeFacts.element(1))))
+        var peak = 0
+        for round in 0..<50 {
+            now = UInt64(round) * 10_000_000_000
+            recorder.checkpoint(tree: tree, clock: 0, tracker: "resume")
+            for child in 0..<100 {
+                recorder.recordInput(.axNotification(.titleChanged, TreeFacts.element(Int32(1_000 + round * 100 + child)), 10))
+            }
+            peak = max(peak, recorder.encoder.elementCount)
+        }
+        #expect(peak <= 401, "5000 elements seen, \(peak) held at most")
+        #expect(recorder.encoder.elementCount > 1, "retained lines keep theirs")
+        #expect(recorder.encoder.token(TreeFacts.element(1)) == "e1", "a window in the store keeps its token")
+        #expect(recorder.encoder.token(TreeFacts.element(1_000)) == "e5002", "a released token is never reused")
+        // Every notification left in the ring still names a distinct element.
+        var lines: [TraceLine] = []
+        recorder.snapshotLines { lines = $0 }
+        let tokens = lines.compactMap { line -> String? in
+            if case .notif(let notif) = line { return notif.element }
+            return nil
+        }
+        #expect(Set(tokens).count == tokens.count && !tokens.isEmpty)
+    }
+
     @Test("Unverified, appOnly and failed switches and quick re-presses save a trace, at most one a minute")
     func triggers() throws {
         let directory = Self.scratch()

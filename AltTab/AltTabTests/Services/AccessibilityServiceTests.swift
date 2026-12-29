@@ -38,6 +38,34 @@ final class AccessibilityServiceTests: XCTestCase {
         XCTAssertEqual(calls.count, 2, "not retried once applied")
     }
 
+    // MARK: 08-10 (Codex review 3, M4): a macOS without the window-ID function
+
+    func testWindowIDLookup_missingSymbol_isNil_presentSymbolResolves() {
+        XCTAssertNil(WindowIDLookup.makeIfAvailable(symbol: "_AltTabNoSuchFunction"))
+        XCTAssertNotNil(WindowIDLookup.makeIfAvailable(), "this macOS has it")
+    }
+
+    func testMissingWindowIDFunction_windowsStillListedFromCG() {
+        let service = AccessibilityService(setMessagingTimeout: { _, _ in .success }, windowIDResolver: nil)
+        XCTAssertFalse(service.canIdentifyWindows)
+        XCTAssertNil(service.windowID(for: TreeFacts.element(1)))
+        let app = TreeFacts.app(ProcessInfo.processInfo.processIdentifier)
+        XCTAssertNil(SystemWindowFacts(accessibilityService: service, discovery: nil, spaces: nil).axWindows(of: app),
+                     "no answer, not an empty list")
+        var tree = WindowTree(excludedPID: 1)
+        tree.apply(.scanned(TreeFacts.scan([AppScan(app: app, axWindows: nil)],
+                                           cg: [TreeFacts.cg(7, pid: app.pid, title: "Doc")])))
+        XCTAssertEqual(tree.orderedWindows().map { $0.windowID }, [7], "a window on screen is listed too")
+    }
+
+    @MainActor func testCompatibilityWarning_isTheFirstMenuItem() {
+        let menu = PreferencesMenu()
+        XCTAssertFalse(menu.menu.items.contains { $0.title.hasPrefix("Limited") })
+        menu.addCompatibilityWarning()
+        XCTAssertEqual(menu.menu.items.first?.title, "Limited on this macOS version…")
+        XCTAssertNotNil(menu.menu.items.first?.action)
+    }
+
     func testQueriesOnUnknownPID_returnEmptyWithoutBlocking() {
         let service = AccessibilityService(setMessagingTimeout: { _, _ in .success })
         let start = Date()

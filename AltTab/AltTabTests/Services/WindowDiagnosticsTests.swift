@@ -35,7 +35,9 @@ final class WindowDiagnosticsTests: XCTestCase {
     }
 
     func testDump_writesJSONFile() throws {
-        let url = FileManager.default.temporaryDirectory.appendingPathComponent("alttab-store-test-\(UUID()).json")
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent("alttab-store-test-\(UUID())")
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let url = folder.appendingPathComponent("store.json")
         let store = WindowStore(excludedPID: 1)
         store.send(.appLaunched(TreeFacts.app(10)))
         store.send(.windowCreated(TreeFacts.ax(1, pid: 10)))
@@ -47,6 +49,53 @@ final class WindowDiagnosticsTests: XCTestCase {
         while !FileManager.default.fileExists(atPath: url.path) && Date() < deadline { usleep(10_000) }
         let object = try JSONSerialization.jsonObject(with: Data(contentsOf: url)) as? [String: Any]
         XCTAssertEqual(object?["recency"] as? [Int], [1])
-        try? FileManager.default.removeItem(at: url)
+    }
+
+    // MARK: 08-10 (Codex review 3, M8): files that can hold titles are private and bounded
+
+    private func mode(_ url: URL) -> Int? {
+        ((try? FileManager.default.attributesOfItem(atPath: url.path))?[.posixPermissions] as? NSNumber)?.intValue
+    }
+
+    func testDiagnosticsLiveInTheUsersOwnFolder() {
+        let home = FileManager.default.homeDirectoryForCurrentUser.path
+        for url in [WindowDiagnostics.defaultURL, DebugEventLog.file.url] {
+            XCTAssertTrue(url.path.hasPrefix(home + "/Library/Logs/AltTab/"), url.path)
+        }
+    }
+
+    func testPrivateLogFile_ownerOnly_evenWhenItExistedOpen_andRotatesOnce() throws {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent("alttab-log-test-\(UUID())")
+        defer { try? FileManager.default.removeItem(at: folder) }
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true,
+                                                attributes: [.posixPermissions: 0o755])
+        let url = folder.appendingPathComponent("events.log")
+        FileManager.default.createFile(atPath: url.path, contents: Data("old\n".utf8),
+                                       attributes: [.posixPermissions: 0o644])
+        let log = PrivateLogFile(url: url, maxBytes: 12)
+        log.append(Data("one\n".utf8))
+        XCTAssertEqual(try String(contentsOf: url, encoding: .utf8), "old\none\n")
+        XCTAssertEqual(mode(url), 0o600)
+        XCTAssertEqual(mode(folder), 0o700)
+
+        log.append(Data("rotated\n".utf8))
+        XCTAssertEqual(try String(contentsOf: log.previous, encoding: .utf8), "old\none\n")
+        XCTAssertEqual(try String(contentsOf: url, encoding: .utf8), "rotated\n")
+        XCTAssertEqual(mode(url), 0o600)
+
+        let store = PrivateLogFile(url: folder.appendingPathComponent("store.json"))
+        store.replace(with: Data("{}".utf8))
+        XCTAssertEqual(mode(store.url), 0o600)
+    }
+
+    func testPrivateLogFile_neverWritesThroughALink() throws {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent("alttab-log-test-\(UUID())")
+        defer { try? FileManager.default.removeItem(at: folder) }
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        let target = folder.appendingPathComponent("target"), link = folder.appendingPathComponent("events.log")
+        try Data().write(to: target)
+        try FileManager.default.createSymbolicLink(at: link, withDestinationURL: target)
+        PrivateLogFile(url: link).append(Data("title".utf8))
+        XCTAssertEqual(try Data(contentsOf: target).count, 0)
     }
 }

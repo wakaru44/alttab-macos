@@ -6,10 +6,30 @@ import ApplicationServices
 // Private SPI, all in this file (ADR 0002, accepted after founder UAT of 07-06 showed the gaps).
 // Every symbol is resolved at runtime with dlsym: when a macOS release removes or renames one, the factory
 // returns nil and callers keep the public behaviour. Techniques as used by alt-tab-macos and Hammerspoon.
-// (`_AXUIElementGetWindow`, declared in WindowModel.swift since phase 1, is the one SPI linked directly.)
+// None is linked directly, so a missing symbol can never stop the app from loading (08-10).
 
 /// `RTLD_DEFAULT`: search every image loaded in the process.
 private nonisolated(unsafe) let rtldDefault = UnsafeMutableRawPointer(bitPattern: -2)
+
+// MARK: - The CGWindowID of an AX element
+
+/// `_AXUIElementGetWindow` maps an AX element to its window's CGWindowID; there is no public API for it. It joins AX
+/// windows (minimized, titles, raise) with CGWindowList windows. nil: this macOS does not have the symbol.
+enum WindowIDLookup {
+    typealias Resolver = @Sendable (AXUIElement) -> CGWindowID?
+    private typealias GetWindow = @convention(c) (AXUIElement, UnsafeMutablePointer<CGWindowID>) -> AXError
+
+    static let system = makeIfAvailable()
+
+    static func makeIfAvailable(symbol name: String = "_AXUIElementGetWindow") -> Resolver? {
+        guard let symbol = dlsym(rtldDefault, name) else { return nil }
+        let getWindow = unsafeBitCast(symbol, to: GetWindow.self)
+        return { element in
+            var id: CGWindowID = 0
+            return getWindow(element, &id) == .success && id != 0 ? id : nil
+        }
+    }
+}
 
 // MARK: - AX elements of windows on other Spaces
 

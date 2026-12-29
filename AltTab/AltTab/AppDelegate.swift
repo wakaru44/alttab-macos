@@ -125,6 +125,7 @@ class AppDelegate: NSObject, NSApplicationDelegate {
 
     /// The system seams (sets `windowFacts`). Debug: the same seams behind recording decorators (08-02).
     private func makeSeams() -> (control: WindowControlling, runningAppPIDs: () -> [pid_t]) {
+        if !accessibilityService.canIdentifyWindows { preferencesMenu.addCompatibilityWarning() }
         let control = SystemWindowControl(accessibilityService: accessibilityService)
         let facts = SystemWindowFacts(accessibilityService: accessibilityService)
         #if DEBUG
@@ -146,7 +147,7 @@ class AppDelegate: NSObject, NSApplicationDelegate {
         windowTracker.accessibilityGranted()
     }
 
-    /// Every switcher open: liveness pass; in Debug builds also the store dump (`/tmp/alttab-store.json`).
+    /// Every switcher open: liveness pass; in Debug builds also the store dump (`WindowDiagnostics`).
     private func switcherOpened() {
         windowTracker.receive(.switcherOpened)
         #if DEBUG
@@ -157,7 +158,8 @@ class AppDelegate: NSObject, NSApplicationDelegate {
     #if DEBUG
     /// Which SPI symbols resolved on this machine, for the trace header.
     private static func spiAvailability() -> [String: Bool] {
-        ["remoteTokenDiscovery": RemoteTokenWindowDiscovery.makeIfAvailable() != nil,
+        ["windowID": WindowIDLookup.system != nil,
+         "remoteTokenDiscovery": RemoteTokenWindowDiscovery.makeIfAvailable() != nil,
          "spaces": SpacesProbe.makeIfAvailable() != nil,
          "skyLightFocus": SkyLightWindowFocus.makeIfAvailable() != nil]
     }

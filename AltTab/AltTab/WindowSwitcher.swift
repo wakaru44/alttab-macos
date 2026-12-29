@@ -18,7 +18,7 @@ final class WindowSwitcher: WindowSwitching {
     static let queue = DispatchQueue(label: "com.alttab.window-switch", qos: .userInteractive)
 
     private let control: WindowControlling
-    private let log: (String) -> Void
+    private let log: ((String) -> Void)?
     private let queue: WorkExecutor
     private let main: WorkExecutor
     private let timing: Timing
@@ -34,13 +34,13 @@ final class WindowSwitcher: WindowSwitching {
 
     /// - Parameters:
     ///   - control: System side (SkyLight, AX, app control, observation).
-    ///   - log: Switch log (Debug builds append to `/tmp/alttab-events.log`).
+    ///   - log: Switch log (Debug: `~/Library/Logs/AltTab/events.log`); nil in Release: diagnostics are never read.
     ///   - queue: Where switches run (serial `WindowSwitcher.queue`).
     ///   - main: Where outcomes and the app-fallback hook are delivered.
     ///   - timing: Poll and deadlines.
     ///   - sleep, now: Clock (injectable for tests).
     ///   - onAppFallback: Called on main after an app-level fallback so the tracker rescans that app.
-    init(control: WindowControlling, log: @escaping (String) -> Void = DebugEventLog.switcher,
+    init(control: WindowControlling, log: ((String) -> Void)? = EventLog.switcher,
          queue: @escaping WorkExecutor = DispatchScheduler.shared.executor(.switcher),
          main: @escaping WorkExecutor = DispatchScheduler.shared.executor(.main),
          timing: Timing = Timing(),
@@ -63,7 +63,7 @@ final class WindowSwitcher: WindowSwitching {
                   completion: @escaping (SwitchReport) -> Void) {
         onSwitch?(.requested(window))
         if let ticket = requests.join(window.windowID, completion: completion) {
-            log("switch \(window.windowID) re-pressed while in flight: joins request \(ticket) as a retry")
+            log?("switch \(window.windowID) re-pressed while in flight: joins request \(ticket) as a retry")
             main(onFronted)
             return
         }
@@ -91,7 +91,7 @@ final class WindowSwitcher: WindowSwitching {
     func switchReport(_ window: WindowInfo, generation ticket: Int? = nil, onFronted: @escaping () -> Void = {})
         -> SwitchReport {
         let ticket = ticket ?? requests.current
-        var trace = Trace(start: now(), now: now)
+        var trace = Trace(start: now(), now: now, isOn: log != nil)
         frontedHook = onFronted
         landed = nil
         let signpost = Signposts.beginSwitch(window.windowID)
@@ -103,7 +103,7 @@ final class WindowSwitcher: WindowSwitching {
             trace.add("after: \(control.inputContext(windowID: window.windowID))")
         }
         let membership = window.axElement == nil ? "candidate" : "confirmed"
-        log("switch \(window.windowID) \(window.ownerName) pid \(window.ownerPID) placement=\(window.placement) "
+        log?("switch \(window.windowID) \(window.ownerName) pid \(window.ownerPID) placement=\(window.placement) "
             + "\(membership): \(trace.text) -> \(outcome)")
         guard outcome == .switched, let landed = landed else { return SwitchReport(outcome: outcome) }
         return SwitchReport(outcome: outcome, landedID: landed.id, element: landed.element)
@@ -250,7 +250,8 @@ extension WindowSwitcher {
                          trace: inout Trace) -> SwitchOutcome? {
         let (hidden, minimized) = needs
         if hidden {
-            trace.add("unhide=\(control.unhide(pid))")
+            let unhid = control.unhide(pid)
+            trace.add("unhide=\(unhid)")
             guard let restored = waitUntil(timing.restoreDeadline, ticket, { !self.control.isAppHidden(pid) }) else {
                 return .superseded
             }
@@ -284,7 +285,8 @@ extension WindowSwitcher {
         fronted()
         if case .ran(let front) = attempt {
             guard isCurrent(ticket) else { return .superseded }
-            trace.add("skylight \(front) \(control.makeKey(target, pid: pid))")
+            let keys = control.makeKey(target, pid: pid)
+            trace.add("skylight \(front) \(keys)")
             let untilFocused = Wait(deadline: timing.elementlessDeadline, giveUpEarly: Wait.focused(target))
             var element: AXUIElement?
             var result = verify((target, pid), element: nil, wait: untilFocused, ticket: ticket, trace: &trace)
@@ -319,10 +321,12 @@ extension WindowSwitcher {
     private func publicPath(_ target: CGWindowID, pid: pid_t, element: AXUIElement, ticket: Int,
                             trace: inout Trace) -> SwitchOutcome {
         guard isCurrent(ticket) else { return .superseded }
-        trace.add("raise=\(control.raise(element))")
+        let raised = control.raise(element)
+        trace.add("raise=\(raised)")
         guard isCurrent(ticket) else { return .superseded }
         guard control.activate(pid) else { return .failed(.activationRefused) }
-        trace.add("activate, raise=\(control.raise(element))")
+        let raisedAgain = control.raise(element)
+        trace.add("activate, raise=\(raisedAgain)")
         let verification = verify((target, pid), element: element, wait: Wait(deadline: timing.verifyDeadline),
                                   ticket: ticket, trace: &trace)
         if case .landed = verification { landed = (target, element) }
@@ -362,7 +366,8 @@ extension WindowSwitcher {
                 }
                 if !reRaised, let element = element {
                     reRaised = true
-                    trace.add("covered: re-raise=\(control.raise(element))")
+                    let raised = control.raise(element)
+                    trace.add("covered: re-raise=\(raised)")
                 }
             }
             if wait.acceptsRePress, consumeNudge(ticket) {

@@ -290,6 +290,60 @@ final class WindowSwitcherTests: XCTestCase {
         XCTAssertEqual(switcher.switchNow(window(.elsewhere)), .failed(.activationRefused))
     }
 
+    // MARK: 08-10 (Codex review 3, m1): without a log the switch does the same and reads nothing extra
+
+    /// Every step that writes, on every path. A write inside a log message would vanish in Release.
+    func testWithoutALog_sameWritesAndOutcomes_noDiagnosticReads() {
+        typealias Setup = (RecordingWindowControl) -> Void
+        let hidden: Setup = { [element] in $0.hidden = true; $0.minimizedElements = [element] }
+        let staleRaise: Setup = { [element] in $0.refuseRaise = ["W3"]; $0.lookup[3] = element }
+        let covered: Setup = { control in
+            control.observation = { _, log, wid, pid in
+                let raises = log.filter { $0.hasPrefix("raise") }.count
+                return SwitchObservation(frontPID: log.isEmpty ? 99 : pid, focusedWindow: wid, mainWindow: nil,
+                                         onScreen: true, covered: raises < 2)
+            }
+        }
+        let neverShown: Setup = { control in
+            control.observation = { _, log, wid, pid in
+                SwitchObservation(frontPID: log.isEmpty ? 99 : pid, focusedWindow: wid, mainWindow: nil,
+                                  onScreen: false, covered: false, visibleSpaces: [1], windowSpaces: [6])
+            }
+        }
+        let focusedNoElement: Setup = { [element] control in
+            neverShown(control)
+            let base = control.observation
+            control.observation = { sample, log, wid, pid in
+                if log.contains("focus 3") { control.lookup[3] = element }
+                return base(sample, log, wid, pid)
+            }
+        }
+        let crossSpace: Setup = { neverShown($0); $0.active = 12 }
+        let cases: [(String, AXUIElement?, Setup)] = [
+            ("plain", element, { _ in }), ("hidden and minimized", element, hidden), ("stale raise", element, staleRaise),
+            ("covered", element, covered), ("cross-Space, never shown", element, crossSpace),
+            ("no element", nil, neverShown), ("no element, focused", nil, focusedNoElement),
+            ("no SkyLight", element, { $0.skyLightFocuses = false })
+        ]
+        for (name, element, setup) in cases {
+            func run(log: ((String) -> Void)?) -> (RecordingWindowControl, SwitchOutcome) {
+                let control = RecordingWindowControl()
+                control.tag(self.element, "W3", id: 3)
+                setup(control)
+                var clock = Date(timeIntervalSince1970: 0)
+                let switcher = WindowSwitcher(control: control, log: log, queue: Executors.immediate,
+                                              main: Executors.immediate, sleep: { clock.addTimeInterval($0) },
+                                              now: { clock })
+                return (control, switcher.switchNow(window(.elsewhere, element: element)))
+            }
+            let (logged, loggedOutcome) = run(log: { _ in }), (silent, silentOutcome) = run(log: nil)
+            XCTAssertEqual(silent.log, logged.log, name)
+            XCTAssertEqual(silent.sequence, logged.sequence, name)
+            XCTAssertEqual(silentOutcome, loggedOutcome, name)
+            XCTAssertEqual(silent.diagnosticReads, 0, name)
+        }
+    }
+
     // MARK: Without SkyLight
 
     func testSkyLightUnavailable_publicPath() {

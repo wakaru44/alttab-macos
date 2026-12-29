@@ -7,7 +7,7 @@ import ApplicationServices
 ///
 /// Callers (seam decorators, the tracker's input tap, the store, the switcher) only take a timestamp and enqueue a
 /// builder: encoding, element tokens and redaction run on the recorder's serial queue, never on the hotkey path.
-/// Free-text event-log lines share the queue so `/tmp/alttab-events.log` is rendered in trace order, but they are
+/// Free-text event-log lines share the queue so the event log is rendered in trace order, but they are
 /// never stored (they may carry raw titles).
 final class TraceRecorder {
 
@@ -22,6 +22,7 @@ final class TraceRecorder {
     }
 
     private struct Entry {
+        let seq: Int
         let tNs: UInt64
         let isCheckpoint: Bool
         let data: Data
@@ -37,7 +38,8 @@ final class TraceRecorder {
     private let directory: URL
     private let header: () -> TraceHeader
     private let eventLog: (String) -> Void
-    private let encoder: TraceEncoder
+    /// Queue-confined.
+    let encoder: TraceEncoder
     private let jsonEncoder: JSONEncoder = {
         let encoder = JSONEncoder()
         encoder.outputFormatting = [.sortedKeys, .withoutEscapingSlashes]
@@ -55,7 +57,7 @@ final class TraceRecorder {
     ///   - nowNs: monotonic nanoseconds (mach continuous time in the app; virtual time in tests).
     ///   - bundleID: an app's bundle ID by PID (app names are recorded as bundle IDs, founder answer 2).
     ///   - header: built at save time (macOS, build, TCC, SPI).
-    ///   - eventLog: receives each rendered human-readable line (`/tmp/alttab-events.log` in the app).
+    ///   - eventLog: receives each rendered human-readable line (`DebugEventLog` in the app).
     init(limits: Limits = Limits(), queue: @escaping WorkExecutor, nowNs: @escaping () -> UInt64,
          directory: URL = TraceRecorder.defaultDirectory, bundleID: @escaping (pid_t) -> String?,
          header: @escaping () -> TraceHeader, eventLog: @escaping (String) -> Void = { _ in }) {
@@ -153,9 +155,10 @@ final class TraceRecorder {
                          _ build: @escaping (Int, TraceEncoder) -> TraceLine) {
         queue { [self] in
             seq += 1
+            encoder.line = seq
             let line = build(seq, encoder)
             guard let data = try? jsonEncoder.encode(line) else { return }
-            entries.append(Entry(tNs: time, isCheckpoint: isCheckpoint, data: data))
+            entries.append(Entry(seq: seq, tNs: time, isCheckpoint: isCheckpoint, data: data))
             if let text = TraceEventLog.render(line) { eventLog(text) }
             trim(now: time, force: isCheckpoint)
             then?(line)
@@ -172,6 +175,7 @@ final class TraceRecorder {
         guard cut > 0, let checkpoint = entries[...min(cut, entries.count - 1)].lastIndex(where: { $0.isCheckpoint }),
               checkpoint > 0 else { return }
         entries.removeFirst(checkpoint)
+        encoder.forgetElements(before: entries[0].seq)
     }
 
     private func checkTriggers(_ line: TraceSwitch) {
@@ -196,7 +200,7 @@ final class TraceRecorder {
         seq += 1
         let mark = TraceLine.mark(TraceMark(seq: seq, tNs: time, text: note, trigger: reason))
         if let data = try? jsonEncoder.encode(mark) {
-            entries.append(Entry(tNs: time, isCheckpoint: false, data: data))
+            entries.append(Entry(seq: seq, tNs: time, isCheckpoint: false, data: data))
             if let text = TraceEventLog.render(mark) { eventLog(text) }
         }
         _ = write(reason: reason)

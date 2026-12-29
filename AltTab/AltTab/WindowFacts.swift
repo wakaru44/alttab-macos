@@ -266,6 +266,8 @@ final class SystemWindowFacts: WindowFactsProviding {
     }
 
     func axWindows(of app: AppFact) -> [AXWindowFact]? {
+        // Without window IDs an AX list proves nothing: no answer, so CG alone lists the windows (08-10).
+        guard accessibilityService.canIdentifyWindows else { return nil }
         accessibilityService.applyMessagingTimeoutIfNeeded()
         guard let elements = accessibilityService.axWindowsIfAvailable(for: app.pid) else { return nil }
         return elements.compactMap { windowFact($0, pid: app.pid) }

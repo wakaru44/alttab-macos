@@ -44,6 +44,8 @@ final class MockAccessibilityService: AccessibilityProviding {
         stubbedFocusedWindow[pid]
     }
 
+    var canIdentifyWindows = true
+
     func windowID(for element: AXUIElement) -> CGWindowID? {
         windowIDMap.first(where: { CFEqual($0.0, element) })?.1
     }

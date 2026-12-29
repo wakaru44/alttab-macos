@@ -2,11 +2,12 @@
 import Cocoa
 
 /// Debug-only runtime evidence (07-05): on every switcher open, the store and what CGWindowList says, written
-/// as JSON to `/tmp/alttab-store.json` (overwritten). Lets a real session show why a window is or is not listed.
+/// as JSON to `~/Library/Logs/AltTab/store.json` (overwritten, owner-only: it holds window titles). Lets a real
+/// session show why a window is or is not listed.
 /// Compiled out of Release builds.
 enum WindowDiagnostics {
 
-    static let defaultURL = URL(fileURLWithPath: "/tmp/alttab-store.json")
+    static let defaultURL = PrivateLogFile.directory.appendingPathComponent("store.json")
 
     /// Gathers the CG rows and writes the dump on a utility queue: never on the hotkey path.
     static func dump(store: WindowStore, facts: WindowFactsProviding, to url: URL = defaultURL) {
@@ -17,7 +18,7 @@ enum WindowDiagnostics {
                                     runningApps: facts.runningApps(), date: Date())
             guard let data = try? JSONSerialization.data(withJSONObject: report,
                                                          options: [.prettyPrinted, .sortedKeys]) else { return }
-            try? data.write(to: url, options: .atomic)
+            PrivateLogFile(url: url).replace(with: data)
         }
     }
 

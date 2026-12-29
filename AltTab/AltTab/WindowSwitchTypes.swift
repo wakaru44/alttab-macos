@@ -188,7 +188,8 @@ extension WindowControlling {
         let element = acquireElement(for: goal.id, pid: goal.pid)
         trace.add("acquire=\(element != nil)")
         guard let element = element, stillWanted() else { return nil }
-        trace.add("raise=\(raise(element))")
+        let raised = raise(element)
+        trace.add("raise=\(raised)")
         return element
     }
 }
@@ -229,15 +230,20 @@ struct SwitchReport {
 struct Trace {
     let start: Date
     let now: () -> Date
+    /// Whether anybody reads the steps (Debug). Off: no step is evaluated.
+    let isOn: Bool
     private(set) var steps: [String] = []
 
-    init(start: Date, now: @escaping () -> Date) {
+    init(start: Date, now: @escaping () -> Date, isOn: Bool = true) {
         self.start = start
         self.now = now
+        self.isOn = isOn
     }
 
-    mutating func add(_ step: String) {
-        steps.append("+\(Int(now().timeIntervalSince(start) * 1000))ms \(step)")
+    /// `step` is evaluated only when the trace is on (08-10). Never put an action in it: Release would skip it.
+    mutating func add(_ step: @autoclosure () -> String) {
+        guard isOn else { return }
+        steps.append("+\(Int(now().timeIntervalSince(start) * 1000))ms \(step())")
     }
 
     var text: String { steps.joined(separator: "; ") }

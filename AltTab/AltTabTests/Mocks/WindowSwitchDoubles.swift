@@ -59,7 +59,7 @@ final class RecordingWindowControl: WindowControlling {
     }
     func acquireElement(for windowID: CGWindowID, pid: pid_t) -> AXUIElement? { lookup[windowID] }
     func windowID(of element: AXUIElement) -> CGWindowID? { currentIDs.last { CFEqual($0.0, element) }?.1 }
-    func elementPID(_ element: AXUIElement) -> pid_t? { 10 }
+    func elementPID(_ element: AXUIElement) -> pid_t? { diagnosticReads += 1; return 10 }
     func isMinimized(_ element: AXUIElement) -> Bool { minimizedElements.contains { CFEqual($0, element) } }
     func unminimize(_ element: AXUIElement) -> Bool {
         log.append("unminimize \(name(element))")
@@ -88,7 +88,9 @@ final class RecordingWindowControl: WindowControlling {
         log.append("restoreFront \(pid) space \(space)")
         return 0
     }
-    func inputContext(windowID: CGWindowID) -> String { "ctx" }
+    /// Reads that only feed the log.
+    private(set) var diagnosticReads = 0
+    func inputContext(windowID: CGWindowID) -> String { diagnosticReads += 1; return "ctx" }
 }
 
 /// Stub switch for switcher tests: records targets, returns a scripted outcome.

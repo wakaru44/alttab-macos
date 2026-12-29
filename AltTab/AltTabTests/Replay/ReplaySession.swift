@@ -62,7 +62,7 @@ final class ReplaySession {
     private(set) var removed: [CGWindowID] = []
     /// Switch reports, in order.
     private(set) var reports: [Report] = []
-    /// The tracker's and switcher's event log, as `/tmp/alttab-events.log` would have it.
+    /// The tracker's and switcher's event log, as the event log would have it.
     private(set) var log: [String] = []
 
     private let checkpoint: TraceCheckpoint

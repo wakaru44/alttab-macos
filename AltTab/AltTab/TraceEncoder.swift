@@ -11,7 +11,15 @@ final class TraceEncoder {
     /// The per-trace title key. Never written: equal titles match within a trace, titles cannot be recovered or
     /// linked across traces.
     private let salt = SymmetricKey(size: .bits256)
-    private var tokens: [CFHashCode: [(AXUIElement, String)]] = [:]
+    private struct Known {
+        let element: AXUIElement
+        let token: String
+        /// The last line that mentions it.
+        var line: Int
+    }
+    private var tokens: [CFHashCode: [Known]] = [:]
+    /// The line being built (the recorder sets it).
+    var line = 0
     private var tokenCount = 0
     private var bundles: [pid_t: String] = [:]
 
@@ -21,15 +29,32 @@ final class TraceEncoder {
 
     // MARK: Identity and redaction
 
-    /// The element's token (`e1`, `e2`, ...): equal elements (`CFEqual`) share one token for the life of the recorder.
+    /// The element's token (`e1`, `e2`, ...): equal elements (`CFEqual`) share one token as long as a retained line
+    /// mentions them. Tokens are never reused.
     func token(_ element: AXUIElement) -> String {
         let hash = CFHash(element)
-        if let known = tokens[hash]?.first(where: { CFEqual($0.0, element) }) { return known.1 }
+        if let index = tokens[hash]?.firstIndex(where: { CFEqual($0.element, element) }),
+           let known = tokens[hash]?[index] {
+            tokens[hash]?[index].line = line
+            return known.token
+        }
         tokenCount += 1
         let token = "e\(tokenCount)"
-        tokens[hash, default: []].append((element, token))
+        tokens[hash, default: []].append(Known(element: element, token: token, line: line))
         return token
     }
+
+    /// Releases every element that no line from `first` on mentions (08-10). Checkpoints name every element in the
+    /// store, so those stay; a released element seen again gets a new token.
+    func forgetElements(before first: Int) {
+        tokens = tokens.compactMapValues { known in
+            let kept = known.filter { $0.line >= first }
+            return kept.isEmpty ? nil : kept
+        }
+    }
+
+    /// How many elements it holds (tests).
+    var elementCount: Int { tokens.values.reduce(0) { $0 + $1.count } }
 
     /// Length and a keyed hash; empty stays empty.
     func title(_ text: String) -> TraceTitle {
@@ -163,7 +188,7 @@ final class TraceEncoder {
     }
 }
 
-/// `/tmp/alttab-events.log` lines rendered from trace lines (founder answer 10). Calls and checkpoints stay
+/// Event-log lines (`DebugEventLog`) rendered from trace lines (founder answer 10). Calls and checkpoints stay
 /// machine-only; Space, wake and display inputs are already logged by the tracker as text.
 enum TraceEventLog {
     static func render(_ line: TraceLine) -> String? {

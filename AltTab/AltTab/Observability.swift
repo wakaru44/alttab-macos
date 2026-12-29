@@ -15,6 +15,26 @@ enum Log {
     static let metrics = Logger(subsystem: subsystem, category: "metrics")
 }
 
+/// Where the tracker and the switcher send their diagnostics. nil in Release: nobody reads them, so callers build no
+/// message and make none of the system queries that only feed one (08-10).
+enum EventLog {
+    static var tracker: ((String) -> Void)? {
+        #if DEBUG
+        return DebugEventLog.tracker
+        #else
+        return nil
+        #endif
+    }
+
+    static var switcher: ((String) -> Void)? {
+        #if DEBUG
+        return DebugEventLog.switcher
+        #else
+        return nil
+        #endif
+    }
+}
+
 /// Signpost intervals for Instruments (Points of Interest / os_signpost): a tracker scan, a switch, and each switch
 /// round. Cheap when no tool is recording; present in Release too.
 enum Signposts {

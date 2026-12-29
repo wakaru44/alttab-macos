@@ -68,6 +68,26 @@ final class PreferencesMenu {
         menu.insertItem(item, at: 0)
     }
 
+    // MARK: - Compatibility
+
+    /// First in the menu when this macOS lacks the window-ID function (`WindowIDLookup`, 08-10).
+    func addCompatibilityWarning() {
+        let item = NSMenuItem(title: "Limited on this macOS version…", action: #selector(showCompatibility(_:)),
+                              keyEquivalent: "")
+        item.target = self
+        menu.insertItem(NSMenuItem.separator(), at: 0)
+        menu.insertItem(item, at: 0)
+    }
+
+    @objc private func showCompatibility(_ sender: NSMenuItem) {
+        let alert = NSAlert()
+        alert.messageText = "AltTab is limited on this macOS version"
+        alert.informativeText = "This macOS version no longer has a function AltTab uses to identify windows. "
+            + "AltTab still lists windows, but switching may open only the app, and minimized windows may not be "
+            + "restored. Check for a newer version of AltTab."
+        alert.runModal()
+    }
+
     // MARK: - Launch at Login
 
     // The menu checkmark is set once at init; it is not updated when the Settings checkbox changes (Q8).

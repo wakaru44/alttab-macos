@@ -34,14 +34,3 @@ struct WindowInfo {
             ?? NSImage(named: NSImage.applicationIconName) ?? NSImage()
     }
 }
-
-// MARK: - Private SPI
-
-/// Private ApplicationServices symbol that maps an `AXUIElement` window to its `CGWindowID`.
-/// Declared by hand because there is no public API for this mapping; it is what lets AX windows (minimized,
-/// titles, raise) be joined with CGWindowList windows. Undocumented, so it could change in a macOS release.
-@_silgen_name("_AXUIElementGetWindow")
-func _AXUIElementGetWindow(
-    _ element: AXUIElement,
-    _ windowID: UnsafeMutablePointer<CGWindowID>
-) -> AXError

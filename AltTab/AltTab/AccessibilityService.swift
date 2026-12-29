@@ -13,6 +13,7 @@ final class AccessibilityService: AccessibilityProviding {
 
     private let messagingTimeout: Float
     private let setMessagingTimeout: TimeoutSetter
+    private let windowIDResolver: WindowIDLookup.Resolver?
     // Guarded by `timeoutLock`: queries arrive from main, the tracker worker and the enumeration queue.
     private var timeoutApplied = false
     private let timeoutLock = NSLock()
@@ -20,10 +21,13 @@ final class AccessibilityService: AccessibilityProviding {
     /// - Parameters:
     ///   - messagingTimeout: Seconds an AX message may wait for an unresponsive app.
     ///   - setMessagingTimeout: Applies the timeout (the real AX call by default).
+    ///   - windowIDResolver: AX element to CGWindowID (SPI); nil when this macOS lacks it.
     init(messagingTimeout: Float = AccessibilityService.defaultMessagingTimeout,
-         setMessagingTimeout: @escaping TimeoutSetter = AXUIElementSetMessagingTimeout) {
+         setMessagingTimeout: @escaping TimeoutSetter = AXUIElementSetMessagingTimeout,
+         windowIDResolver: WindowIDLookup.Resolver? = WindowIDLookup.system) {
         self.messagingTimeout = messagingTimeout
         self.setMessagingTimeout = setMessagingTimeout
+        self.windowIDResolver = windowIDResolver
         applyMessagingTimeoutIfNeeded()
     }
 
@@ -65,12 +69,11 @@ final class AccessibilityService: AccessibilityProviding {
         return (ref as! AXUIElement) // swiftlint:disable:this force_cast
     }
 
-    /// The CGWindowID of an AX window, through the private `_AXUIElementGetWindow` SPI (no public API exists).
-    /// Returns nil when the call fails or yields 0. If a macOS update removes the SPI, window matching breaks.
+    var canIdentifyWindows: Bool { windowIDResolver != nil }
+
+    /// The CGWindowID of an AX window (`WindowIDLookup`); nil when the call fails or this macOS lacks the SPI.
     func windowID(for element: AXUIElement) -> CGWindowID? {
-        var wid: CGWindowID = 0
-        let result = _AXUIElementGetWindow(element, &wid)
-        return result == .success && wid != 0 ? wid : nil
+        windowIDResolver?(element)
     }
 
     func windowElement(for element: AXUIElement) -> AXUIElement? {

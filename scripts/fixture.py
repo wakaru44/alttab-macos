@@ -8,7 +8,8 @@
       [--from-seq N] [--inputs-until N]          only from the newest checkpoint before line N; no notification or
                                                  switch after line N (their answers stay: they come later)
   fixture.py from-event-log --log FILE --name SLUG [--match REGEX]...
-                                                 switch lines of /tmp/alttab-events.log -> reconstructed fixture
+                                                 switch lines of ~/Library/Logs/AltTab/events.log (Debug
+                                                 app) -> reconstructed fixture
       [--facts TRACE [--since SECONDS]]          + the switched apps' AX notifications, answered from a saved
                                                  trace of the same run (same element tokens)
   fixture.py check [DIR...]                      scrub every committed fixture (allow-list); non-zero on a finding

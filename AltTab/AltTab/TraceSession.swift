@@ -2,7 +2,7 @@
 import Cocoa
 
 /// The Debug build's recorder, wired into the app (08-02): always on (founder answer 3), checkpoints every 10 s,
-/// saves on Save Trace… and on the founder's automatic triggers (answer 4), renders `/tmp/alttab-events.log` from
+/// saves on Save Trace… and on the founder's automatic triggers (answer 4), renders the event log from
 /// the trace (answer 10). Release builds compile none of this.
 final class TraceSession: NSObject {
 
