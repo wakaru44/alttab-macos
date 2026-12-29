@@ -34,7 +34,8 @@ final class ReplayElements {
 /// Reactions (08-08): an answer with `after` is macOS's reaction to a control call the recorded run never made. It
 /// is invisible until our code makes that call; from then on it replaces the answers without `after` for the same
 /// question. Code that never makes the call replays exactly what was recorded. `after` names the function and what it
-/// was called on: an element (`raise:e17`) or a window (`makeKey:53732`). It holds for one switch attempt (08-12).
+/// was called on: an element (`raise:e17`) or a window (`makeKey:53732`). It holds for one switch attempt: the call must be of
+/// this attempt, and the reaction lies between the recorded start of its attempt and the next one's (08-12, 08-13).
 final class ReplayAnswers {
 
     private struct Answer {
@@ -42,6 +43,8 @@ final class ReplayAnswers {
         let result: JSONValue?
         /// `seam.fn` that must have been called first.
         let after: String?
+        /// When the recorded attempt it belongs to starts, and when the next one does (reactions).
+        var attempt: Range<UInt64> = 0..<UInt64.max
         var used = false
     }
 
@@ -63,9 +66,12 @@ final class ReplayAnswers {
         self.now = now
         self.boundary = boundary
         self.advance = advance
+        // A switch attempt starts with `isRunning`.
+        let starts = calls.filter { $0.seam == "control" && $0.function == "isRunning" }.map(\.tNs).sorted()
         for call in calls.sorted(by: { ($0.tNs, $0.seq) < ($1.tNs, $1.seq) }) {
             answers[Self.key(call.seam, call.function, call.args), default: []]
-                .append(Answer(tNs: call.tNs, result: call.result, after: call.after.map { "control.\($0)" }))
+                .append(Answer(tNs: call.tNs, result: call.result, after: call.after.map { "control.\($0)" },
+                               attempt: (starts.last { $0 <= call.tNs } ?? 0)..<(starts.first { $0 > call.tNs } ?? .max)))
             callsByFn["\(call.seam).\(call.function)", default: []].append(call)
         }
     }
@@ -86,9 +92,11 @@ final class ReplayAnswers {
             if case .int(let window)? = fields["window"] { called.insert("\(seam).\(fn):\(window)") }
         }
         let time = now(), limit = boundary()
-        let reacted = answers[key]?.contains { $0.after.map(called.contains) ?? false } ?? false
-        let eligible = { [called] (answer: Answer) in reacted ? answer.after.map(called.contains) ?? false
-                                                              : answer.after == nil }
+        let isReaction = { [called] (answer: Answer) in
+            (answer.after.map(called.contains) ?? false) && answer.attempt.contains(time)
+        }
+        let reacted = answers[key]?.contains(where: isReaction) ?? false
+        let eligible = { (answer: Answer) in reacted ? isReaction(answer) : answer.after == nil }
         if let index = answers[key]?.firstIndex(where: { eligible($0) && !$0.used && $0.tNs >= time && $0.tNs < limit }),
            let answer = answers[key]?[index] {
             answers[key]?[index].used = true

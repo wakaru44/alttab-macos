@@ -164,14 +164,41 @@ struct ReplayHarnessTests {
                       after: "raise:e1")
         ]
         let elements = ReplayElements()
-        let control = ReplayWindowControl(answers: ReplayAnswers(calls: calls, now: { 0 }, boundary: { .max }),
-                                          elements: elements)
+        var now: UInt64 = 0
+        let answers = ReplayAnswers(calls: calls, now: { now }, boundary: { .max }, advance: { now = $0 })
+        let control = ReplayWindowControl(answers: answers, elements: elements)
         #expect(control.isRunning(5))
         #expect(!control.observe(3, pid: 5).onScreen)
         control.raise(elements.element("e1"))
         #expect(control.observe(3, pid: 5).onScreen, "the first attempt raised")
         #expect(control.isRunning(5))
         #expect(!control.observe(3, pid: 5).onScreen, "the second attempt has not")
+    }
+
+    @Test("A second attempt that raises the same element gets its own recorded answers (08-13)")
+    func reactionsStayWithTheirAttempt() {
+        let window: JSONValue = .object(["window": .int(3), "pid": .int(5)])
+        let pid: JSONValue = .object(["pid": .int(5)]), element: JSONValue = .object(["element": .string("e1")])
+        func call(_ time: UInt64, _ function: String, _ args: JSONValue, _ result: JSONValue,
+                  after: String? = nil) -> TraceCall {
+            TraceCall(seq: Int(time), tNs: time, seam: "control", function: function, args: args, result: result,
+                      after: after)
+        }
+        var now: UInt64 = 0
+        let answers = ReplayAnswers(calls: [
+            call(1, "isRunning", pid, .bool(true)), call(2, "raise", element, .bool(true)),
+            call(3, "observe", window, .string("landed"), after: "raise:e1"),
+            call(10, "isRunning", pid, .bool(true)), call(11, "raise", element, .bool(true)),
+            call(12, "observe", window, .string("missed"))
+        ], now: { now }, boundary: { now < 9 ? 9 : .max }, advance: { now = $0 }) // the second request arrives at 9
+        for expected in ["landed", "missed"] {
+            answers.beginAttempt()
+            _ = answers.answer("control", "isRunning", pid)
+            _ = answers.answer("control", "raise", element)
+            #expect(answers.answer("control", "observe", window) == .string(expected))
+            now = 9
+        }
+        #expect(answers.divergences.isEmpty)
     }
 
     /// The store holds candidate 9; the user opens the switcher, `during` happens while Option is held, then the

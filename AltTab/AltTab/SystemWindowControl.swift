@@ -10,19 +10,32 @@ final class SystemWindowControl: WindowControlling {
     private let skyLight: SkyLightWindowFocus?
     private let discovery: RemoteTokenWindowDiscovery?
     private let spaces: SpacesProbe?
+    private let frontmostPID: () -> pid_t?
+    private let onScreenRows: () -> [[String: Any]]
 
     /// - Parameters:
     ///   - skyLight: Exact-window focus (SPI); nil keeps the public path only.
     ///   - discovery: Remote-token reacquisition (SPI); nil skips that route.
     ///   - spaces: Space visibility (SPI); nil leaves Spaces unknown.
+    ///   - frontmostPID, onScreenRows: What `observe` reads from NSWorkspace and the window server (tests).
     init(accessibilityService: AccessibilityProviding,
          skyLight: SkyLightWindowFocus? = SkyLightWindowFocus.makeIfAvailable(),
          discovery: RemoteTokenWindowDiscovery? = RemoteTokenWindowDiscovery.makeIfAvailable(),
-         spaces: SpacesProbe? = SpacesProbe.makeIfAvailable()) {
+         spaces: SpacesProbe? = SpacesProbe.makeIfAvailable(),
+         frontmostPID: @escaping () -> pid_t? = { NSWorkspace.shared.frontmostApplication?.processIdentifier },
+         onScreenRows: @escaping () -> [[String: Any]] = SystemWindowControl.windowServerRows) {
         self.accessibilityService = accessibilityService
         self.skyLight = skyLight
         self.discovery = discovery
         self.spaces = spaces
+        self.frontmostPID = frontmostPID
+        self.onScreenRows = onScreenRows
+    }
+
+    /// On-screen windows, front to back.
+    static func windowServerRows() -> [[String: Any]] {
+        CGWindowListCopyWindowInfo([.optionOnScreenOnly, .excludeDesktopElements], kCGNullWindowID)
+            as? [[String: Any]] ?? []
     }
 
     func isRunning(_ pid: pid_t) -> Bool {
@@ -95,18 +108,17 @@ final class SystemWindowControl: WindowControlling {
     }
 
     func observe(_ windowID: CGWindowID, pid: pid_t) -> SwitchObservation {
-        let front = NSWorkspace.shared.frontmostApplication?.processIdentifier
         let app = AXUIElementCreateApplication(pid)
         let focused = Self.element(app, kAXFocusedWindowAttribute).flatMap { accessibilityService.windowID(for: $0) }
         let main = Self.element(app, kAXMainWindowAttribute).flatMap { accessibilityService.windowID(for: $0) }
-        let rows = CGWindowListCopyWindowInfo([.optionOnScreenOnly, .excludeDesktopElements], kCGNullWindowID)
-            as? [[String: Any]] ?? []
-        let facts = rows.compactMap(SystemWindowFacts.parse)
-        return SwitchObservation(frontPID: front, focusedWindow: focused, mainWindow: main,
+        let facts = onScreenRows().compactMap(SystemWindowFacts.parse)
+        let visibleSpaces = spaces?.visibleSpaces() ?? [], windowSpaces = spaces?.spaces(of: windowID) ?? []
+        // Last: every read above can block, and a background app still reports the window it last had focused. A raise
+        // that follows acts on the front app as it is now (08-13).
+        return SwitchObservation(frontPID: frontmostPID(), focusedWindow: focused, mainWindow: main,
                                  onScreen: facts.contains { $0.id == windowID },
                                  covered: Self.isCovered(windowID, frontToBack: facts),
-                                 visibleSpaces: spaces?.visibleSpaces() ?? [],
-                                 windowSpaces: spaces?.spaces(of: windowID) ?? [])
+                                 visibleSpaces: visibleSpaces, windowSpaces: windowSpaces)
     }
 
     func activeSpace() -> UInt64? {

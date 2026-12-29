@@ -84,8 +84,23 @@ enum WindowEvent {
     /// The user switched to this window through AltTab.
     case switchConfirmed(CGWindowID)
     /// A verified switch: the window that landed, in store terms (07-12 item 9). When the landed ID differs from the
-    /// requested one (re-created window), the node is rekeyed, then fronted.
-    case switchLanded(requested: CGWindowID, landed: CGWindowID, element: AXUIElement?)
+    /// requested one (re-created window), the node is rekeyed, then fronted. `startedFrom`: the element the switch was
+    /// given; `element`: the one it landed with.
+    case switchLanded(requested: CGWindowID, landed: CGWindowID, startedFrom: AXUIElement?, element: AXUIElement?)
+}
+
+// MARK: - Invariants
+
+extension WindowTree {
+    /// Broken invariants (I1-I2 of 07-CONTEXT §10); empty when the tree is consistent.
+    func violations() -> [String] {
+        var found: [String] = []
+        if recency.count != Set(recency).count { found.append("I1: duplicate id in recency") }
+        if Set(recency) != Set(windows.keys) { found.append("I1: recency and windows differ") }
+        for (id, node) in windows where apps[node.pid] == nil { found.append("I1: window \(id) has no app") }
+        if apps[excludedPID] != nil { found.append("I2: excluded pid tracked") }
+        return found
+    }
 }
 
 // MARK: - Admission

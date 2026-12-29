@@ -409,6 +409,22 @@ final class WindowTrackerTests: XCTestCase {
         XCTAssertEqual(store.snapshot.placement(of: 2), .elsewhere)
     }
 
+    /// 08-13: a liveness pass lands between the two samples of one scan. The scan's own Space snapshot is newer, its CG
+    /// rows are older; neither snapshot knows window 2.
+    func testScanStraddledByLiveness_doesNotPlaceFromItsOlderCGRows() {
+        facts.spaces = SpaceSnapshot(visible: [1], membership: [1: [1], 2: [1], 3: [1]])
+        tracker.startTracking()
+        facts.cg = [1, 2, 3].map { TreeFacts.cg($0, pid: $0 == 3 ? 4002 : 4001, onScreen: false) }
+        facts.betweenSamples = { [unowned self] in
+            self.facts.live = [1, 2, 3]
+            self.facts.spaces = SpaceSnapshot(visible: [1], membership: [1: [1], 3: [1]])
+            self.tracker.refreshLiveness()
+            self.facts.spaces = SpaceSnapshot(visible: [1], membership: [1: [1], 3: [1]])
+        }
+        tracker.rescan(pid: 4001)
+        XCTAssertEqual(store.snapshot.placement(of: 2), .onCurrentSpace)
+    }
+
     func testFailedCGScan_neverWipesTheStore() {
         tracker.startTracking()
         facts.cg = nil

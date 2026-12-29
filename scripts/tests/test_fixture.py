@@ -116,6 +116,19 @@ class ImportTests(unittest.TestCase):
         self.assertEqual(fixture.trim([busy, call(2, 2)])[0][0]["seq"], 1)
         self.assertEqual(fixture.cut(lines, from_seq=6)[0]["seq"], 3)
 
+    def test_import_says_what_a_replay_cannot_know(self):
+        def step(seq, kind, **fields):
+            return {"v": 1, "kind": kind, "seq": seq, "t_ns": seq, **fields}
+
+        request = {"phase": "request", "window": 3, "pid": 7, "placement": "elsewhere"}
+        opened = step(2, "notif", name="switcherOpened")
+        self.assertEqual(fixture.missing_inputs([checkpoint(1, 1), opened, step(3, "switch", **request)]), [])
+        lines = [dict(checkpoint(1, 1), inFlight=2), step(3, "switch", **request)]
+        self.assertEqual(len(fixture.missing_inputs(lines)), 2)
+        fixture.cmd_import(SimpleNamespace(trace=str(self.write(lines)), name="busy", force=False))
+        readme = (fixture.FIXTURES / "busy" / "README.md").read_text()
+        self.assertEqual(readme.count("Not replayed exactly"), 2, readme)
+
     def test_cut_keeps_one_moment_and_the_answers_to_its_inputs(self):
         def notif(seq):
             return {"v": 1, "kind": "notif", "seq": seq, "t_ns": seq, "name": "didWake"}

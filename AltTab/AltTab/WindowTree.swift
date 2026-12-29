@@ -65,8 +65,8 @@ struct WindowTree {
             applySpaces(snapshot)
         case .switchConfirmed(let id):
             moveToFront(id)
-        case .switchLanded(let requested, let landed, let element):
-            land(requested, as: landed, element: element)
+        case .switchLanded(let requested, let landed, let start, let element):
+            land(requested, as: landed, element: element, startedFrom: start)
         }
         return nil
     }
@@ -80,9 +80,16 @@ struct WindowTree {
         return node.pid
     }
 
-    /// A verified switch: rekey a re-created window to the landed ID, then front it.
-    private mutating func land(_ requested: CGWindowID, as landed: CGWindowID, element: AXUIElement?) {
-        if let element = element { rekey(requested, to: landed, element: element) }
+    /// A verified switch: rekey a re-created window to the landed ID, then front it. If the landed window holds another
+    /// element than the one the switch started from, the tracker learned it meanwhile: it stays (08-13).
+    private mutating func land(_ requested: CGWindowID, as landed: CGWindowID, element: AXUIElement?,
+                               startedFrom start: AXUIElement?) {
+        if var element = element {
+            if let held = windows[landed]?.membership.element, !(start.map { CFEqual($0, held) } ?? false) {
+                element = held
+            }
+            rekey(requested, to: landed, element: element)
+        }
         moveToFront(windows[landed] != nil ? landed : requested)
     }
 
@@ -276,9 +283,10 @@ struct WindowTree {
                                 uniquingKeysWith: { first, _ in first })
         var added: [CGWindowID] = []
 
+        // CG rows sampled before another lane's snapshot place nothing, even if this scan's own Space sample, taken
+        // after its rows, is newer still (08-12, 08-13).
+        let isNewest = spaces.map { $0.stamp <= scan.cgStamp } ?? true
         if let snapshot = scan.spaces { accept(snapshot) }
-        // An overtaken scan's on-screen bits are older than the newest snapshot: they place nothing (08-12).
-        let isNewest = spaces.map { $0.stamp <= max(scan.cgStamp, scan.spaces?.stamp ?? 0) } ?? true
         for appScan in scan.apps where appScan.app.pid != excludedPID && !isStale(appScan.app) {
             addApp(appScan.app)
             added += reconcile(appScan, cgByID: cgByID, cgWindows: scan.cgWindows,
@@ -374,16 +382,6 @@ extension WindowTree {
         case .minimized: return .minimized
         case .elsewhere: return .elsewhere
         }
-    }
-
-    /// Broken invariants (I1-I2 of 07-CONTEXT §10); empty when the tree is consistent.
-    func violations() -> [String] {
-        var found: [String] = []
-        if recency.count != Set(recency).count { found.append("I1: duplicate id in recency") }
-        if Set(recency) != Set(windows.keys) { found.append("I1: recency and windows differ") }
-        for (id, node) in windows where apps[node.pid] == nil { found.append("I1: window \(id) has no app") }
-        if apps[excludedPID] != nil { found.append("I2: excluded pid tracked") }
-        return found
     }
 
     /// A tree restored from a trace checkpoint (08-01 replay). No event is replayed: the parts are taken as they are.

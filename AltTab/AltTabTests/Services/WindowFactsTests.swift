@@ -186,7 +186,12 @@ final class StubFacts: WindowFactsProviding {
         guard let live = live, !live.isEmpty else { return nil }
         return (live, EvidenceClock.next())
     }
-    func spaceSnapshot() -> SpaceSnapshot? { spaces }
+    /// Runs between the CG and the Space sample of a scan.
+    var betweenSamples: (() -> Void)?
+    func spaceSnapshot() -> SpaceSnapshot? {
+        if let event = betweenSamples { betweenSamples = nil; event() }
+        return spaces
+    }
     func focusedWindow(of pid: pid_t) -> AXWindowFact? { focused[pid] }
     /// Windows deep discovery finds per app (other Spaces); calls are recorded.
     var discoverable: [pid_t: [AXWindowFact]] = [:]

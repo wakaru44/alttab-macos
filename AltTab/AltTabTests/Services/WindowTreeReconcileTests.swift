@@ -479,7 +479,7 @@ final class WindowTreeEvidenceTests: XCTestCase {
         apply(.appLaunched(TreeFacts.app(10)))
         apply(.windowCreated(TreeFacts.ax(3, pid: 10, element: element)))
         apply(.windowCreated(TreeFacts.ax(4, pid: 10)))
-        apply(.switchLanded(requested: 3, landed: 8518, element: element))
+        apply(.switchLanded(requested: 3, landed: 8518, startedFrom: element, element: element))
         XCTAssertEqual(tree.recency, [8518, 4], "one node, under the landed ID, in front")
         XCTAssertNotNil(tree.windows[8518]?.membership.element)
     }

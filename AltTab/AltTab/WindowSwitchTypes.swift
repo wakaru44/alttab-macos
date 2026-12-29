@@ -214,7 +214,7 @@ extension WindowStoring {
     func recordSwitch(_ report: SwitchReport, for window: WindowInfo) {
         guard report.outcome == .switched else { return }
         send(.switchLanded(requested: window.windowID, landed: report.landedID ?? window.windowID,
-                           element: report.element))
+                           startedFrom: window.axElement, element: report.element))
     }
 }
 

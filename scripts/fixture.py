@@ -202,6 +202,25 @@ def cut(lines, from_seq=None, inputs_until=None):
     return lines
 
 
+def missing_inputs(lines):
+    """What a replay of these lines cannot know, one sentence each (empty: nothing found)."""
+    found = []
+    start = next(line for line in lines if line["kind"] == "checkpoint")
+    if start.get("inFlight"):
+        found.append(f"starts at a busy checkpoint (line {start['seq']}): {start['inFlight']} scan(s) or switch(es) "
+                     "had begun before it and are not replayed")
+    is_open = False
+    for line in lines:
+        if line["kind"] == "notif" and line.get("name") == "switcherOpened":
+            is_open = True
+        elif line["kind"] == "switch" and line.get("phase") == "request":
+            if not is_open:
+                found.append(f"the switcher was opened before the start for the request at line {line['seq']}: replay "
+                             "reads the window list at the request, not at the open")
+            is_open = False
+    return found
+
+
 def cmd_import(args):
     global FIXTURES
     if getattr(args, "fixtures", None):
@@ -224,6 +243,9 @@ def cmd_import(args):
         print("\n".join(findings), file=sys.stderr)
         raise SystemExit(f"{len(findings)} scrub finding(s): not imported")
     kept, packed, later = trim(lines)
+    missing = missing_inputs(kept)
+    for sentence in missing:
+        print(f"warning: {sentence}", file=sys.stderr)
     marks = [line for line in kept if line["kind"] == "mark"]
     header = next((line for line in kept if line["kind"] == "header"), {})
     note = marks[-1]["text"] if marks else "(no mark)"
@@ -234,7 +256,8 @@ def cmd_import(args):
               f"- macOS: {header.get('macos', '?')}; hardware {header.get('hardware', '?')}.\n"
               f"- Triggers: {', '.join(sorted({m.get('trigger') or 'note' for m in marks})) or 'none'}.\n"
               f"- Starts at the {'a later (size limit)' if later else 'oldest'} checkpoint; {len(kept)} lines, "
-              f"{len(packed)} bytes gzipped.\n{reaction}- Expected: TODO. Fix: TODO.\n")
+              f"{len(packed)} bytes gzipped.\n{reaction}"
+              + "".join(f"- Not replayed exactly: {sentence}.\n" for sentence in missing) + "- Expected: TODO. Fix: TODO.\n")
     folder = write_fixture(args.name, kept, packed, expect, readme, args.force, getattr(args, "keep_docs", False))
     print(f"{folder}: {len(kept)} lines, {len(packed)} bytes gzipped"
           f"{' (later checkpoint: size limit)' if later else ''}; fill expect.json and README.md")

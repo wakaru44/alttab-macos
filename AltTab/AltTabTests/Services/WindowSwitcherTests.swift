@@ -324,6 +324,40 @@ final class WindowSwitcherTests: XCTestCase {
         XCTAssertEqual(store.orderedWindows().map { $0.windowID }, [3])
     }
 
+    /// 08-13: a focus event gives the store a newer element while the switch, which began with the old one, is still
+    /// verifying. The late report must not bring the old one back.
+    func testLanding_doesNotReplaceAnElementTheTrackerLearnedMeanwhile() {
+        let store = WindowStore(excludedPID: 1)
+        store.send(.appLaunched(TreeFacts.app(10)))
+        store.send(.windowCreated(TreeFacts.ax(3, pid: 10, element: element)))
+        let main = ManualExecutor(), newer = TreeFacts.element(33)
+        let requested = store.orderedWindows()[0]
+        make(main: main.executor).switchTo(requested, onFronted: {}) { store.recordSwitch($0, for: requested) }
+        store.send(.focused(TreeFacts.ax(3, pid: 10, element: newer)))
+        main.runAll()
+        XCTAssertTrue(store.orderedWindows()[0].axElement.map { CFEqual($0, newer) } ?? false)
+    }
+
+    /// The element the switch started from had gone stale and was reacquired: that one is news.
+    func testLanding_replacesTheStaleElementItStartedFrom() {
+        let store = WindowStore(excludedPID: 1), stale = TreeFacts.element(34)
+        store.send(.appLaunched(TreeFacts.app(10)))
+        store.send(.windowCreated(TreeFacts.ax(3, pid: 10, element: stale)))
+        control.lookup[3] = element
+        let requested = store.orderedWindows()[0]
+        switcher.switchTo(requested, onFronted: {}) { store.recordSwitch($0, for: requested) }
+        XCTAssertTrue(store.orderedWindows()[0].axElement.map { CFEqual($0, element) } ?? false)
+    }
+
+    /// 08-13: the user goes to another app while `observe` waits on AX and the window server.
+    func testObserve_readsTheFrontAppLast() {
+        var front: pid_t = 10
+        let system = SystemWindowControl(accessibilityService: MockAccessibilityService(), skyLight: nil, discovery: nil,
+                                         spaces: nil, frontmostPID: { front },
+                                         onScreenRows: { front = 99; return [] })
+        XCTAssertEqual(system.observe(3, pid: 999_999).frontPID, 99, "never older than the rest of the sample")
+    }
+
     func testElementless_reopenRefused_fails() {
         control.skyLightFocuses = false
         control.reopenWorks = false
