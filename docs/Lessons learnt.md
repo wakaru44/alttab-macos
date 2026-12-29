@@ -111,6 +111,6 @@ Result: Second+ invocation shows thumbnails instantly (no flash!)
 At some point I had 2 different builds of the app coexisting somehow.
 I had to clean up everything to find it and remove it.
 
-**Location found**: `/Users/jmorales/Applications/AltTab.app` (old installed version)
+**Location found**: `~/Applications/AltTab.app` (old installed version)
 
 **Lesson**: Always check for existing installed versions before debugging permission issues.

@@ -38,7 +38,7 @@ A deliberately wrong expectation (`CANARY_EXPECTATIONS=<file>`, A3 expecting ID 
 
 `MACOS CHANGED A3 (a destroyed window leaves CG quickly; window IDs are not reused within a session): idReused:
 expected true on macOS 26.x, observed idReused=false on macOS 26.7.3 (25G342). Depends: ADR 0003 evidence-only
-removal, liveness by ID. Trace: /Users/jmorales/Library/Logs/AltTab/canary/2026-12-27T22-09-52Z-canary.jsonl.`
+removal, liveness by ID. Trace: ~/Library/Logs/AltTab/canary/2026-12-27T22-09-52Z-canary.jsonl.`
 
 ## Evidence
 
