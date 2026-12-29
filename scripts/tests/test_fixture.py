@@ -162,6 +162,39 @@ class EventLogTests(unittest.TestCase):
         raise_call = next(line for line in lines if line.get("fn") == "raise")
         self.assertEqual(raise_call["args"], {"element": "e9"})
 
+    def test_raise_reaction_comes_from_a_landed_switch_of_the_same_element(self):
+        log = "2026-12-27T15:31:20Z switch request 6476 pid 3485 onCurrentSpace e9\n" + self.LINE
+        (item,) = fixture.lift_event_log(log, [])
+        where = {"window": 6476, "pid": 3485}
+        fact = {"id": 6476, "pid": 3485, "title": TITLE, "minimized": False, "element": "e9"}
+        missed = {"onScreen": False, "covered": False, "frontPID": 3485, "focusedWindow": 6476, "visibleSpaces": [8],
+                  "windowSpaces": [1459]}
+
+        def traced(element="e9", focused=6476):
+            return [checkpoint(1, 0),
+                    call(2, 10, "makeKey", "makeKey=[0, 0]", seam="control", args=where),
+                    call(3, 20, "fact", dict(fact, element=element), args={"element": element, "pid": 3485}),
+                    call(4, 1000, "observe", dict(missed, focusedWindow=focused), seam="control", args=where)]
+
+        added = fixture.raise_reaction(traced(), item)
+        self.assertEqual(fixture.scrub(added), [])
+        self.assertEqual([(line["fn"], line["after"], line["seq"]) for line in added],
+                         [("acquireElement", "makeKey", 5), ("raise", "makeKey", 6), ("observe", "raise", 7)])
+        self.assertEqual(added[2]["t_ns"] - added[1]["t_ns"], 34_000_000, "landed 34 ms after the raise, as logged")
+        self.assertTrue(added[2]["result"]["onScreen"])
+        for bad in (traced(element="e8"), traced(focused=1)):
+            with self.assertRaises(SystemExit):
+                fixture.raise_reaction(bad, item)
+        with tempfile.TemporaryDirectory() as tmp:
+            self.addCleanup(setattr, fixture, "FIXTURES", fixture.FIXTURES)
+            trace, events = Path(tmp) / "t.jsonl", Path(tmp) / "events.log"
+            trace.write_bytes(fixture.encode(traced()))
+            events.write_text(log)
+            fixture.main(["import", "--trace", str(trace), "--name", "case", "--fixtures", tmp,
+                          "--raise-log", str(events), "--raise-match", "switch 6476 "])
+            kept = fixture.read_trace(Path(tmp) / "case" / "trace.jsonl.gz")
+            self.assertEqual([line["fn"] for line in kept if "after" in line], ["acquireElement", "raise", "observe"])
+
     def test_unknown_steps_and_no_match_fail_loudly(self):
         with self.assertRaises(SystemExit):
             fixture.lift_event_log(self.LINE.replace("raise=true", "teleport=true"), [])

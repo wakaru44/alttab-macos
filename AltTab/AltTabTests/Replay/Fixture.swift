@@ -50,7 +50,12 @@ struct Fixture: Sendable, CustomTestStringConvertible {
 
     /// Replays the trace and checks the expectation.
     func replay() throws -> FixtureResult {
-        let session = try ReplaySession(lines: lines())
+        try replay(lines())
+    }
+
+    /// Replays already decoded lines (repeated runs decode the trace once).
+    func replay(_ lines: [TraceLine]) throws -> FixtureResult {
+        let session = try ReplaySession(lines: lines)
         let finished = session.play()
         return FixtureResult(session: session, finished: finished, expectation: try expectation())
     }

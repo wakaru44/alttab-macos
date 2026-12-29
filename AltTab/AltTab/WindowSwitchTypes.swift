@@ -104,6 +104,11 @@ extension Wait {
             elapsed >= threshold && !observed.onScreen && observed.visibleSpaces == before.visibleSpaces
         }
     }
+
+    /// Stop as soon as the app reports the window focused, landed or not (08-08).
+    static func focused(_ target: CGWindowID) -> (SwitchObservation, TimeInterval) -> Bool {
+        { observed, _ in observed.focusedWindow == target }
+    }
 }
 
 extension Verification {
@@ -157,6 +162,35 @@ protocol WindowControlling: AnyObject {
     func activeSpace() -> UInt64?
     /// Upstream origin-Space repair: make `pid` the front process remembered by `space` only. Raw CGError or nil.
     func restoreFront(_ pid: pid_t, ofSpace space: UInt64) -> Int32?
+}
+
+extension WindowControlling {
+    /// AXRaise; when it fails (stale element), reacquire by ID and raise again (upstream raiseHealingStaleElement).
+    func raiseHealingStale(_ element: AXUIElement, target: CGWindowID, pid: pid_t,
+                           steps: inout [String]) -> AXUIElement {
+        if raise(element) {
+            steps.append("raise=true")
+            return element
+        }
+        guard let fresh = acquireElement(for: target, pid: pid) else {
+            steps.append("raise=false, reacquire=false")
+            return element
+        }
+        steps.append("raise=false, reacquired raise=\(raise(fresh))")
+        return fresh
+    }
+
+    /// For a window SkyLight focused without an element (08-08): focus alone does not move to its Space, AXRaise
+    /// does. AX only, no second synthetic click. nil when there is still no element or the switch was superseded
+    /// while acquiring (which can block).
+    func acquireAndRaise(_ goal: WindowSwitcher.Goal, stillWanted: () -> Bool, trace: inout Trace) -> AXUIElement? {
+        guard stillWanted() else { return nil }
+        let element = acquireElement(for: goal.id, pid: goal.pid)
+        trace.add("acquire=\(element != nil)")
+        guard let element = element, stillWanted() else { return nil }
+        trace.add("raise=\(raise(element))")
+        return element
+    }
 }
 
 /// A switch request or its report, as the trace recorder sees it (08-02).

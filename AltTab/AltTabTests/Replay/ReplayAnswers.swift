@@ -30,11 +30,17 @@ final class ReplayElements {
 /// `now` (inputs that arrived faster than the worker answered). Serving an answer from the window moves virtual
 /// time to when it was recorded, so deadlines (switch rounds) see the time macOS took. No recorded answer at all
 /// is a divergence. Order of calls is never matched: one extra read by a refactor does not break a fixture.
+///
+/// Reactions (08-08): an answer with `after` is macOS's reaction to a control call the recorded run never made. It
+/// is invisible until our code makes that call; from then on it replaces the answers without `after` for the same
+/// question. Code that never makes the call replays exactly what was recorded.
 final class ReplayAnswers {
 
     private struct Answer {
         let tNs: UInt64
         let result: JSONValue?
+        /// `seam.fn` that must have been called first.
+        let after: String?
         var used = false
     }
 
@@ -48,6 +54,8 @@ final class ReplayAnswers {
     private(set) var divergences: [String] = []
     /// Every call made, `seam.fn args` (determinism checks).
     private(set) var made: [String] = []
+    /// Every function called so far, `seam.fn`.
+    private var called: Set<String> = []
 
     init(calls: [TraceCall], now: @escaping () -> UInt64, boundary: @escaping () -> UInt64,
          advance: @escaping (UInt64) -> Void = { _ in }) {
@@ -56,7 +64,7 @@ final class ReplayAnswers {
         self.advance = advance
         for call in calls.sorted(by: { ($0.tNs, $0.seq) < ($1.tNs, $1.seq) }) {
             answers[Self.key(call.seam, call.function, call.args), default: []]
-                .append(Answer(tNs: call.tNs, result: call.result))
+                .append(Answer(tNs: call.tNs, result: call.result, after: call.after.map { "control.\($0)" }))
             callsByFn["\(call.seam).\(call.function)", default: []].append(call)
         }
     }
@@ -69,18 +77,22 @@ final class ReplayAnswers {
     func answer(_ seam: String, _ fn: String, _ args: JSONValue? = nil) -> JSONValue? {
         let key = Self.key(seam, fn, args)
         made.append(key)
+        called.insert("\(seam).\(fn)")
         let time = now(), limit = boundary()
-        if let index = answers[key]?.firstIndex(where: { !$0.used && $0.tNs >= time && $0.tNs < limit }),
+        let reacted = answers[key]?.contains { $0.after.map(called.contains) ?? false } ?? false
+        let eligible = { [called] (answer: Answer) in reacted ? answer.after.map(called.contains) ?? false
+                                                              : answer.after == nil }
+        if let index = answers[key]?.firstIndex(where: { eligible($0) && !$0.used && $0.tNs >= time && $0.tNs < limit }),
            let answer = answers[key]?[index] {
             answers[key]?[index].used = true
             advance(answer.tNs)
             return answer.result ?? .null
         }
-        if let latest = answers[key]?.last(where: { $0.tNs < limit }) { return latest.result ?? .null }
+        if let latest = answers[key]?.last(where: { eligible($0) && $0.tNs < limit }) { return latest.result ?? .null }
         // A burst of inputs faster than the worker (six AX title changes in 0.7 ms, answers 5 ms later, founder
         // trace 2026-12-27): the answer comes after the next input. Take the earliest unused one, without moving
         // virtual time past that input.
-        if let index = answers[key]?.firstIndex(where: { !$0.used && $0.tNs >= time }),
+        if let index = answers[key]?.firstIndex(where: { eligible($0) && !$0.used && $0.tNs >= time }),
            let answer = answers[key]?[index] {
             answers[key]?[index].used = true
             return answer.result ?? .null

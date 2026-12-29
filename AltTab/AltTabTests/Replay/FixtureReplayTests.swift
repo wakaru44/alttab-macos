@@ -25,9 +25,10 @@ struct FixtureReplayTests {
     /// The same trace gives the same tree and the same calls every time (no flake: 100 runs).
     @Test("Fixture replay is deterministic", arguments: Fixture.all)
     func deterministic(_ fixture: Fixture) throws {
-        let first = try fixture.replay().digest
+        let lines = try fixture.lines()
+        let first = try fixture.replay(lines).digest
         for run in 2...100 {
-            let digest = try fixture.replay().digest
+            let digest = try fixture.replay(lines).digest
             guard digest == first else {
                 Issue.record("\(fixture.slug): run \(run) differs from run 1\n--- run 1\n\(first)\n--- run \(run)\n\(digest)")
                 return

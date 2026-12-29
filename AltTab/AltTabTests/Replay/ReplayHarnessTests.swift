@@ -127,6 +127,26 @@ struct ReplayHarnessTests {
         #expect(facts.divergences.first?.contains("never recorded") == true)
     }
 
+    @Test("Reactions: hidden until our code makes the call, then they replace the recorded answers")
+    func reactions() {
+        let window: JSONValue = .object(["window": .int(3), "pid": .int(5)])
+        let element: JSONValue = .object(["element": .string("e1")])
+        let calls = [
+            TraceCall(seq: 1, tNs: 5, seam: "control", function: "observe", args: window, result: .string("missed")),
+            TraceCall(seq: 2, tNs: 7, seam: "control", function: "observe", args: window, result: .string("landed"),
+                      after: "raise"),
+            TraceCall(seq: 3, tNs: 9, seam: "control", function: "observe", args: window, result: .string("missed")),
+            TraceCall(seq: 4, tNs: 6, seam: "control", function: "raise", args: element, result: .bool(true))
+        ]
+        let answers = ReplayAnswers(calls: calls, now: { 0 }, boundary: { .max })
+        #expect(answers.answer("control", "observe", window) == .string("missed"))
+        #expect(answers.answer("control", "observe", window) == .string("missed"), "the reaction is skipped")
+        #expect(answers.answer("control", "raise", element) == .bool(true))
+        #expect(answers.answer("control", "observe", window) == .string("landed"))
+        #expect(answers.answer("control", "observe", window) == .string("landed"), "and it stays")
+        #expect(answers.divergences.isEmpty)
+    }
+
     @Test("Inputs faster than the worker: an answer after the next input is still served, in order")
     func burst() {
         let calls = [5, 6].enumerated().map { index, time in

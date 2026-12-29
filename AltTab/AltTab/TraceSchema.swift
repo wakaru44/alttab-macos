@@ -138,9 +138,12 @@ struct TraceCall: Codable, Equatable {
     var err: Int32?
     var durUs: UInt64?
     var thread: String?
+    /// Fixtures only (08-08): this answer exists only once our code has called the control function named here. It is
+    /// macOS's reaction to a step the recorded run never took. The recorder never writes it.
+    var after: String?
 
     private enum CodingKeys: String, CodingKey {
-        case seq, tNs = "t_ns", seam, function = "fn", args, result, err, durUs = "dur_us", thread
+        case seq, tNs = "t_ns", seam, function = "fn", args, result, err, durUs = "dur_us", thread, after
     }
 }
 

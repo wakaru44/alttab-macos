@@ -209,7 +209,7 @@ final class WindowSwitcher: WindowSwitching {
         let keys = control.makeKey(target, pid: pid)
         guard isCurrent(ticket) else { return .stop(.superseded) }
         var steps: [String] = []
-        current = raiseHealingStale(current, target: target, pid: pid, steps: &steps)
+        current = control.raiseHealingStale(current, target: target, pid: pid, steps: &steps)
         if isCurrent(ticket) { repairOrigin(origin, targetPID: pid, steps: &steps) }
         trace.add("round \(round) skylight \(front) \(keys); \(steps.joined(separator: "; ")); "
                   + "input: \(control.inputContext(windowID: target))")
@@ -276,7 +276,8 @@ extension WindowSwitcher {
         steps.append("origin Space \(space) front \(front) restored=\(result.map(String.init) ?? "unavailable")")
     }
 
-    /// No AX element (Steam/CEF, or a candidate AX never listed): an exact SkyLight attempt, then reopen the app.
+    /// No AX element (Steam/CEF, or a candidate AX never listed): an exact SkyLight attempt, a raise as soon as the
+    /// app reports the window focused (its element can be acquired from then on, 08-08), then reopen the app.
     private func elementless(_ target: CGWindowID, pid: pid_t, ticket: Int, trace: inout Trace) -> SwitchOutcome {
         guard isCurrent(ticket) else { return .superseded }
         let attempt = control.frontProcess(target, pid: pid)
@@ -284,10 +285,18 @@ extension WindowSwitcher {
         if case .ran(let front) = attempt {
             guard isCurrent(ticket) else { return .superseded }
             trace.add("skylight \(front) \(control.makeKey(target, pid: pid))")
-            switch verify((target, pid), element: nil, wait: Wait(deadline: timing.elementlessDeadline),
-                          ticket: ticket, trace: &trace) {
+            let untilFocused = Wait(deadline: timing.elementlessDeadline, giveUpEarly: Wait.focused(target))
+            var element: AXUIElement?
+            var result = verify((target, pid), element: nil, wait: untilFocused, ticket: ticket, trace: &trace)
+            if case .missed(let seen) = result, seen.focusedWindow == target {
+                element = control.acquireAndRaise((target, pid), stillWanted: { isCurrent(ticket) }, trace: &trace)
+                let deadline = element == nil ? timing.elementlessDeadline : timing.verifyDeadline
+                result = verify((target, pid), element: element, wait: Wait(deadline: deadline), ticket: ticket,
+                                trace: &trace)
+            }
+            switch result {
             case .landed:
-                landed = (target, nil)
+                landed = (target, element)
                 return .switched
             case .superseded: return .superseded
             case .missed, .nudged: break
@@ -321,21 +330,6 @@ extension WindowSwitcher {
     }
 
     // MARK: Steps
-
-    /// AXRaise; when it fails (stale element), reacquire by ID and raise again (upstream raiseHealingStaleElement).
-    private func raiseHealingStale(_ element: AXUIElement, target: CGWindowID, pid: pid_t,
-                                   steps: inout [String]) -> AXUIElement {
-        if control.raise(element) {
-            steps.append("raise=true")
-            return element
-        }
-        guard let fresh = control.acquireElement(for: target, pid: pid) else {
-            steps.append("raise=false, reacquire=false")
-            return element
-        }
-        steps.append("raise=false, reacquired raise=\(control.raise(fresh))")
-        return fresh
-    }
 
     private func currentID(of element: AXUIElement?, fallback: CGWindowID, trace: inout Trace) -> CGWindowID {
         guard let element = element, let current = control.windowID(of: element), current != fallback else {

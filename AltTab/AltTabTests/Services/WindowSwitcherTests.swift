@@ -230,6 +230,60 @@ final class WindowSwitcherTests: XCTestCase {
         XCTAssertTrue(fallbacks.isEmpty)
     }
 
+    // MARK: 08-08 SkyLight focuses an element-less window, its Space does not move
+
+    /// Focused at once, on screen only after a raise. The element becomes acquirable with the focus.
+    private func scriptElementAppearsWithFocus(landsAfterRaise: Bool = true) {
+        control.observation = { [unowned self] _, log, wid, pid in
+            let focused = log.contains("focus 3")
+            if focused { self.control.lookup[3] = self.element }
+            let raised = landsAfterRaise && log.contains("raise W3")
+            return self.observation(front: focused ? pid : 99, focused: focused ? wid : 7, onScreen: raised,
+                                    windowSpaces: [6], visible: [raised ? 6 : 1])
+        }
+    }
+
+    func testElementless_focusedOffScreen_acquiredAndRaised_noSecondClick_noReopen() {
+        scriptElementAppearsWithFocus()
+        let report = switcher.switchReport(window(.elsewhere))
+        XCTAssertEqual(report.outcome, .switched)
+        XCTAssertEqual(writes, ["focus 3", "raise W3"])
+        XCTAssertEqual(control.sequence, ["front 3", "key 3", "raise W3"], "one synthetic click")
+        XCTAssertTrue(report.element.map { CFEqual($0, element) } ?? false, "the store learns the element")
+        XCTAssertTrue(slept.isEmpty, "raised on the first focused sample, not after the 600 ms deadline")
+    }
+
+    func testElementless_raisedButNeverShown_stillFallsBackToReopen() {
+        scriptElementAppearsWithFocus(landsAfterRaise: false)
+        XCTAssertEqual(switcher.switchNow(window(.elsewhere)), .appOnly)
+        XCTAssertEqual(writes, ["focus 3", "raise W3", "reopen 10"])
+        XCTAssertEqual(control.sequence.filter { $0 == "key 3" }.count, 1, "never a second synthetic click")
+    }
+
+    func testElementless_focusedButStillNoElement_keepsWaitingForTheSpace() {
+        control.observation = { [unowned self] sample, _, wid, pid in
+            self.observation(front: pid, focused: wid, onScreen: sample > 4)
+        }
+        XCTAssertEqual(switcher.switchNow(window(.elsewhere)), .switched)
+        XCTAssertEqual(writes, ["focus 3"], "a slow Space move still lands without the fallback")
+    }
+
+    func testElementless_supersededBeforeTheRaise_doesNotRaise() {
+        control.tag(TreeFacts.element(4), "W4", id: 4)
+        let queue = ManualExecutor()
+        let async = make(queue: queue.executor)
+        scriptElementAppearsWithFocus()
+        let scripted = control.observation
+        control.observation = { [unowned self] sample, log, wid, pid in
+            if wid == 3, log.contains("focus 3") {
+                async.switchTo(self.window(.onCurrentSpace, element: TreeFacts.element(4), id: 4), onFronted: {}) { _ in }
+            }
+            return scripted(sample, log, wid, pid)
+        }
+        XCTAssertEqual(async.switchNow(window(.elsewhere)), .superseded)
+        XCTAssertEqual(writes, ["focus 3"])
+    }
+
     func testElementless_reopenRefused_fails() {
         control.skyLightFocuses = false
         control.reopenWorks = false

@@ -1,0 +1,21 @@
+{
+  "store": {
+    "contains": [
+      53732
+    ],
+    "never_removed": [
+      53732
+    ]
+  },
+  "switch": [
+    {
+      "window": 53732,
+      "outcome": "switched",
+      "writes": [
+        "frontProcess",
+        "makeKey",
+        "raise"
+      ]
+    }
+  ]
+}

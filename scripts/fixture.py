@@ -2,6 +2,9 @@
 """AltTab replay fixtures (08-03, ADR 0005). Standard library only.
 
   fixture.py import --trace FILE --name SLUG     a saved trace (.jsonl.gz) -> Fixtures/<slug>/ (recorded)
+      [--raise-log LOG --raise-match REGEX]      + macOS's reaction to a raise the failed switch never made, lifted
+                                                 from a later switch line of the same run, window and element;
+                                                 replay serves it only if our code raises (`after`)
   fixture.py from-event-log --log FILE --name SLUG [--match REGEX]...
                                                  switch lines of /tmp/alttab-events.log -> reconstructed fixture
       [--facts TRACE [--since SECONDS]]          + the switched apps' AX notifications, answered from a saved
@@ -35,7 +38,7 @@ APP = re.compile(r"^(unbundled:[0-9a-f]+|[A-Za-z0-9_\-]+(\.[A-Za-z0-9_\-]+)+)$")
 MACHINE = re.compile(r"^[A-Za-z0-9 .,()_\-]*$")
 CODE = re.compile(r"^[A-Za-z0-9=.,()\[\] :_+\-/]*$")
 IDENT_KEYS = {"kind", "seam", "fn", "phase", "placement", "state", "tracker", "source", "outcome", "trigger", "ax",
-              "event"}
+              "event", "after"}
 TOKEN_KEYS = {"element", "landedElement"}
 MACHINE_KEYS = {"git", "build", "macos", "hardware"}
 FREE_KEYS = {("header", "note"), ("mark", "text")}
@@ -145,11 +148,52 @@ def write_fixture(name, lines, packed_or_none, expect, readme, force, keep_docs=
 
 # ---------------------------------------------------------------------------------------------------- import
 
+def raise_reaction(lines, item):
+    """What macOS answers if our code acquires and raises the window that the trace's failed switch only focused.
+    `item` is a landed switch (Lifted) of the same window in the same app run. The trace must show that its element
+    is this window's, and that the app reported the window focused after make-key: from then on the element can be
+    acquired. The landing keeps the time it took after the raise."""
+    if item.outcome != "switched" or not item.element:
+        raise SystemExit("--raise-match needs a switched line with a logged request element")
+    proof = [line for line in lines if line.get("fn") == "fact" and line["args"].get("element") == item.element
+             and (line.get("result") or {}).get("id") == item.window]
+    if not proof:
+        raise SystemExit(f"the trace does not show {item.element} as window {item.window}")
+    keyed = [line["t_ns"] for line in lines if line.get("fn") == "makeKey" and line["args"] == item.where()]
+    focused = [line["t_ns"] for line in lines if keyed and line.get("fn") == "observe"
+               and line["args"] == item.where() and line["t_ns"] > keyed[0]
+               and (line.get("result") or {}).get("focusedWindow") == item.window]
+    if not focused:
+        raise SystemExit(f"the trace never shows {item.window} focused after make-key")
+    raised = next((c for c in item.calls if c[1] == "raise"), None)
+    landed = item.calls and [c for c in item.calls if c[1] == "observe"][-1]
+    if not raised or raised[3] is not True:
+        raise SystemExit("the matched switch did not raise the window")
+    start, seq = focused[0] + 1_000_000, max(line.get("seq", 0) for line in lines)
+    steps = [(start, "acquireElement", item.where(), item.element, "makeKey"),
+             (start, "raise", {"element": item.element}, True, "makeKey"),
+             (start + landed[0] - raised[0], "observe", item.where(), landed[3], "raise")]
+    return [{"v": 1, "kind": "call", "seq": seq + index, "t_ns": t, "seam": "control", "fn": fn, "args": args,
+             "result": result, "after": after}
+            for index, (t, fn, args, result, after) in enumerate(steps, 1)]
+
+
 def cmd_import(args):
     global FIXTURES
     if getattr(args, "fixtures", None):
         FIXTURES = Path(args.fixtures)
     lines = read_trace(args.trace)
+    raise_log, raise_match = getattr(args, "raise_log", None), getattr(args, "raise_match", None)
+    if bool(raise_log) != bool(raise_match):
+        raise SystemExit("--raise-log and --raise-match go together")
+    reaction = ""
+    if raise_log:
+        found = lift_event_log(Path(raise_log).read_text(errors="replace"), [raise_match])
+        if len(found) != 1:
+            raise SystemExit(f"--raise-match selects {len(found)} switch lines, need one")
+        added = raise_reaction(lines, found[0])
+        lines += added
+        reaction = f"- Not recorded in this trace: {len(added)} `after` answers (the raise and its landing). TODO.\n"
     findings = scrub(lines)
     if findings:
         print("\n".join(findings), file=sys.stderr)
@@ -165,8 +209,8 @@ def cmd_import(args):
               f"- macOS: {header.get('macos', '?')}; hardware {header.get('hardware', '?')}.\n"
               f"- Triggers: {', '.join(sorted({m.get('trigger') or 'note' for m in marks})) or 'none'}.\n"
               f"- Starts at the {'a later (size limit)' if later else 'oldest'} checkpoint; {len(kept)} lines, "
-              f"{len(packed)} bytes gzipped.\n- Expected: TODO. Fix: TODO.\n")
-    folder = write_fixture(args.name, kept, packed, expect, readme, args.force)
+              f"{len(packed)} bytes gzipped.\n{reaction}- Expected: TODO. Fix: TODO.\n")
+    folder = write_fixture(args.name, kept, packed, expect, readme, args.force, getattr(args, "keep_docs", False))
     print(f"{folder}: {len(kept)} lines, {len(packed)} bytes gzipped"
           f"{' (later checkpoint: size limit)' if later else ''}; fill expect.json and README.md")
 
@@ -506,6 +550,9 @@ def main(argv=None):
     one.add_argument("--name", required=True)
     one.add_argument("--force", action="store_true")
     one.add_argument("--fixtures", help="write under this folder instead of AltTab/AltTabTests/Fixtures (dry runs)")
+    one.add_argument("--keep-docs", action="store_true", help="refresh the trace, keep expect.json and README.md")
+    one.add_argument("--raise-log", help="event log holding a later landed switch to the same window, same app run")
+    one.add_argument("--raise-match", help="regex selecting that one switch line")
     lift = sub.add_parser("from-event-log")
     lift.add_argument("--log", required=True)
     lift.add_argument("--name", required=True)
