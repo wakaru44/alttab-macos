@@ -1,0 +1,21 @@
+.github/workflows/ci.yml
+  s_2ec4f37ce377b1::t_bdd193e4e30f42 23-24,27,29,35-36,39,62
+.github/workflows/dev.yml
+  s_2ec4f37ce377b1::t_2375c5cf09360b 16,19
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "c7eca62a1c80f6ace7df9d7058fa070a8f4de138",
+  "prompts": {},
+  "sessions": {
+    "s_2ec4f37ce377b1": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "70c9d2c0-a1e1-4f91-865c-68545d439167",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Wakaru Himura <wakaru44@gmail.com>"
+    }
+  }
+}
