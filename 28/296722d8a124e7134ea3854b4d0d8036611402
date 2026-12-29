@@ -1,0 +1,53 @@
+.planning/phases/02-testing-infrastructure/02-02-PLAN.md
+  s_2ec4f37ce377b1::t_5fa25176828e2d 50-51
+.planning/phases/02-testing-infrastructure/02-03-PLAN.md
+  s_2ec4f37ce377b1::t_5fa25176828e2d 50-51
+.planning/phases/01-architecture-foundation/01-02-PLAN.md
+  s_2ec4f37ce377b1::t_5fa25176828e2d 47-48
+.planning/phases/03-quality-assurance/03-01-PLAN.md
+  s_2ec4f37ce377b1::t_5fa25176828e2d 118,186
+.planning/phases/08-macos-behaviour-harness/08-04-SUMMARY.md
+  s_2ec4f37ce377b1::t_bb0ed52eb56932 41
+.planning/phases/03-quality-assurance/03-03-PLAN.md
+  s_2ec4f37ce377b1::t_5fa25176828e2d 87,106
+"docs/Lessons learnt.md"
+  s_2ec4f37ce377b1::t_bb0ed52eb56932 114
+.planning/phases/01-architecture-foundation/01-04-PLAN.md
+  s_2ec4f37ce377b1::t_5fa25176828e2d 46-47
+.planning/phases/02-testing-infrastructure/02-01-PLAN.md
+  s_2ec4f37ce377b1::t_5fa25176828e2d 63-64
+.planning/phases/01-architecture-foundation/01-01-PLAN.md
+  s_2ec4f37ce377b1::t_5fa25176828e2d 49-50
+.planning/phases/03-quality-assurance/03-02-PLAN.md
+  s_2ec4f37ce377b1::t_5fa25176828e2d 148,217
+.planning/phases/01-architecture-foundation/01-03-PLAN.md
+  s_2ec4f37ce377b1::t_5fa25176828e2d 46-47
+docs/adr/0002-public-api-first-for-spaces.md
+  s_e2891c75cfcb94::t_8afb47895a9caf 37-46
+.planning/phases/02-testing-infrastructure/02-04-PLAN.md
+  s_2ec4f37ce377b1::t_5fa25176828e2d 54-55
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "28296722d8a124e7134ea3854b4d0d8036611402",
+  "prompts": {},
+  "sessions": {
+    "s_2ec4f37ce377b1": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "70c9d2c0-a1e1-4f91-865c-68545d439167",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Wakaru Himura <wakaru44@gmail.com>"
+    },
+    "s_e2891c75cfcb94": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "8a718ec6-e832-4bcf-82aa-9029c2e29283",
+        "model": "claude-opus-5-6"
+      },
+      "human_author": "Wakaru Himura <wakaru44@gmail.com>"
+    }
+  }
+}
