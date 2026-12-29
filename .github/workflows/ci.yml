@@ -32,11 +32,17 @@ jobs:
 
   test:
     name: Unit tests and coverage gate
-    # Swift 6 target and the macOS 26 SDK need Xcode 26.
-    runs-on: macos-26
-    timeout-minutes: 30
+    # Intel pool: macOS arm64 hosted jobs were repeatedly never acquired (capacity). The Swift 6 target and the
+    # macOS 26 SDK need Xcode 26, so pick the newest one on the image.
+    runs-on: macos-15-intel
+    timeout-minutes: 40
     steps:
       - uses: actions/checkout@v5
+      - name: Select Xcode 26
+        run: |
+          xcode=$(ls -d /Applications/Xcode_26*.app 2>/dev/null | sort -V | tail -1)
+          test -n "$xcode" || { echo "no Xcode 26 on this image"; ls -d /Applications/Xcode*.app; exit 1; }
+          sudo xcode-select -s "$xcode"
       - name: Xcode version
         run: xcodebuild -version
       - name: Tests with coverage
