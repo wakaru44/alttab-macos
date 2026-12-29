@@ -131,6 +131,37 @@ class EventLogTests(unittest.TestCase):
         self.assertEqual(lines[1]["tracker"], "resume")
         self.assertEqual(lines[2]["kind"], "switch")
 
+    def test_facts_lift_notifications_request_elements_and_checkpoint_elements(self):
+        log = "\n".join([
+            "2026-12-27T15:31:00Z input ax titleChanged pid 3485 e9",       # answered by the trace: lifted
+            "2026-12-27T15:31:00Z input ax titleChanged pid 2450 e9",       # another app: left out
+            "2026-12-27T15:31:01Z input ax windowCreated pid 3485 e77",     # never resolved: left out
+            "2026-12-27T15:31:20Z switch request 6476 pid 3485 onCurrentSpace e9",
+            self.LINE,
+        ])
+        with tempfile.TemporaryDirectory() as tmp:
+            trace = Path(tmp) / "t.jsonl"
+            result = {"id": 6476, "pid": 3485, "title": TITLE, "minimized": False, "element": "e9"}
+            tree = checkpoint(1, 0)
+            tree["tree"]["windows"][0].update(id=6476, element="e5")
+            trace.write_bytes(fixture.encode([tree, call(2, 1, "fact", result, args={"element": "e9", "pid": 3485})]))
+            answers, elements = fixture.recorded_facts(trace)
+        switches = fixture.lift_event_log(log, [], since=30)
+        self.assertEqual(switches[0].element, "e9", "the request's logged element")
+        self.assertEqual(switches[0].t, 31_000_000_000, "the switch starts at its request line")
+        inputs = fixture.lift_inputs(log, switches, 30, answers)
+        lines = fixture.reconstructed_trace(switches, "test", inputs, elements)
+        self.assertEqual(fixture.scrub(lines), [])
+        notif = [line for line in lines if line["kind"] == "notif"]
+        self.assertEqual([(n["pid"], n["element"], n["t_ns"]) for n in notif], [(3485, "e9", 11_000_000_000)])
+        fact = next(line for line in lines if line.get("fn") == "fact")
+        self.assertEqual((fact["t_ns"], fact["result"]["id"]), (11_001_000_000, 6476))
+        self.assertEqual(lines[1]["tree"]["windows"][0]["element"], "e5", "the trace's checkpoint element")
+        request = next(line for line in lines if line["kind"] == "switch")
+        self.assertEqual(request["element"], "e9")
+        raise_call = next(line for line in lines if line.get("fn") == "raise")
+        self.assertEqual(raise_call["args"], {"element": "e9"})
+
     def test_unknown_steps_and_no_match_fail_loudly(self):
         with self.assertRaises(SystemExit):
             fixture.lift_event_log(self.LINE.replace("raise=true", "teleport=true"), [])

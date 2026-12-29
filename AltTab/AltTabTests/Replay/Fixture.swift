@@ -79,6 +79,8 @@ struct FixtureExpectation: Decodable {
         let window: UInt32
         let outcome: String
         var writes: [String]?
+        /// The element token the store must hold for the window when the request arrives (stale-element).
+        var element: String?
     }
 
     var store: Store?
@@ -162,6 +164,10 @@ struct FixtureResult {
             }
             if let writes = expected.writes, writes != report.writes {
                 failures.append("switch \(report.window) writes: expected \(writes), got \(report.writes)")
+            }
+            if let element = expected.element, element != report.offered {
+                failures.append("switch \(report.window): the store held \(report.offered ?? "no element") at the "
+                                + "request, expected \(element)")
             }
         }
         return failures

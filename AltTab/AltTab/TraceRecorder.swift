@@ -16,8 +16,9 @@ final class TraceRecorder {
         var maxLines = 50_000
         /// Auto-saves at most this often.
         var autoSaveInterval: TimeInterval = 60
-        /// A switch to the same window again within this time counts as a re-press (founder answer 4).
-        var rePressWindow: TimeInterval = 1.5
+        /// A switch to the same window again within this time counts as a re-press (founder answer 4; 3 s since
+        /// stale-element: the founder re-pressed about 2 s after a failed switch).
+        var rePressWindow: TimeInterval = 3
     }
 
     private struct Entry {
@@ -94,8 +95,8 @@ final class TraceRecorder {
         }
     }
 
-    /// Switch requests and reports; also detects the founder's auto-save triggers (failed or unverified switch,
-    /// the same window requested again within 1.5 s).
+    /// Switch requests and reports; also detects the founder's auto-save triggers (failed, unverified or appOnly
+    /// switch, the same window requested again within 3 s).
     func recordSwitch(_ event: SwitchEvent) {
         let time = nowNs()
         enqueue(time, then: { [weak self] line in
@@ -132,8 +133,8 @@ final class TraceRecorder {
         queue { [self] in completion(write(reason: reason)) }
     }
 
-    /// An automatic trigger (`hang`, `failed`, `unverified`, `repress`): saves unless one was saved in the last
-    /// minute.
+    /// An automatic trigger (`hang`, `failed`, `unverified`, `appOnly`, `repress`): saves unless one was saved in
+    /// the last minute.
     func trigger(_ reason: String, note: String) {
         let time = nowNs()
         queue { [self] in fireTrigger(reason, note: note, at: time) }
@@ -182,8 +183,9 @@ final class TraceRecorder {
                             at: line.tNs)
             }
             lastRequest = (window, line.tNs)
-        } else if let outcome = line.outcome, outcome == "unverified" || outcome.hasPrefix("failed") {
-            fireTrigger(outcome.hasPrefix("failed") ? "failed" : "unverified",
+        } else if let outcome = line.outcome,
+                  ["unverified", "appOnly"].contains(outcome) || outcome.hasPrefix("failed") {
+            fireTrigger(outcome.hasPrefix("failed") ? "failed" : outcome,
                         note: "switch to \(line.window) ended \(outcome)", at: line.tNs)
         }
     }

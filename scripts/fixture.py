@@ -4,6 +4,8 @@
   fixture.py import --trace FILE --name SLUG     a saved trace (.jsonl.gz) -> Fixtures/<slug>/ (recorded)
   fixture.py from-event-log --log FILE --name SLUG [--match REGEX]...
                                                  switch lines of /tmp/alttab-events.log -> reconstructed fixture
+      [--facts TRACE [--since SECONDS]]          + the switched apps' AX notifications, answered from a saved
+                                                 trace of the same run (same element tokens)
   fixture.py check [DIR...]                      scrub every committed fixture (allow-list); non-zero on a finding
 
 Import validates the schema version, re-scrubs every string against an allow-list (a raw title or app name fails
@@ -208,11 +210,16 @@ def observation(text):
 class Lifted:
     """One switch line turned into control answers, the window it targets and its expected outcome."""
 
-    def __init__(self, match, origin):
+    def __init__(self, match, origin, request=None):
+        """`request`: (seconds, element token) of the log's `switch request` line, when the log has one: the switch
+        then starts at the request (the switch line is written at the report) and uses the logged element."""
         stamp, window, app, pid, placement, membership, steps, outcome = match.groups()
-        self.t = round((iso_seconds(stamp) - origin) * 1e9) + 1_000_000_000
+        start = request[0] if request else iso_seconds(stamp)
+        self.origin = origin
+        self.t = round((start - origin) * 1e9) + 1_000_000_000
         self.window, self.app, self.pid = int(window), app, int(pid)
         self.placement, self.confirmed, self.outcome = placement, membership == "confirmed", outcome
+        self.element = request[1] if request else None
         self.target = self.window
         self.calls = []
         self.writes = []
@@ -228,8 +235,9 @@ class Lifted:
 
     def lift(self, steps):
         ms = 0
-        element = {"element": "e1"}
+        element = {"element": self.element or "e1"}
         pending_cover = None
+        round_start = None
         for raw in steps.split("; "):
             stamped = STAMP.match(raw)
             if stamped:
@@ -276,6 +284,7 @@ class Lifted:
             elif re.match(r"^(round \d+ )?skylight ", step):
                 body = re.sub(r"^(round \d+ )?skylight ", "", step)
                 front, _, keys = body.partition(" makeKey=")
+                round_start = (ms, len(self.calls))
                 self.call(ms, "frontProcess", self.where(), {"ran": front})
                 self.call(ms, "makeKey", self.where(), "makeKey=" + keys)
             elif step.startswith("raise=false, reacquired raise="):
@@ -289,6 +298,11 @@ class Lifted:
                 self.call(ms, "raise", element, step == "raise=true")
             elif step.startswith("origin Space "):
                 parts = re.match(r"origin Space (\d+) front (\d+) restored=(\S+)", step).groups()
+                # The round sampled the origin Space before fronting (the `input:` Space is sampled after it).
+                if round_start is not None:
+                    at, index = round_start
+                    self.calls.insert(index, (self.t + at * 1_000_000, "activeSpace", None, int(parts[0]),
+                                              "control"))
                 self.call(ms, "restoreFront", {"pid": int(parts[1]), "space": int(parts[0])},
                           None if parts[2] == "unavailable" else int(parts[2]))
             elif step.startswith("input: ") or step.startswith("after: "):
@@ -314,23 +328,95 @@ def app_name(app):
     return "unbundled:" + hashlib.sha256(app.encode()).hexdigest()[:6]
 
 
-def lift_event_log(text, patterns):
-    matches = [SWITCH.match(line) for line in text.splitlines()]
-    matches = [m for m in matches if m and all(re.search(p, m.group(0)) for p in patterns)]
-    if not matches:
+REQUEST = re.compile(r"^(\S+) switch request (\d+) pid (\d+) \w+ (e\d+)$")
+AX_INPUT = re.compile(r"^(\S+) input ax (\w+) pid (\d+) (e\d+)$")
+
+
+def timeline(text):
+    """(seconds, line) per stamped line. The log has whole seconds: lines within one second are 1 ms apart, in
+    log order, so a request and the AX inputs around it keep their order."""
+    previous, rank = None, 0
+    for line in text.splitlines():
+        stamp = line.split(" ", 1)[0]
+        if not re.match(r"^\d{4}-\d\d-\d\dT", stamp):
+            continue
+        rank = rank + 1 if stamp == previous else 0
+        previous = stamp
+        yield iso_seconds(stamp) + rank / 1000, line
+
+
+def lift_event_log(text, patterns, since=0.0):
+    """Switch lines (with their `switch request` line, when the log has one) -> Lifted; time 0 is the first
+    switch's start minus `since` seconds (room for the inputs lifted before it)."""
+    selected, requests = [], {}
+    for seconds, line in timeline(text):
+        request = REQUEST.match(line)
+        if request:
+            requests[int(request.group(2))] = (seconds, request.group(4))
+            continue
+        match = SWITCH.match(line)
+        if match and all(re.search(p, match.group(0)) for p in patterns):
+            selected.append((match, requests.pop(int(match.group(2)), None)))
+    if not selected:
         raise SystemExit("no switch line matches")
-    origin = iso_seconds(matches[0].group(1))
-    return [Lifted(match, origin) for match in matches]
+    first, first_request = selected[0]
+    origin = (first_request[0] if first_request else iso_seconds(first.group(1))) - since
+    return [Lifted(match, origin, request) for match, request in selected]
 
 
-def reconstructed_trace(switches, note):
+def recorded_facts(trace):
+    """From a saved trace of the same app run (element tokens match the log's): the last `facts.fact` answer per
+    element token, and the element of every window in the trace's last checkpoint."""
+    answers, elements = {}, {}
+    for line in read_trace(trace):
+        if line["kind"] == "call" and line.get("seam") == "facts" and line.get("fn") == "fact":
+            answers[line["args"]["element"]] = (line["args"], line.get("result"))
+        elif line["kind"] == "checkpoint":
+            elements = {w["id"]: w["element"] for w in line["tree"]["windows"] if w.get("element")}
+    return answers, elements
+
+
+def lift_inputs(text, switches, since, answers):
+    """AX notifications of the switched apps from `since` seconds before the first switch to the last one, each
+    with the trace's recorded `fact` answer for its element. A notification whose element the trace never
+    resolved is left out (no answer to give), except element-destroyed, which needs none. App activations and
+    switcher-opened inputs are left out: their answers (focused window, liveness) are not in the log."""
+    if not all(item.element for item in switches):
+        raise SystemExit("--facts needs the switch request lines of the log (they carry the element tokens)")
+    origin = switches[0].origin
+    first = min(item.t for item in switches) - round(since * 1e9)
+    last = max(item.t for item in switches)
+    pids = {item.pid for item in switches}
+    lines = []
+    for seconds, line in timeline(text):
+        match = AX_INPUT.match(line)
+        if not match:
+            continue
+        kind, pid, token = match.group(2), int(match.group(3)), match.group(4)
+        t = round((seconds - origin) * 1e9) + 1_000_000_000
+        if not first <= t <= last or pid not in pids or (token not in answers and kind != "elementDestroyed"):
+            continue
+        lines.append((t, 0, {"v": 1, "kind": "notif", "seq": 0, "t_ns": t, "name": "ax", "ax": kind, "pid": pid,
+                             "element": token}))
+        if kind != "elementDestroyed":
+            args, result = answers[token]
+            lines.append((t + 1_000_000, 1, {"v": 1, "kind": "call", "seq": 0, "t_ns": t + 1_000_000,
+                                             "seam": "facts", "fn": "fact", "args": args, "result": result}))
+    return lines
+
+
+def reconstructed_trace(switches, note, inputs=(), elements=None):
+    """`inputs`: extra (t, order, line) events (lifted notifications and their answers). `elements`: window ->
+    element token for the checkpoint (from a recorded trace); requests then carry their own logged tokens."""
     apps, windows, seq = {}, {}, 0
     for item in switches:
         apps[item.pid] = {"pid": item.pid, "name": app_name(item.app), "hidden": item.placement == "appHidden"}
         state = {"onCurrentSpace": "onCurrentSpace", "minimized": "minimized"}.get(item.placement, "elsewhere")
         window = {"id": item.window, "pid": item.pid, "title": {"len": 0, "h": ""}, "state": state,
                   "bounds": [0, 0, 800, 600], "lastSeen": 1}
-        if item.confirmed:
+        if elements and item.window in elements:
+            window["element"] = elements[item.window]
+        elif item.confirmed:
             window["element"] = "e1" if len(switches) == 1 else f"e{len(windows) + 1}"
         windows.setdefault(item.window, window)
     recency = list(windows)
@@ -339,16 +425,16 @@ def reconstructed_trace(switches, note):
               "tree": {"excludedPID": 1, "apps": list(apps.values()), "windows": list(windows.values()),
                        "recency": recency, "terminated": {}, "destroyed": {}}}]
     seq = 1
-    events = []
+    events = list(inputs)
     for item in switches:
-        token = windows[item.window].get("element")
+        token = item.element or windows[item.window].get("element")
         request = {"v": 1, "kind": "switch", "seq": 0, "t_ns": item.t, "phase": "request", "window": item.window,
                    "pid": item.pid, "placement": item.placement}
         if token:
             request["element"] = token
         events.append((item.t, 0, request))
         for t, fn, args, result, seam in item.calls:
-            if token and token != "e1":
+            if token and token != "e1" and not item.element:
                 args = json.loads(json.dumps(args).replace('"e1"', f'"{token}"'))
                 result = token if result == "e1" else result
             call = {"v": 1, "kind": "call", "seq": 0, "t_ns": t, "seam": seam, "fn": fn, "result": result}
@@ -363,13 +449,24 @@ def reconstructed_trace(switches, note):
 
 
 def cmd_from_event_log(args):
-    switches = lift_event_log(Path(args.log).read_text(errors="replace"), args.match or [])
+    text = Path(args.log).read_text(errors="replace")
+    since = args.since if args.facts else 0.0
+    switches = lift_event_log(text, args.match or [], since)
     note = args.note or f"lifted from {len(switches)} switch line(s) of the event log"
-    lines = reconstructed_trace(switches, note)
+    inputs, elements = (), None
+    if args.facts:
+        answers, elements = recorded_facts(args.facts)
+        inputs = lift_inputs(text, switches, since, answers)
+    lines = reconstructed_trace(switches, note, inputs, elements)
     findings = scrub(lines)
     if findings:
         raise SystemExit("\n".join(findings))
     expect = {"switch": [{"window": s.window, "outcome": s.outcome, "writes": s.writes} for s in switches]}
+    if elements:
+        # The store should still hold the window's own element (the trace's checkpoint) at every request.
+        for entry in expect["switch"]:
+            if entry["window"] in elements:
+                entry["element"] = elements[entry["window"]]
     last_switched = [s for s in switches if s.outcome == "switched"]
     if last_switched:
         expect["recency_head"] = last_switched[-1].target
@@ -416,6 +513,10 @@ def main(argv=None):
     lift.add_argument("--note")
     lift.add_argument("--force", action="store_true")
     lift.add_argument("--keep-docs", action="store_true", help="refresh trace.jsonl, keep expect.json and README.md")
+    lift.add_argument("--facts", help="saved trace of the same app run: lift the AX notifications of the switched "
+                                      "apps with its recorded fact answers, and its checkpoint elements")
+    lift.add_argument("--since", type=float, default=20.0,
+                      help="with --facts: seconds of AX notifications before the first switch (default 20)")
     check = sub.add_parser("check")
     check.add_argument("dirs", nargs="*")
     args = parser.parse_args(argv)

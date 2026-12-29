@@ -195,7 +195,7 @@ struct TraceRecorderTests {
         #expect(first.tNs == 2_000_000_000, "the 0 s checkpoint aged out (ring 5 s); the last one before the window stays")
     }
 
-    @Test("Unverified and failed switches and quick re-presses save a trace, at most one a minute")
+    @Test("Unverified, appOnly and failed switches and quick re-presses save a trace, at most one a minute")
     func triggers() throws {
         let directory = Self.scratch()
         defer { try? FileManager.default.removeItem(at: directory) }
@@ -221,16 +221,23 @@ struct TraceRecorderTests {
         #expect(Self.saved(directory).count == 1, "re-press within a minute of the last save: rate-limited")
         now = 70_000_000_000
         recorder.recordSwitch(.requested(window))
-        now = 71_000_000_000
+        now = 72_500_000_000
         recorder.recordSwitch(.requested(window))
-        #expect(Self.saved(directory).contains { $0.hasSuffix("-repress.jsonl.gz") })
+        #expect(Self.saved(directory).contains { $0.hasSuffix("-repress.jsonl.gz") },
+                "a re-press 2.5 s later counts (the founder re-pressed ~2 s after a failed switch)")
         now = 140_000_000_000
         recorder.recordSwitch(.reported(window, SwitchReport(outcome: .failed(.appGone))))
         #expect(Self.saved(directory).contains { $0.hasSuffix("-failed.jsonl.gz") })
         now = 210_000_000_000
-        recorder.recordSwitch(.reported(window, SwitchReport(outcome: .appOnly)))
         recorder.recordSwitch(.reported(window, SwitchReport(outcome: .superseded)))
-        #expect(Self.saved(directory).count == 3, "appOnly and superseded are not triggers (founder answer 4)")
+        #expect(Self.saved(directory).count == 3, "superseded is not a trigger")
+        recorder.recordSwitch(.reported(window, SwitchReport(outcome: .appOnly)))
+        #expect(Self.saved(directory).contains { $0.hasSuffix("-appOnly.jsonl.gz") }, "appOnly saves (stale-element)")
+        now = 280_000_000_000
+        recorder.recordSwitch(.requested(window))
+        now = 283_500_000_000
+        recorder.recordSwitch(.requested(window))
+        #expect(Self.saved(directory).count == 4, "requests 3.5 s apart are not a re-press")
     }
 
     @Test("Nothing is saved before the first checkpoint")

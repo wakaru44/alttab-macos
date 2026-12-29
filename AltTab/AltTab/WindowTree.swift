@@ -50,7 +50,7 @@ struct WindowTree {
             upsert(fact)
             moveToFront(fact.id)
         case .windowCreated(let fact), .windowChanged(let fact):
-            upsert(fact)
+            upsert(fact, replacesElement: false)
         case .elementDestroyed(let element):
             return destroy(matching: element, at: stamp)
         case .scanned(let scan):
@@ -151,7 +151,14 @@ struct WindowTree {
     /// Ignored when its app is unknown (quit, or not a regular app), the ID belongs to another app, or the fact is
     /// older than the app's termination or the window's destruction. The same element under a new ID (a fullscreen
     /// transition re-created the window) rekeys the existing node instead of adding a twin (07-12 item 9).
-    private mutating func upsert(_ fact: AXWindowFact) {
+    ///
+    /// `replacesElement: false` (window-created and title or minimize notifications): the notification's element
+    /// can be a child of the window, such as a web area whose title changed. Its window ID resolves to the parent
+    /// window, but raising it does not bring the window forward. Such a fact never replaces a confirmed window's
+    /// different element; it only counts as evidence that the window lives (stale-element, 2026-12-29: every
+    /// `appOnly` switch used an element seen only in title changes). Focus answers and scans (AX window lists,
+    /// discovery) name window elements and do replace it.
+    private mutating func upsert(_ fact: AXWindowFact, replacesElement: Bool = true) {
         guard apps[fact.pid] != nil, !isStale(fact) else { return }
         rekeyIfRecreated(fact)
         // A visible-or-not answer from the newest Space snapshot beats the "AX listed it, so it is here" guess.
@@ -159,6 +166,13 @@ struct WindowTree {
         let state: WindowState = fact.isMinimized ? .minimized : unminimized ?? .onCurrentSpace
         if var node = windows[fact.id] {
             guard node.pid == fact.pid else { return }
+            if !replacesElement, let kept = node.membership.element, !CFEqual(kept, fact.element) {
+                // Title and an unminimized answer describe the child, not the window: keep the window's own.
+                node.lastSeen = max(node.lastSeen, fact.stamp)
+                if fact.isMinimized { node.state = .minimized }
+                windows[fact.id] = node
+                return
+            }
             node.title = fact.title
             node.membership = .confirmed(fact.element)
             node.lastSeen = max(node.lastSeen, fact.stamp)

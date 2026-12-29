@@ -22,3 +22,5 @@ xcuserdata/
 # tooling / agent scratch
 .codegraph/
 .planning/foreman/
+__pycache__/
+*.pyc

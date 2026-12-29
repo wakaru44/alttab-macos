@@ -25,6 +25,9 @@ final class ReplaySession {
         let window: CGWindowID
         let outcome: String
         let writes: [String]
+        /// The element token the store held for the window when the request arrived (nil: none). In the app the
+        /// switcher gets the store's element; replay sends the recorded one, so this is what our code would offer.
+        var offered: String?
     }
 
     private enum Input {
@@ -64,6 +67,8 @@ final class ReplaySession {
 
     private let checkpoint: TraceCheckpoint
     private let inputs: [Input]
+    /// Store element tokens offered at each request, oldest first per window, claimed by its report.
+    private var offered: [CGWindowID: [String?]] = [:]
     private var nextInput = 0
     private let workspaceCenter = NotificationCenter()
     private let appCenter = NotificationCenter()
@@ -115,8 +120,17 @@ final class ReplaySession {
         switcher.onSwitch = { [unowned self] event in
             guard case .reported(let window, let report) = event else { return }
             self.reports.append(Report(window: window.windowID, outcome: TraceEncoder.name(report.outcome),
-                                       writes: self.control.claimWrites(pid: window.ownerPID)))
+                                       writes: self.control.claimWrites(pid: window.ownerPID),
+                                       offered: self.claimOffered(window.windowID)))
         }
+    }
+
+    /// The element the store offered at the oldest unreported request for this window.
+    private func claimOffered(_ window: CGWindowID) -> String? {
+        guard var queue = offered[window], !queue.isEmpty else { return nil }
+        let token = queue.removeFirst()
+        offered[window] = queue
+        return token
     }
 
     /// The next input or scheduled work strictly after virtual now: answers before it belong to the current work.
@@ -156,6 +170,8 @@ final class ReplaySession {
             var window = WindowInfo(windowID: step.window, ownerPID: step.pid, ownerName: "", windowTitle: "",
                                     bounds: .zero, placement: TraceEncoder.placement(step.placement))
             window.axElement = step.element.map(elements.element)
+            let held = store.snapshot.windows[step.window]?.membership.element
+            offered[step.window, default: []].append(held.flatMap(elements.token))
             let store = self.store
             switcher.switchTo(window, onFronted: {}) { report in store.recordSwitch(report, for: window) }
         case .notification(let notification):

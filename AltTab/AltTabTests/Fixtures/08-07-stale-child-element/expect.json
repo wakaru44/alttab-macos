@@ -1,0 +1,29 @@
+{
+  "switch": [
+    {
+      "window": 51420,
+      "outcome": "appOnly",
+      "writes": [
+        "frontProcess",
+        "makeKey",
+        "raise",
+        "restoreFront",
+        "frontProcess",
+        "makeKey",
+        "raise"
+      ],
+      "element": "e1573"
+    },
+    {
+      "window": 51420,
+      "outcome": "switched",
+      "writes": [
+        "frontProcess",
+        "makeKey",
+        "raise"
+      ],
+      "element": "e1573"
+    }
+  ],
+  "recency_head": 51420
+}

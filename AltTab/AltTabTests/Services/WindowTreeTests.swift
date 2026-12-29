@@ -241,6 +241,58 @@ final class WindowTreeTests: XCTestCase {
         XCTAssertEqual(tree.orderedWindows().map { $0.windowID }, [8518], "one node, under the current ID")
     }
 
+    // MARK: stale-element (2026-12-29): a child element never replaces a window's own
+
+    /// Chrome's web area fires a title change; its window ID resolves to the parent window, but raising it does not
+    /// bring that window forward. The window keeps its element and title; the fact still counts as evidence.
+    func testTitleChangeFromAChildElement_keepsTheWindowElementAndTitle() {
+        let window = TreeFacts.element(1), child = TreeFacts.element(2)
+        step { $0.apply(.appLaunched(TreeFacts.app(10))) }
+        step { $0.apply(.focused(TreeFacts.ax(51420, pid: 10, title: "Page - Google Chrome", element: window))) }
+        let before = tree.windows[51420]?.lastSeen ?? 0
+        step { $0.apply(.windowChanged(TreeFacts.ax(51420, pid: 10, title: "Page", element: child))) }
+        step { $0.apply(.windowCreated(TreeFacts.ax(51420, pid: 10, title: "", element: child))) }
+        let node = tree.windows[51420]
+        XCTAssertTrue(node?.membership.element.map { CFEqual($0, window) } ?? false, "the window element stays")
+        XCTAssertEqual(node?.title, "Page - Google Chrome")
+        XCTAssertGreaterThan(node?.lastSeen ?? 0, before, "still positive evidence that the window lives")
+    }
+
+    /// A child answers "not minimized" (no such attribute): that must not unminimize the window.
+    func testChildElementFact_doesNotUnminimize_butAMinimizedAnswerCounts() {
+        let window = TreeFacts.element(1), other = TreeFacts.element(2)
+        step { $0.apply(.appLaunched(TreeFacts.app(10))) }
+        step { $0.apply(.windowCreated(TreeFacts.ax(7, pid: 10, minimized: true, element: window))) }
+        step { $0.apply(.windowChanged(TreeFacts.ax(7, pid: 10, minimized: false, element: other))) }
+        XCTAssertEqual(tree.placement(of: 7), .minimized)
+        step { $0.apply(.focused(TreeFacts.ax(7, pid: 10, element: window))) }
+        step { $0.apply(.windowChanged(TreeFacts.ax(7, pid: 10, minimized: true, element: other))) }
+        XCTAssertEqual(tree.placement(of: 7), .minimized, "only a window can say it is minimized")
+    }
+
+    /// Focus answers and scans name window elements: they replace the cached one (a window re-created its AX
+    /// object, or discovery gave the first element).
+    func testFocusAndScan_replaceTheElement() {
+        let old = TreeFacts.element(1), focused = TreeFacts.element(2), listed = TreeFacts.element(3)
+        step { $0.apply(.appLaunched(TreeFacts.app(10))) }
+        step { $0.apply(.windowCreated(TreeFacts.ax(5, pid: 10, element: old))) }
+        step { $0.apply(.focused(TreeFacts.ax(5, pid: 10, element: focused))) }
+        XCTAssertTrue(tree.windows[5]?.membership.element.map { CFEqual($0, focused) } ?? false)
+        step { $0.apply(.scanned(TreeFacts.scan([AppScan(app: TreeFacts.app(10),
+                                                          axWindows: [TreeFacts.ax(5, pid: 10, element: listed)])],
+                                                cg: [TreeFacts.cg(5, pid: 10)]))) }
+        XCTAssertTrue(tree.windows[5]?.membership.element.map { CFEqual($0, listed) } ?? false)
+    }
+
+    /// A candidate (CG only, no element) takes the first element a notification brings.
+    func testWindowCreated_confirmsACandidate() {
+        step { $0.apply(.scanned(TreeFacts.scan([AppScan(app: TreeFacts.app(10), axWindows: [])],
+                                                cg: [TreeFacts.cg(9, pid: 10, onScreen: false, title: "T")]))) }
+        XCTAssertNil(tree.windows[9]?.membership.element, "admitted as a candidate")
+        step { $0.apply(.windowCreated(TreeFacts.ax(9, pid: 10))) }
+        XCTAssertNotNil(tree.windows[9]?.membership.element)
+    }
+
     // MARK: I11 presentation
 
     func testOrderedWindows_recencyWithMinimizedLast() {
