@@ -1,7 +1,7 @@
 # AltTab
 
 ![macOS 14+](https://img.shields.io/badge/macOS-14%2B-000000?style=flat-square&logo=apple&logoColor=white)
-![Swift](https://img.shields.io/badge/swift-5.9%2B-F05138?style=flat-square&logo=swift&logoColor=white)
+![Swift](https://img.shields.io/badge/swift-6-F05138?style=flat-square&logo=swift&logoColor=white)
 ![MIT](https://img.shields.io/badge/license-MIT-blue?style=flat-square)
 
 A window switcher for macOS. Cmd-Tab switches between apps. AltTab switches between windows, like Alt-Tab on Windows.
@@ -65,7 +65,7 @@ Windows on other Spaces and fullscreen windows need private APIs. They follow th
 Read more:
 
 - [CONTEXT.md](CONTEXT.md): the terms used in the code.
-- [docs/adr/](docs/adr/README.md): the four architecture decisions.
+- [docs/adr/](docs/adr/README.md): the five architecture decisions.
 - [.planning/architecture/workspace.dsl](.planning/architecture/workspace.dsl): C4 diagrams in Structurizr DSL. See its [README](.planning/architecture/README.md).
 
 ## Development
@@ -76,16 +76,17 @@ Xcode runs natively on the host. There is no Docker build for an AppKit app.
 |---------|--------------|
 | `make build` / `make build-debug` | Release / Debug build |
 | `make run-debug` | Debug build, relaunch, logs in `/tmp/alttab-debug.log` (`make logs` tails it) |
-| `make test` | Unit and integration tests (about 300) |
-| `make coverage-check` | Line coverage of the app target (about 76%, fails below 60%) |
+| `make test` | Unit, integration and replay tests (about 400) |
+| `make coverage-check` | Line coverage of the app target (about 80%, fails below 75%) |
 | `make screenshots` | Render `Screenshots/switcher.png` from the real panel with fake data |
 | `make lint` | SwiftLint, strict |
 | `make analyze` | Xcode static analyzer |
-| `make ci` | Lint, analyze, tests with coverage, coverage check, build. The same steps as GitHub Actions |
+| `make ci` | Lint, fixture check, analyze, tests with coverage, coverage check, Release build and symbol check. GitHub Actions runs lint, fixture check, tests and coverage on each push to `main` and `evolve` |
+| `make canary` | Live checks of the macOS behaviour AltTab relies on (shows small test windows) |
 | `make reset-perms` | Reset the Accessibility and Screen Recording grants |
 | `make help` | All targets |
 
-Each xcodebuild run logs to `AltTab/build/xcodebuild-<target>.log`.
+Each xcodebuild run logs to `AltTab/build/xcodebuild-<target>.log`. Debug builds also write an event log and switch traces to `~/Library/Logs/AltTab/` (owner-only; they contain window titles). Release builds write neither.
 
 ## Credits
 

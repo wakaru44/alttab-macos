@@ -7,6 +7,34 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+The fork's rework (phases 1-8): a window store, switching across Spaces and fullscreen, and a record-and-replay test harness.
+
+### Added
+
+- Window store: apps with their windows and one global window recency order, changed only through events and a pure reducer. Windows on other Spaces, fullscreen, minimized and hidden-app windows are listed. A window is removed only on evidence (app terminated, window destroyed, ID gone from the window server)
+- Switching to windows on other Spaces and fullscreen windows (private SkyLight and remote-token AX APIs, resolved at runtime), with restore-first for minimized windows and verification that the window really came to the front
+- Grid switcher panel with click-to-switch
+- Debug builds: event log, auto-saved switch traces on failures, store dump and a build label with the git hash (`~/Library/Logs/AltTab/`, owner-only)
+- Record-and-replay harness: recorded macOS traces become replay fixtures (titles hashed), plus live canaries of the macOS behaviour AltTab relies on (`make canary`)
+- Local self-signed signing identity so permission grants survive rebuilds (`docs/dev-signing.md`)
+- Architecture decision records (`docs/adr/`), glossary (`CONTEXT.md`) and C4 model
+
+### Changed
+
+- Swift 6 language mode for the app target
+- Hotkey handling is a pure state machine; switch sessions are serialized and a committed switch is never dropped
+- CI: lint and fixture scrub on Linux, unit tests and coverage gate (75%) on macOS 26, secret scan
+
+### Fixed
+
+- Windows on other Spaces missing from the list, and windows trimmed because they were not visible
+- Switching to fullscreen windows, cross-Space switches that needed a second press, and windows on another Space that were focused but never raised
+- Accessibility notifications from child elements (for example a browser's web area) replacing a window's element
+- Older scans undoing newer evidence (re-adding a closed window, moving a window back to the Space just left)
+- The app no longer fails to load if macOS removes the private window-ID function
+
+**Earlier unreleased changes, before the rework:**
+
 ### Changed
 
 - **BREAKING**: Minimum macOS version raised to 14.0+ (Sonoma) from 13.0
