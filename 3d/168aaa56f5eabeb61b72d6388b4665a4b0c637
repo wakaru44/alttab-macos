@@ -1,0 +1,63 @@
+AltTab/AltTab/WindowTreeTypes.swift
+  s_e2891c75cfcb94::t_bd120be36b69e6 90-113
+AltTab/AltTabTests/Services/WindowFactsTests.swift
+  s_e2891c75cfcb94::t_ea938b1c190fc6 63-82
+  s_e2891c75cfcb94::t_455b7664e8b5df 198-199,201-202
+AltTab/AltTab/AccessibilityService.swift
+  s_e2891c75cfcb94::t_ea938b1c190fc6 76-90
+scripts/tests/test_fixture.py
+  s_e2891c75cfcb94::t_455b7664e8b5df 111-121
+AltTab/AltTab/PrivateWindowAPI.swift
+  s_e2891c75cfcb94::t_ea938b1c190fc6 228,236
+AltTab/AltTab/Protocols.swift
+  s_e2891c75cfcb94::t_ea938b1c190fc6 24-26
+AltTab/AltTab/TraceCheckpoint.swift
+  s_e2891c75cfcb94::t_ea938b1c190fc6 79,119-120,155-156,158-159
+AltTab/AltTabTests/Integration/WindowTrackerTests.swift
+  s_e2891c75cfcb94::t_455b7664e8b5df 315-364
+AltTab/AltTab/WindowFacts.swift
+  s_e2891c75cfcb94::t_ea938b1c190fc6 62-64,96-101,159-160,219,271,275-281,286,290
+AltTab/AltTabTests/Mocks/MockAccessibilityService.swift
+  s_e2891c75cfcb94::t_ea938b1c190fc6 51-56
+AltTab/AltTabTests/Replay/ReplayWindowFacts.swift
+  s_e2891c75cfcb94::t_ea938b1c190fc6 39,72-74
+AltTab/AltTab/TraceEncoder.swift
+  s_e2891c75cfcb94::t_ea938b1c190fc6 57
+AltTab/AltTab/WindowTree.swift
+  s_e2891c75cfcb94::t_a814bcbb3db3c9 372-381
+  s_e2891c75cfcb94::t_ea938b1c190fc6 22-25,51,53-57,95-110,169-172,180-182,197,245,258-259,261,288,311,348
+AltTab/AltTabTests/Fixtures/08-09-child-title-first/README.md
+  s_e2891c75cfcb94::t_bd120be36b69e6 1-21
+AltTab/AltTabTests/Helpers/TreeFacts.swift
+  s_e2891c75cfcb94::t_ea938b1c190fc6 17,19
+AltTab/AltTabTests/Services/WindowTreeTests.swift
+  s_e2891c75cfcb94::t_ea938b1c190fc6 287-320
+.planning/phases/08-macos-behaviour-harness/08-09-SUMMARY.md
+  s_e2891c75cfcb94::t_550e2e3dd1005c 1-32
+AltTab/AltTabTests/Fixtures/08-09-child-title-first/expect.json
+  s_e2891c75cfcb94::t_455b7664e8b5df 1-6
+.planning/phases/08-macos-behaviour-harness/08-09-PLAN.md
+  s_e2891c75cfcb94::t_550e2e3dd1005c 1-23
+scripts/fixture.py
+  s_e2891c75cfcb94::t_455b7664e8b5df 8-9,183-198,204,573-574
+AltTab/AltTabTests/Replay/Fixture.swift
+  s_e2891c75cfcb94::t_5e52f40fa195ec 1
+  s_e2891c75cfcb94::t_455b7664e8b5df 75-76,79,132-133,143,159-161
+  s_e2891c75cfcb94::t_b3c32fc62b6c84 162
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "3d168aaa56f5eabeb61b72d6388b4665a4b0c637",
+  "prompts": {},
+  "sessions": {
+    "s_e2891c75cfcb94": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "8a718ec6-e832-4bcf-82aa-9029c2e29283",
+        "model": "claude-opus-5-6"
+      },
+      "human_author": "Wakaru Himura <wakaru44@gmail.com>"
+    }
+  }
+}
