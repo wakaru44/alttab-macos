@@ -17,8 +17,8 @@ own Mac. CI checks each push but builds nothing you run. This page is the summar
 CI does not sign, build an app to download, tag, release or install anything. Pull requests do not trigger it.
 A second push cancels the run in progress, and GitHub shows the cancelled run as failed: read the annotation.
 
-Not checked (2027-01-01): since 29 Dec the macOS test job is repeatedly "not acquired by Runner", on both the arm64
-and the Intel pool. Lint and secret scan run. Until that is fixed, the local checks below are the test gate.
+macOS hosted runners are sometimes short: a job that waits 15 minutes fails with "not acquired by Runner" and tests
+nothing (29 Dec 2026, four runs). Push again or re-run it; until it runs, the local checks below are the test gate.
 
 ## Deploy
 
