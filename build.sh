@@ -124,7 +124,7 @@ do_uninstall() {
 # Get first non-flag argument as the command
 CMD="build"
 for arg in "$@"; do
-    if [[ "$arg" != --* ]]; then
+    if [[ "$arg" == "-h" || "$arg" == "--help" || "$arg" != -* ]]; then
         CMD="$arg"
         break
     fi

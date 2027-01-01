@@ -43,7 +43,7 @@ cd alttab-macos
 open ~/Applications/AltTab.app
 ```
 
-`./build.sh install --system` installs to `/Applications` and needs sudo. `./build.sh uninstall` removes it.
+`./build.sh install --system` installs to `/Applications` and needs sudo. `./build.sh uninstall` removes it. How to check, switch to and roll back a build, and what CI does: [docs/deployment.md](docs/deployment.md).
 
 ### Permissions
 
