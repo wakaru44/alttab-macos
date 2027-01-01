@@ -1,0 +1,24 @@
+docs/deployment.md
+  s_2ec4f37ce377b1::t_ff629cc5e0c575 1-41,44-48,50,52-53,55-73,75-88
+  s_2ec4f37ce377b1::t_fcc66b408f8bc9 42-43,49,51,54,74
+build.sh
+  s_2ec4f37ce377b1::t_4d88b7c89cebc5 127
+README.md
+  s_2ec4f37ce377b1::t_d413cb81908963 46
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "5e428050d9e137700847a9cb5026002f8a0205d1",
+  "prompts": {},
+  "sessions": {
+    "s_2ec4f37ce377b1": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "70c9d2c0-a1e1-4f91-865c-68545d439167",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Wakaru Himura <wakaru44@gmail.com>"
+    }
+  }
+}
